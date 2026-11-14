@@ -94,8 +94,14 @@ What the roles found about the game:
   Advantages are GAE on its values.
 - **Updates:** PPO with a clipped ratio and an entropy bonus, numpy only, as gsbp's trainer.
 - **Opponents:** the baseline, the warlike bot and a league of the strategist's past copies.
-- **Galaxies:** the Single Player galaxy (2 civs), archived ticks (3 civs) and the Beta galaxy
-  (6 civs), with some held out for evaluation only.
+- **Galaxies:** drawn by `sim/galaxies.py` from the Single Player galaxy: 2 to 4 civs in 10
+  to 48 systems, each system resampled with its planets as the client generated them, laid
+  out at the source's density, and homes in random systems at least 250 apart. Every civ
+  starts with a copy of the source's homeworld, ships and design. A tenth of training games
+  use the Single Player galaxy itself, and judging uses 60 drawn galaxies whose seeds
+  training never draws. The client's own generator (`release/launcher.py`
+  `generate_galaxy`) needs the shared game client and builds one default-size galaxy at a
+  time, so it is not used here.
 - **Judging:** many seeds per match. gsbp's 4-seed evaluations moved by 0.15 between
   checkpoints and could not pick a model.
 
@@ -163,10 +169,28 @@ once the simulator is checked on it.
         the held-out set, and try a falling learning rate
   - [ ] The best checkpoint was picked on the same 70 games it is reported on; the held-out
         numbers are the fair ones
-  - [ ] **The simulator is deterministic**, so the only variety is the opponent, the seat and
-        the learner's own sampling: 70 distinct matchups in all. Varied starting states
-        (other galaxies, captured midgame ticks, shuffled planets) would stop it learning
-        those 70 games by heart
+  - [x] **The simulator is deterministic**, so the only variety is the opponent, the seat and
+        the learner's own sampling: 70 distinct matchups in all. `sim/galaxies.py` now draws
+        galaxies of 2 to 4 civs in 10 to 48 systems (section 5)
+  - **m3a learned the Single Player galaxy by heart.** On 60 drawn galaxies it scores +0.17
+        against the field to the yardstick's +0.175, and +0.03 to +0.11 against the held-out
+        strategies
+  - **Run `m3b`, trained on drawn galaxies,** 150 iterations, 60 minutes. Its best checkpoint
+        (iteration 139) is level with the yardstick on drawn galaxies, +0.16 to +0.175 against
+        the field and +0.105 to +0.113 held out, and wins more of them (59 of 60 to 52), but it
+        never takes a homeworld (0 of 120 games, against the yardstick's 14). It wins on
+        population share instead, and on the Single Player galaxy falls to +0.14 from m3a's
+        +0.54. Its last checkpoint is worse (+0.04, held out -0.01)
+  - [ ] War does not pay the learner on drawn galaxies. The yardstick takes a rival homeworld
+        in 11 of 60 drawn games against 31 of 70 on the Single Player galaxy, and the distance
+        between homes does not explain it (5 of 30 when the nearest rival home is under 350
+        away). In 3 and 4-civ games a taken homeworld moves the margin only a third or a half
+        of the way to +1, while losing one's own costs the full -1. Find out why the scripted
+        admiral conquers less on drawn maps before deciding whether the margin should weigh
+        conquest more
+  - [ ] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
+        fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
+        predates both. The yardstick moved from +0.41 to +0.425 on the Single Player galaxy
   - [ ] It flips posture every 5 turns. That may be a real blend or noise near a tie; a cost
         for switching or a longer decision interval would tell
   - [ ] From BadGuy's seat it still loses on balance, and against the yardstick it declared
@@ -180,6 +204,6 @@ once the simulator is checked on it.
 
 - [ ] How often the strategist chooses: every 5 turns to start
 - [x] Whether the simulator has enough randomness for many distinct games from one galaxy:
-      it has none, so starting states must vary (M3's open items)
+      it has none, so `sim/galaxies.py` draws varied ones
 - [ ] What the simulator's open items cost a trained player on the client: income under
       reputation, and the 11 battle pairs of 64 that do not match
