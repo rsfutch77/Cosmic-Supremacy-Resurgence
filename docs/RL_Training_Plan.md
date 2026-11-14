@@ -139,13 +139,38 @@ once the simulator is checked on it.
         citizens' share and D counts no citizens
   - **The warlike bot adds nothing:** every peaceful strategy scores the same against it as
         against the baseline, since it starves its own homeworld
-  - [ ] Decide the reward. D alone tells M3 nothing about growth in peace. Options: add the
-        citizens' or planets' share to D; make the final margin the terminal reward and keep D
-        as shaping; or keep D and rely on self-play wars to punish an unarmed expander
-  - [ ] Train from both seats, or the strategist learns the seat
-  - [ ] M3's opponents are the field of fixed strategies, not the two bots
-- [ ] **M3. A learned strategist.** PPO with the coach on the Single Player galaxy against the
-      baseline and the warlike bot
+  - [x] Decide the reward. D alone tells M3 nothing about growth in peace. Robert chose the
+        final margin as the terminal reward with D as potential-based shaping
+  - [x] Train from both seats, or the strategist learns the seat
+  - [x] M3's opponents are the field of fixed strategies, not the two bots
+- [x] **M3. A learned strategist.** `sim/learn.py` (numpy, Python 3.14): one network scores
+      every option of the four goal heads every 5 turns; the coach values the full state of
+      both civs; PPO with GAE, the final margin as reward and D as shaping; opponents are the
+      35 fixed strategies and a league of past copies, from both seats. Run `m3a`, 150
+      iterations of 72 games, 45 minutes
+  - **It learns.** Judged against the 35 fixed strategies from both seats, an untrained
+        strategist scores -0.05 and the best checkpoint +0.53 (iteration 139), against the
+        best fixed strategy's +0.41 on the same 70 games: 60 wins to 56, rival homeworlds
+        taken 39 to 30, its own lost 5 to 7
+  - **Against ten opponents it never trained with, the lead shrinks:** +0.33 against the
+        yardstick's +0.26 over 20 games, the same 13 wins and 10 homeworlds taken, one fewer
+        lost. The gain is all in BadGuy's seat, -0.25 against -0.41; both play DemoPlayer's
+        seat at +0.90
+  - **What it does:** expands briefly, arms early, declares war near turn 120 from
+        DemoPlayer's seat, and switches between arm and expand at nearly every decision
+  - [ ] The judged score swings by up to 0.25 between checkpoints, as gsbp's did, and the
+        final model (+0.37, held out +0.25) is only level with the yardstick. Pick models on
+        the held-out set, and try a falling learning rate
+  - [ ] The best checkpoint was picked on the same 70 games it is reported on; the held-out
+        numbers are the fair ones
+  - [ ] **The simulator is deterministic**, so the only variety is the opponent, the seat and
+        the learner's own sampling: 70 distinct matchups in all. Varied starting states
+        (other galaxies, captured midgame ticks, shuffled planets) would stop it learning
+        those 70 games by heart
+  - [ ] It flips posture every 5 turns. That may be a real blend or noise near a tie; a cost
+        for switching or a longer decision interval would tell
+  - [ ] From BadGuy's seat it still loses on balance, and against the yardstick it declared
+        war at turn 21 and lost its homeworld
 - [ ] **M4. Self-play.** A league of past copies, and the 3 and 6-civ galaxies
 - [ ] **M5. Learned roles.** Replace one role at a time, each with its own coach
 - [ ] **M6. The real client.** The client backend of the order interface (Fast_Sim_Plan open
@@ -154,7 +179,7 @@ once the simulator is checked on it.
 ## 7. Open questions
 
 - [ ] How often the strategist chooses: every 5 turns to start
-- [ ] Whether the simulator has enough randomness for many distinct games from one galaxy, or
-      starting states must vary instead
+- [x] Whether the simulator has enough randomness for many distinct games from one galaxy:
+      it has none, so starting states must vary (M3's open items)
 - [ ] What the simulator's open items cost a trained player on the client: income under
       reputation, and the 11 battle pairs of 64 that do not match
