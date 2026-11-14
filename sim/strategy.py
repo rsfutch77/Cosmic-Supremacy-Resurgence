@@ -13,8 +13,9 @@ shipwright (designs from researched parts) and the admiral (warships,
 troopers and the mission).
 
 The roles read only what the civ can see: its own planets and ships, the
-systems it has looked at as they were then (`Civ.seen`), and contacts in
-scanner range (`fog.visible_ships`).
+systems it has looked at as they were then (`Civ.seen`), contacts in scanner
+range (`fog.visible_ships`), and the battle and landing reports in its news
+(`combat._report`).
 """
 import math
 from dataclasses import dataclass
@@ -58,8 +59,14 @@ LOW_CREDITS = 200               # below this a tenth of the free citizens bank
 RESERVE_CREDITS = 1000          # kept back from hurrying, for upkeep
 COLONY_SHIPS = {'expand': 3, 'grow': 1, 'arm': 0, 'defend': 0, 'balanced': 1}  # in hand at once
 WARSHIPS_PER_PLANET = {'expand': 0, 'grow': 0, 'arm': 99, 'defend': 1, 'balanced': 1}
-TROOPERS = 6                    # kept for a mission; four sail with the wave, the rest follow
+TROOPERS = 6                    # kept for a mission
+MORE_TROOPERS = 4               # added for each failed landing at the target
+MAX_TROOPERS = 20
 BOMBERS = 4                     # in the wave, to knock out the defence
+MAX_BOMBERS = 12
+BOMB_TURNS = 3                  # turns the bombers should take to bring a reported defence down
+FRESH = 2                       # turns a battle report stays current
+OUTMATCH = 2.0                  # times a reported enemy's firepower x hitpoints a wave must bring
 WAVE_TROOPERS = 4
 HELD_TROOPERS = 8               # kept once the orbit is held
 GARRISON_UNTIL = 60             # loyalty below which a planet keeps its soldiers and gets more
@@ -135,6 +142,9 @@ class Player:
         self.sighted = {}           # planet -> most other civs' ships seen in its orbit at once
         self.home = None            # the rally planet, kept while it has a shipyard
         self.held = None            # the turn the mission's orbit was taken
+        self.read = 0               # news items already read
+        self.intel = {}             # planet -> what the newest battle report there said
+        self.failed = {}            # planet -> landings that did not take it
 
     # -- what the civ can see --------------------------------------------
 
@@ -151,6 +161,62 @@ class Player:
     def at_war(self, g, other):
         return g.civs[self.civ].stances.get(other) == od.WAR
 
+    def reports(self, g):
+        """Read new battle and landing reports into `intel` and `failed`."""
+        news = g.civs[self.civ].news
+        for turn, what in news[self.read:]:
+            if what[0] == 'battle' and what[1]['planet'] is not None:
+                r = what[1]
+                mine = r['sides'].get(self.civ, {})
+                foes = [v for c, v in r['sides'].items() if c != self.civ]
+                fire = sum(v['firepower'][0] + v['firepower'][1] for v in foes)
+                hp = sum(v['ship_hp'][0] + v['ship_hp'][1] for v in foes)
+                old = self.intel.get(r['planet'], {})
+                self.intel[r['planet']] = {
+                    'turn': turn, 'planet_hp': r['planet_hp'], 'defence_left': r['defence_left'],
+                    'lost': mine.get('destroyed', 0),
+                    'enemy_ships': sum(v['ships'] for v in foes),
+                    'enemy_now': fire * hp,
+                    # The most the enemy has fought with there, the turrets' fire included.
+                    'enemy_most': max(old.get('enemy_most', 0.0), fire * hp)}
+            elif what[0] == 'landing' and not what[1]['taken']:
+                self.failed[what[1]['planet']] = self.failed.get(what[1]['planet'], 0) + 1
+        self.read = len(news)
+
+    def defence_down(self, g, planet):
+        """A current report says the planet's defence is gone."""
+        r = self.intel.get(planet)
+        return r is not None and r['turn'] >= g.turn - FRESH and r['defence_left'] <= 1e-9
+
+    def strength(self, g, ships):
+        """Firepower times hitpoints, the measure a battle report gives."""
+        civ = g.civs[self.civ]
+        fire = hp = 0.0
+        for s in ships:
+            d = g.designs[s.design]
+            fire += d.firepower[0] + d.firepower[1]
+            hp += combat.hitpoints(civ, d) * s.condition
+        return fire * hp
+
+    def troopers_wanted(self, g):
+        t = self.goals.mission
+        n = HELD_TROOPERS if self.held is not None else TROOPERS
+        return min(MAX_TROOPERS, n + MORE_TROOPERS * self.failed.get(t, 0))
+
+    def landing_size(self, g):
+        """Troopers that land at once: a wave, and one more wave for each
+        landing that failed there."""
+        return min(self.troopers_wanted(g),
+                   WAVE_TROOPERS * (1 + self.failed.get(self.goals.mission, 0)))
+
+    def bombers_wanted(self, g, designs):
+        """Enough bomb fire to take a reported defence down in BOMB_TURNS."""
+        r = self.intel.get(self.goals.mission)
+        per = g.designs[designs['bomber']].firepower[2] if 'bomber' in designs else 0
+        if r is None or not per or not r['planet_hp']:
+            return BOMBERS
+        return max(BOMBERS, min(MAX_BOMBERS, math.ceil(r['planet_hp'] / (per * BOMB_TURNS))))
+
     # -- the turn --------------------------------------------------------
 
     def act(self, g):
@@ -161,6 +227,7 @@ class Player:
         if not mine:
             return []
         out = []
+        self.reports(g)
         out += self.scientist(g, c)
         designs = self.shipwright(g, c, mine, out)
         if gl.war is not None and gl.war in g.civs and gl.war != civ and not self.at_war(g, gl.war):
@@ -356,9 +423,8 @@ class Player:
             'colony': min(COLONY_SHIPS[posture], targets),
             'scout': self.scouts_wanted(g),
             'warship': WARSHIPS_PER_PLANET[posture] * len(mine) if posture != 'arm' else 10 ** 6,
-            'trooper': (HELD_TROOPERS if self.held is not None else TROOPERS)
-                       if self.goals.mission is not None else 0,
-            'bomber': BOMBERS if self.goals.mission is not None else 0,
+            'trooper': self.troopers_wanted(g) if self.goals.mission is not None else 0,
+            'bomber': self.bombers_wanted(g, designs) if self.goals.mission is not None else 0,
         }
         if self.goals.mission is not None and posture not in ('arm',):
             want['warship'] = max(want['warship'], LAUNCH)
@@ -438,7 +504,19 @@ class Player:
     def scouts_wanted(self, g):
         c = g.civs[self.civ]
         left = sum(1 for sid in g.suns if sid not in c.explored)
-        return SCOUTS if left * 2 > len(g.suns) else 1 if left else 0
+        explore = SCOUTS if left * 2 > len(g.suns) else 1 if left else 0
+        return explore + (1 if self.goals.mission is not None else 0)
+
+    def picket_post(self, g):
+        """Where a scout watches the mission's target from: the unowned
+        planet or sun of its system nearest the target, so its scanners count
+        the ships in orbit before a wave is sent."""
+        t = self.goals.mission
+        if t is None or t not in g.planets:
+            return None
+        p = g.planets[t]
+        posts = [q for q in g.system_planets.get(p.system, []) if not g.planets[q].owner]
+        return min(posts, key=lambda q: math.dist(g.planets[q].pos, p.pos), default=p.system)
 
     def colony_targets(self, g, mine):
         seen = self.seen_planets(g)
@@ -468,7 +546,14 @@ class Player:
                 self.claims[s.oid] = t
                 out.append(('colonise', s.oid, t))
         bound = [s.order.target for s in groups['scout'] if s.order is not None]
-        for s in groups['scout']:
+        scouts = sorted(groups['scout'], key=lambda s: s.oid)
+        post = self.picket_post(g)
+        if post is not None and scouts:
+            picket = scouts.pop(0)
+            if picket.order is None and picket.orbit != post \
+                    and len(picket.crew) >= combat.crew_needed(g.designs[picket.design], c):
+                out.append(('move', picket.oid, post))
+        for s in scouts:
             if s.order is not None or len(s.crew) < combat.crew_needed(g.designs[s.design], c):
                 continue
             left = [(math.dist(pos, s.pos), sid) for sid, pos in g.suns.items()
@@ -502,6 +587,13 @@ class Player:
                  and len(s.crew) >= combat.crew_needed(g.designs[s.design], civ)]
         resisting = {p.oid: p for p in mine if p.citizens and p.loyalty < GARRISON_UNTIL}
         spare = {p.oid: len(p.military) for p in mine if p.oid not in resisting}
+        target = self.mission_target(g)
+        out_there = target is not None and any(
+            s.orbit == target or bound_for(s, g.planets[target].pos) or s.oid in self.launch
+            for s in fleet)
+        # Full troopers wait in the target's system while the fleet works on
+        # the defence, a few turns from landing.
+        muster = g.planets[target].system if out_there else home.oid
         for s in groups['trooper']:
             # A conquered planet that may rebel takes every full trooper's
             # soldiers first. Full troopers gather at the rally; the rest fetch
@@ -519,14 +611,13 @@ class Player:
                 out.append(('move', s.oid, min(resisting.values(), key=lambda p: p.loyalty).oid))
                 continue
             full = len(s.crew) >= od.seats_of(d)
-            if full and s.orbit != home.oid:
-                out.append(('move', s.oid, home.oid))
+            if full and s.orbit not in (muster, target):
+                out.append(('move', s.oid, muster))
             elif not full and not spare.get(s.orbit):
                 best = max(spare, key=spare.get)
                 if spare[best]:
                     spare[best] -= od.seats_of(d) - len(s.crew)
                     out.append(('move', s.oid, best))
-        target = self.mission_target(g)
         if target is None:
             for s in ready:
                 if s.orbit != home.oid:
@@ -536,40 +627,70 @@ class Player:
         for s in ready:
             if s.orbit not in (home.oid, target) and s.oid not in self.launch:
                 out.append(('move', s.oid, home.oid))
-        troops = [s for s in groups['trooper'] if s.order is None and s.orbit == home.oid
+        loaded = [s for s in groups['trooper'] if s.order is None and s.oid not in self.launch
+                  and s.orbit in (home.oid, muster)
                   and len(s.crew) >= combat.crew_needed(g.designs[s.design], civ) + TROOPS_ABOARD]
+        mustered = [s for s in loaded if s.orbit == muster]
         # The orbit is held once armed ships sit there with no other civ's
         # ship seen beside them; their fight each turn keeps the defence down.
-        holding = any(s.orbit == target and s.order is None for s in fleet) and not here.get(target)
+        in_orbit = [s for s in fleet if s.orbit == target and s.order is None]
+        holding = bool(in_orbit) and not here.get(target)
         if not holding:
             self.held = None
         elif self.held is None:
             self.held = g.turn
-        if holding:
-            # Reinforce the orbit with everything ready, troops included.
-            for s in at_home + (troops if len(troops) >= WAVE_TROOPERS else []):
+        down = self.defence_down(g, target)
+        if holding and down:
+            # The defence is gone: troopers land together once enough wait in
+            # the system, more after each failed landing, and warships keep
+            # the orbit.
+            land = mustered if len(mustered) >= self.landing_size(g) else []
+            for s in at_home + land:
                 out.append(('conquer', s.oid, target))
             return out
-        # One wave: warships to clear the orbit, bombers to knock out the
-        # defence and troopers to land, timed to arrive on the same turn.
+        bombers_left = [s for s in groups['bomber'] if s.orbit == target or s in at_home
+                        or bound_for(s, g.planets[target].pos)]
+        r = self.intel.get(target)
+        if in_orbit and not holding and r is not None and r['turn'] >= g.turn - FRESH and r['lost'] \
+                and r['enemy_now'] > self.strength(g, in_orbit):
+            # Losing the orbit to a stronger fleet: come home and gather.
+            for s in in_orbit:
+                out.append(('move', s.oid, home.oid))
+            return out
+        if holding:
+            if not bombers_left and r is not None and r['turn'] >= g.turn - FRESH and r['lost'] \
+                    and not r['enemy_ships']:
+                # The defence is killing ships and nothing can bomb it: come
+                # home until bombers are built.
+                for s in in_orbit:
+                    out.append(('move', s.oid, home.oid))
+                return out
+            for s in at_home:
+                out.append(('conquer', s.oid, target))
+            return out
+        # One wave: warships to clear the orbit and bombers to knock out the
+        # defence, timed to arrive on the same turn. Troopers wait in the
+        # target's system until a report says the defence is down.
         bombers = [s for s in at_home if s in groups['bomber']]
         need_bombers = BOMBERS if 'bomber' in designs else 0
         need_troops = WAVE_TROOPERS if 'trooper' in designs and self.seen_planets(g)[target][1] else 0
         enough = max(LAUNCH, math.ceil(OUTNUMBER * self.sighted.get(target, 0)))
         sailing = any(s.order is not None and s.order.kind == mv.CONQUER
-                      for s in fleet + groups['trooper']) or any(
-            s.oid in self.launch for s in fleet + groups['trooper'])
-        if not sailing and len(at_home) - len(bombers) >= enough and len(bombers) >= need_bombers                 and len(troops) >= need_troops:
-            wave = at_home + troops
+                      for s in fleet) or any(s.oid in self.launch for s in fleet)
+        known = r['enemy_most'] if r is not None else 0.0
+        if not sailing and len(at_home) - len(bombers) >= enough and len(bombers) >= need_bombers \
+                and len(loaded) >= need_troops and self.strength(g, at_home) >= OUTMATCH * known:
             pos = g.planets[target].pos
-            eta = {s.oid: math.dist(s.pos, pos) / max(0.1, mv.speed(g, s)) for s in wave}
+            eta = {s.oid: math.dist(s.pos, pos) / max(0.1, mv.speed(g, s)) for s in at_home}
             longest = max(eta.values())
-            for s in wave:
+            for s in at_home:
                 self.launch[s.oid] = g.turn + int(longest - eta[s.oid])
-        for s in groups['warship'] + groups['bomber'] + groups['trooper']:
+        for s in groups['warship'] + groups['bomber']:
             if self.launch.get(s.oid, 10 ** 9) <= g.turn and s.order is None and s.orbit != target:
                 out.append(('conquer', s.oid, target))
                 del self.launch[s.oid]
+        for k in [k for k in self.launch if k not in g.ships]:
+            del self.launch[k]
         return out
 
     def mission_target(self, g):
@@ -581,6 +702,11 @@ class Player:
         if not owner or not self.at_war(g, owner):
             return None
         return t
+
+
+def bound_for(s, pos):
+    """The ship is flying to `pos`."""
+    return s.order is not None and s.order.target is not None and math.dist(s.order.target, pos) < 1.0
 
 
 def rally(mine):

@@ -98,6 +98,12 @@ def main():
           sum(1 for s in g.ships.values() if s.owner == war['them']
               and sg.kind_of(g.designs[s.design]) == 'warship') <= 5)
     check("and the troops take the rival's homeworld", g.planets[186].owner, war['me'])
+    reports = [what[1] for _t, what in g.civs[war['me']].news
+               if what[0] == 'battle' and what[1]['planet'] == 186]
+    check('battle reports at the homeworld tell both sides and what the defence has left',
+          bool(reports) and all(len(r['sides']) >= 2 and 'defence_left' in r for r in reports))
+    check('a report showed the defence down before the landing',
+          any(r['defence_left'] <= 1e-9 for r in reports))
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

@@ -63,7 +63,15 @@ of its own.
 | Settler | colony ships: build, crew, pick a target, colonise |
 | Scientist | the research goal in the chosen line |
 | Shipwright | designs from researched parts: a warship, a bomber, a trooper and a colony ship |
-| Admiral | warship and trooper builds, crews, gathering, and the mission's launch |
+| Admiral | warship, bomber and trooper builds, crews, a picket scout at the target, the wave's launch, and the landing |
+
+The admiral learns about a target the way a player does: a scout parked in the target's system
+counts the ships in orbit, and the battle reports in the civ's news (`combat._report`, the
+client's News tab fields) give each side's firepower and hitpoints, its losses, and what is left
+of the planet's defence. It sends a wave only with twice the sighted ships and twice the
+firepower times hitpoints it has seen there, pulls back from an orbit it is losing to a stronger
+fleet or to turrets it cannot bomb, keeps troopers in the target's system until a report shows
+the defence down, then lands them together, a wave more after each failed landing.
 
 `sim/baseline.py` and `sim/warlike.py` were the starting points. Unlike the baseline, every role
 works from what the civ can see. The baseline is a weak opponent: it never builds colony ships,
@@ -75,9 +83,14 @@ What the roles found about the game:
   population, so the farmers' margin over what the planet eats is the main growth lever, and an
   army needs farms as much as a growing empire does.
 - **Soldiers board only at the planet they stand on**, so warships rally at the main shipyard.
-- **Troops land only on a turn the planet's defence falls and no defending ship survives**
+- **Troops land only while the planet's defence is at nothing and no defending ship survives**
   (`combat.fight`). Only bomb weapons hurt the defence, and it repairs at once when the
-  attackers leave, so bombers and troopers have to arrive with the warships.
+  attackers leave, but once it falls to nothing its turrets and shield generators are gone, so
+  troopers can follow the bombers in as long as the orbit is held.
+- **Waves used to go in blind.** Without a picket the admiral saw a median of 1 ship at the
+  target and sent 6 to 14 against 16 to 29 defenders; without bombers its warships died to
+  turrets in an empty orbit, and troopers that arrived without bombers could not land even on
+  a planet with no soldiers.
 - **A conquered planet starts at 100 loyalty less the turns its old owner held it**, so a
   homeworld starts at 0. Below 30 for more than 3 turns it may rebel back each turn, and only
   soldiers raise it quickly: 8 on 20 citizens lost BadGuy's homeworld again within 40 turns.
@@ -181,13 +194,23 @@ once the simulator is checked on it.
         never takes a homeworld (0 of 120 games, against the yardstick's 14). It wins on
         population share instead, and on the Single Player galaxy falls to +0.14 from m3a's
         +0.54. Its last checkpoint is worse (+0.04, held out -0.01)
-  - [ ] War does not pay the learner on drawn galaxies. The yardstick takes a rival homeworld
+  - [x] War does not pay the learner on drawn galaxies. The yardstick took a rival homeworld
         in 11 of 60 drawn games against 31 of 70 on the Single Player galaxy, and the distance
-        between homes does not explain it (5 of 30 when the nearest rival home is under 350
-        away). In 3 and 4-civ games a taken homeworld moves the margin only a third or a half
-        of the way to +1, while losing one's own costs the full -1. Find out why the scripted
-        admiral conquers less on drawn maps before deciding whether the margin should weigh
-        conquest more
+        between homes did not explain it. The scripted admiral lost fights it could not see
+        coming (section 4); with the picket and battle reports it takes 15 of 60 and loses its
+        own home in 1 of 60 drawn games (was 3), and 3 of 70 on the Single Player galaxy (was
+        8). Against the training strategies the yardstick now scores +0.24 on drawn galaxies
+        (was +0.175) and +0.46 on the Single Player galaxy (was +0.425)
+  - [ ] Most drawn wars still never hold the orbit (24 of 60) or hold it for under 8 turns
+        (14). The yardstick goes to war at turn 120 with an expanding economy; whether an
+        earlier or later war wins those is the strategist's question, not the admiral's
+  - [ ] Landings still fail on the Single Player galaxy (14 of 70) against garrisons that grow
+        all game. A planetary scan would count them; it needs Advanced Scanning and a Central
+        Defense Agency, and credits pile up to pay for it
+  - [ ] What the client's battle report says of a ground battle has not been read, so the sim
+        tells the attacker only how many troops it landed and whether the planet fell
+  - [ ] Retrain on drawn galaxies with this admiral, so the strategist learns from wars that
+        go the way the forces say
   - [ ] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
         fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
         predates both. The yardstick moved from +0.41 to +0.425 on the Single Player galaxy

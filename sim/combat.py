@@ -28,6 +28,14 @@ defence at nothing and no hostile ship left in orbit; troopers already in
 orbit never landed. A finished Attack or Conquer order at a planet is
 cleared after the battle. Fire goes to one target at a time, weakest first,
 where the engine spreads it at random.
+
+Every side of a battle is sent a report, as the client's News tab is
+(client/dev_tools/ai_player/intel.py): each side's firepower and ship
+hitpoints as the battle began and the ships it lost, and at a planet the
+defence's hitpoints, the share of them knocked off and what is left. A side
+that landed troops is told how many and whether the planet fell; what the
+client says of a ground battle has not been read, so the defenders' count is
+left out.
 """
 import math
 
@@ -209,6 +217,7 @@ def fight(g, p, friends, foes, passive=()):
     # and bombs over a planet.
     active = shooters + [u for u in taking if u not in shooters and p is not None and u.fire[2] > 0]
     marks = home if every else [u for u in home if u.armed]
+    report = _report(g, p, home, away, planet)
     for _round in range(SUB_ROUNDS):
         if not alive(away):
             break
@@ -238,6 +247,15 @@ def fight(g, p, friends, foes, passive=()):
     killed_away = sum(g.designs[u.ship.design].units for u in away if u.hp <= 1e-9)
     if planet.max and planet.hp <= 1e-9:
         killed_home += defence_units(p)
+    for u in home + away:
+        if u.hp <= 1e-9:
+            report['sides'][u.ship.owner]['destroyed'] += 1
+    if planet.max:
+        report['defence_damage'] = round(100 * (1 - planet.hp / planet.max))
+    report['defence_left'] = planet.hp
+    for civ in report['sides']:
+        if civ in g.civs:
+            g.civs[civ].news.append((g.turn, ('battle', report)))
     renown.battle(g, attacker, defender, killed_away, killed_home,
                   power(g, defender), power(g, attacker), at_planet=p is not None)
     renown.experience(home, active, sum(Planet(g, p).fire) if p is not None else 0.0)
@@ -258,6 +276,25 @@ def fight(g, p, friends, foes, passive=()):
                and u.ship.order is not None and u.ship.order.kind == movement.CONQUER]
     if not defended and landing and not bombing:
         invade(g, p, landing)
+
+
+def _report(g, p, home, away, planet):
+    """A battle report as the fight begins; losses are added after it."""
+    sides = {}
+    for u in home + away:
+        side = sides.setdefault(u.ship.owner, {'firepower': [0.0, 0.0, 0.0], 'ship_hp': [0.0, 0.0],
+                                               'ships': 0, 'destroyed': 0})
+        for i in range(3):
+            side['firepower'][i] += u.fire[i]
+        side['ship_hp'][1 if u.heavy else 0] += u.hp
+        side['ships'] += 1
+    if p is not None:
+        side = sides.setdefault(p.owner, {'firepower': [0.0, 0.0, 0.0], 'ship_hp': [0.0, 0.0],
+                                          'ships': 0, 'destroyed': 0})
+        side['firepower'][0] += planet.fire[0] if planet.hp > 0 else 0
+        side['firepower'][1] += planet.fire[1] if planet.hp > 0 else 0
+    return {'planet': p.oid if p is not None else None, 'sides': sides,
+            'planet_hp': planet.hp, 'defence_damage': 0}
 
 
 BIO_BOMBS = 4                   # module id
@@ -372,6 +409,7 @@ def invade(g, p, ships):
     landing = [(s, x) for s in ships for x in troops_aboard(g, s)]
     if not landing:
         return
+    told = g.civs.get(ships[0].owner)
     attack = ground_side([x for _s, x in landing], 0, 0, g.civs.get(ships[0].owner))
     defend = ground_side(p.military_xp or [0.0] * len(p.military),
                          p.facilities.get(BUNKER, 0), p.facilities.get(FORTRESS, 0),
@@ -388,6 +426,9 @@ def invade(g, p, ships):
     survivors = [x + a_gain for (_s, x), (h, _f) in zip(landing, attack) if h > 0]
     held = [x + d_gain for x, (h, _f) in zip(sorted(p.military_xp or [0.0] * len(p.military),
                                                     reverse=True), defend) if h > 0]
+    if told is not None:
+        told.news.append((g.turn, ('landing', {'planet': p.oid, 'landed': len(landing),
+                                               'taken': not held and bool(survivors)})))
     if held or not survivors:
         p.military, p.military_xp = [(economy.MILITARY, p.owner)] * len(held), held
         return
