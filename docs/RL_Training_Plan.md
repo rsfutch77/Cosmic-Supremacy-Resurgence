@@ -124,9 +124,26 @@ once the simulator is checked on it.
   - [ ] Ships built at a second shipyard wait for crew there, since soldiers board only where
         they stand; recruitment does not follow the shipyards
   - [ ] The first scout leaves around turn 30: the capital builds a colony ship first
-- [ ] **M2. Fixed-goal sweep.** Play every constant goal against the baseline and the warlike
-      bot. It tells whether the goal set holds a winning strategy at all, and whether D ranks
-      the goals the way the games end
+- [x] **M2. Fixed-goal sweep.** `sim/sweep.py`, results in `docs/M2_Sweep.md`: 35 strategies
+      (every posture and line held all game, and nine that switch to war at turn 60, 90 or 120)
+      against both bots and each other, from both seats, 2,590 games of 300 turns in 4 minutes
+  - **The goal set holds winners.** Expanding with hulls research and going to war at turn
+        120 is best, +0.41 against the field and a rival homeworld taken in 30 of 70 games.
+        No strategy that never goes to war takes a homeworld, and arm or defend held all game
+        never loses one but falls behind on population
+  - **The seats are not equal.** DemoPlayer (191) averages +0.31 and BadGuy (195) -0.31;
+        the best strategy takes the homeworld in 19 of 34 games as 191 and 10 of 34 as 195
+  - **D tracks wars, not peace.** When either side goes to war, the civ with the higher D
+        ends ahead in 81% of games, and 95% when a homeworld falls. When both stay at peace it
+        is a coin flip: 52% at the midgame, 43% at the end, because the margin then is the
+        citizens' share and D counts no citizens
+  - **The warlike bot adds nothing:** every peaceful strategy scores the same against it as
+        against the baseline, since it starves its own homeworld
+  - [ ] Decide the reward. D alone tells M3 nothing about growth in peace. Options: add the
+        citizens' or planets' share to D; make the final margin the terminal reward and keep D
+        as shaping; or keep D and rely on self-play wars to punish an unarmed expander
+  - [ ] Train from both seats, or the strategist learns the seat
+  - [ ] M3's opponents are the field of fixed strategies, not the two bots
 - [ ] **M3. A learned strategist.** PPO with the coach on the Single Player galaxy against the
       baseline and the warlike bot
 - [ ] **M4. Self-play.** A league of past copies, and the 3 and 6-civ galaxies
