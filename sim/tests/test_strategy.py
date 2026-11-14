@@ -105,6 +105,25 @@ def main():
     check('a report showed the defence down before the landing',
           any(r['defence_left'] <= 1e-9 for r in reports))
 
+    print('the garrison estimate')
+    check('the troops it asks for take the planet',
+          all(sg.ground_won(sg.troops_beating(d), d) for d in (1, 5, 20, 40)))
+    check('bunkers raise the troops needed', sg.troops_beating(20, 2) > sg.troops_beating(20))
+    check('a failed landing of 20 troops shows at least as many soldiers',
+          sg.defenders_beating(20) >= 1 and not sg.ground_won(20, sg.defenders_beating(20)))
+    pl = sg.Player(war['me'], sg.Goals('arm', 'weapons', war=war['them'], mission=186))
+    g = war['g']
+    g.civs[war['me']].intel += [
+        {'turn': 100, 'kind': 'planetary', 'target': 186, 'soldiers': 10, 'jobs': {0: 6, 1: 6},
+         'facilities': {}},
+        {'turn': 120, 'kind': 'planetary', 'target': 186, 'soldiers': 14, 'jobs': {0: 6, 1: 6},
+         'facilities': {15: 1}}]
+    est, rate, bunkers, _forts = pl.garrison(g, 186, 140)
+    check('two scans give the growth between them', (round(rate, 2), round(est, 1), bunkers), (0.2, 18.0, 1))
+    pl.failed[186] = (130, 30)
+    check('a failed landing after the scans raises the estimate to what beat it',
+          round(pl.garrison(g, 186, 140)[0], 1), 32.0)
+
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 

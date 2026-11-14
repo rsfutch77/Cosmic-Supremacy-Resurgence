@@ -68,10 +68,27 @@ of its own.
 The admiral learns about a target the way a player does: a scout parked in the target's system
 counts the ships in orbit, and the battle reports in the civ's news (`combat._report`, the
 client's News tab fields) give each side's firepower and hitpoints, its losses, and what is left
-of the planet's defence. It sends a wave only with twice the sighted ships and twice the
-firepower times hitpoints it has seen there, pulls back from an orbit it is losing to a stronger
-fleet or to turrets it cannot bomb, keeps troopers in the target's system until a report shows
-the defence down, then lands them together, a wave more after each failed landing.
+of the planet's defence. It pulls back from an orbit it is losing to a stronger fleet or to
+turrets it cannot bomb, and keeps troopers in the target's system until a report shows the
+defence down.
+
+Both the wave and the landing weigh a quick, risky attack against waiting for numbers that may
+never come:
+
+- **The wave** leaves at 1.5 times the ships last seen at the target (and the square root of
+  its firepower times hitpoints over the most a report has shown there). It leaves at 1.2 times
+  when the last 20 turns' trend would not reach 1.5 within another 20.
+- **The garrison** is estimated for the turn the troops land: from a planetary scan's count,
+  growing at the rate seen between two scans, or with one scan at its average since first seen
+  owned, no faster than its farmers could feed at full recruitment. With no scan it grows 0.1
+  soldiers a turn of the game, and a failed landing raises it to the fewest soldiers that would
+  have beaten the troops sent. `combat.invade`'s rules turn it into troops needed, bunkers and
+  fortresses included.
+- **The landing** goes in with 1.5 times the troops needed, or 0.8 times when the troopers on
+  the way would leave worse odds by the time they arrive.
+- **Scans:** once Advanced Scanning is researched, the admiral builds a Central Defense Agency on
+  its biggest planet without a shipyard and keeps a planetary scan in stock. It scans the target
+  once, again 10 turns later to measure the growth, and every 10 turns while it holds the orbit.
 
 `sim/baseline.py` and `sim/warlike.py` were the starting points. Unlike the baseline, every role
 works from what the civ can see. The baseline is a weak opponent: it never builds colony ships,
@@ -204,9 +221,23 @@ once the simulator is checked on it.
   - [ ] Most drawn wars still never hold the orbit (24 of 60) or hold it for under 8 turns
         (14). The yardstick goes to war at turn 120 with an expanding economy; whether an
         earlier or later war wins those is the strategist's question, not the admiral's
-  - [ ] Landings still fail on the Single Player galaxy (14 of 70) against garrisons that grow
-        all game. A planetary scan would count them; it needs Advanced Scanning and a Central
-        Defense Agency, and credits pile up to pay for it
+  - [x] Garrisons grow all game and landings were sized without knowing them. The admiral now
+        estimates the garrison and lands on the estimate (section 4). With both scanning techs
+        given at the start, two scans tracked BadGuy's garrison within 20% to turn 330 (25
+        estimated, 31 there). Against the field the yardstick takes 13 of 60 drawn homeworlds and
+        30 of 70 on the Single Player galaxy, and scores +0.22 and +0.42; against the held-out
+        strategies +0.13 and +0.39 (were +0.08 and +0.22), the opponents running this admiral too
+  - [ ] Scans arrive too late to matter. After 120 turns of the intel line a civ has Basic
+        Scanning but not Advanced Scanning (cost 10), so no measured game used one. Researching
+        intel first and going to war at 120 still does best of the variants tried (17 of 60
+        drawn homeworlds, 36 of 70, +0.24 and +0.48), through Basic Scanning's scanner parts
+        reaching further from the picket. Whether scans pay is now a research choice the
+        strategist can learn
+  - [ ] Without a scan the 0.1-a-turn prior is wrong both ways: a landing waited on 30 troops
+        for an estimated 29 soldiers where 44 stood, and drawn garrisons often hold under 12.
+        In 13 of 60 drawn wars the defence was down and no landing went in before turn 300
+  - [ ] The risk settings (1.5 and 1.2 for a wave, 1.5 and 0.8 for a landing) are fixed. A
+        strategist head for how much risk to take would let it learn when a quick attack pays
   - [ ] What the client's battle report says of a ground battle has not been read, so the sim
         tells the attacker only how many troops it landed and whether the planet fell
   - [ ] Retrain on drawn galaxies with this admiral, so the strategist learns from wars that
