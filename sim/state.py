@@ -230,6 +230,7 @@ class Galaxy:
     fought: set = field(default_factory=set)    # (civ, enemy) past civ's first scoring battle
     system_planets: dict = field(default_factory=dict)  # sun id -> planet ids in SOLA order
     player: int = 0                 # the civ the client plays as when it loads the save, GLOB
+    homes: dict = field(default_factory=dict)  # civ -> homeworld, for scoring; filled by sim/galaxies.py
 
     def civ_planets(self, civ):
         return [p for p in self.planets.values() if p.owner == civ]

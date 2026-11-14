@@ -2,7 +2,7 @@
 The learned strategist and its training (docs/RL_Training_Plan.md, M3).
 
     py -3.14 -m sim.learn train RUN [iterations]
-    py -3.14 -m sim.learn judge MODEL
+    py -3.14 -m sim.learn judge MODEL [MODEL ...]
 
 Numpy only, so it runs on Python 3.14; the server venv has no numpy.
 
@@ -13,14 +13,19 @@ the head and the option's own features, and the option is drawn from the
 scores' softmax while training and taken greedily in play. Everything it reads
 is what the civ can see (sim/strategy.py's Player views).
 
-The coach values a position from the full state, both civs, for training
+The coach values a position from the full state, every civ, for training
 only (gsbp's rule 4). The reward is the game's final margin (sim/sweep.py's
 outcome) with dominance D as potential-based shaping: each step earns
 gamma x D next less D now, and the last step margin less D now, so the
 shaping moves credit between steps without changing which policy is best.
 Updates are PPO with a clipped ratio and an entropy bonus, Adam on both nets.
-Opponents are sim/sweep.py's fixed strategies and a league of past copies;
-the learner plays both seats.
+Opponents are sim/sweep.py's fixed strategies and a league of past copies,
+one drawn for each other seat.
+
+Games are played on galaxies drawn by sim/galaxies.py, 2 to 4 civs in 10 to
+48 systems, the learner in a random seat; SOURCE_SHARE of them on the Single
+Player galaxy itself. Judging plays a fixed set of drawn galaxies whose seeds
+training never draws, and the Single Player galaxy from both seats.
 """
 import json
 import math
@@ -32,6 +37,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 from . import fog
+from . import galaxies
 from . import reward as rw
 from . import strategy as sg
 from . import sweep
@@ -46,6 +52,10 @@ CLIP, ENTROPY, EPOCHS = 0.2, 0.01, 4
 LR, COACH_LR = 3e-3, 3e-3
 GAMES = 72                          # per iteration
 LEAGUE_EVERY, LEAGUE_SIZE, LEAGUE_SHARE = 10, 8, 0.3
+SOURCE_SHARE = 0.1                  # training games on the Single Player galaxy
+JUDGE_GALAXIES = 60                 # drawn galaxies per judging, seeds from JUDGE_SEED
+JUDGE_SEED = 1 << 30                # training draws seeds below this
+YARDSTICK = 'expand/hulls > war@120'    # the best fixed strategy in M2
 OUT = os.path.join(sweep.ROOT, 'sim', 'corpus', 'models')
 HEADS = ('posture', 'line', 'war', 'mission')
 
@@ -209,57 +219,77 @@ class Strategist:
 # -- the coach ------------------------------------------------------------------
 
 COACH = ('turn', 's_share', 't_share', 'g_share', 'd_me', 'd_them', 'pop_share', 'planet_share',
-         'home', 'their_home', 'at_war', 'bias')
+         'home', 'their_homes', 'at_war', 'civs', 'bias')
 
 
-def coach_row(g, me, them):
-    d = rw.dominance(g, [me, them])
+def coach_row(g, me):
+    civs = sorted(g.homes)
+    d = rw.dominance(g, civs)
+
     def share(fn):
-        a, b = fn(g, me) + 1, fn(g, them) + 1
-        return a / (a + b)
-    pop = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) for c in (me, them)}
-    pl = {c: sum(1 for p in g.planets.values() if p.owner == c) for c in (me, them)}
+        vals = {c: fn(g, c) + 1 for c in civs}
+        return vals[me] / sum(vals.values())
+    pop = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) for c in civs}
+    pl = {c: sum(1 for p in g.planets.values() if p.owner == c) for c in civs}
+    rivals = [c for c in civs if c != me]
     return np.array([g.turn / TURNS, share(rw.strength), share(rw.ground), share(rw.surge),
-                     d[me], d[them], (pop[me] + 1) / (pop[me] + pop[them] + 2),
-                     (pl[me] + 1) / (pl[me] + pl[them] + 2),
-                     float(g.planets[sweep.HOMES[me]].owner == me),
-                     float(g.planets[sweep.HOMES[them]].owner == me),
-                     float(g.civs[me].stances.get(them) == 1), 1.0])
+                     d[me], max(d[c] for c in rivals),
+                     (pop[me] + 1) / (sum(pop.values()) + len(civs)),
+                     (pl[me] + 1) / (sum(pl.values()) + len(civs)),
+                     float(g.planets[g.homes[me]].owner == me),
+                     sum(g.planets[g.homes[c]].owner == me for c in rivals) / len(rivals),
+                     float(any(g.civs[me].stances.get(c) == 1 for c in rivals)),
+                     len(civs) / 4, 1.0])
 
 
 # -- games ------------------------------------------------------------------------
 
-def opponent(spec, civ, rival, plans):
-    """A fixed strategy's name or a league net."""
+def side(spec, civ, plans, rng=None, sample=False, record=False):
+    """A fixed strategy's name, or a net as a Strategist."""
     if isinstance(spec, dict):
-        return Strategist(spec, civ)
-    return sweep.make(spec, civ, rival, plans)
+        return Strategist(spec, civ, rng, sample=sample, record=record)
+    return sweep.make(spec, civ, plans)
 
 
 def play(job):
-    """One training or judging game. Returns the learner's steps, coach rows,
-    rewards and the final margin."""
-    net, spec, me, seed, sample, record = job
+    """One training or judging game.
+
+    job: learner (a net or a fixed strategy's name), opponents (one spec per
+    other seat, reused in turn if short), galaxy (a draw seed, or None for the
+    Single Player galaxy), seat (an index into the civs in id order), seed,
+    sample, record. Returns the margin and homeworlds taken and lost, and with
+    record on the learner's steps, coach rows and rewards."""
     plans = dict(sweep.strategies(), **HELD_OUT)
-    them = 195 if me == 191 else 191
-    env = Env.from_blob(sweep.GALAXY, horizon=TURNS)
+    g0 = galaxies.source() if job['galaxy'] is None else galaxies.draw(job['galaxy'])
+    civs = sorted(g0.civs)
+    me = civs[job['seat'] % len(civs)]
+    env = Env(g0, horizon=TURNS)
     env.reset()
-    learner = Strategist(net, me, np.random.default_rng(seed), sample=sample, record=record)
-    sides = {me: learner, them: opponent(spec, them, me, plans)}
+    record = job['record']
+    learner = side(job['learner'], me, plans, np.random.default_rng(job['seed']),
+                   job['sample'], record)
+    opps = job['opponents']
+    sides = {me: learner}
+    for i, c in enumerate(c for c in civs if c != me):
+        sides[c] = side(opps[i % len(opps)], c, plans)
     coach, phi = [], []
     for _t in range(TURNS):
         if record and env.g.turn % STRATEGY_EVERY == 0:
-            coach.append(coach_row(env.g, me, them))
-            phi.append(rw.dominance(env.g, [me, them])[me])
+            coach.append(coach_row(env.g, me))
+            phi.append(rw.dominance(env.g, civs)[me])
         env.step({c: s.act(env.g) for c, s in sides.items()})
-    margin = sweep.outcome(env.g, me, them)
+    g = env.g
+    margin = sweep.outcome(g, me)
+    info = {'margin': margin, 'civs': len(civs), 'seat': job['seat'] % len(civs),
+            'galaxy': job['galaxy'],
+            'took': sum(g.planets[g.homes[c]].owner == me for c in civs if c != me),
+            'lost': int(g.planets[g.homes[me]].owner != me)}
     if not record:
-        return {'margin': margin, 'spec': spec if isinstance(spec, str) else 'league', 'civ': me}
+        return info
     n = min(len(learner.steps), len(coach))
     steps, coach, phi = learner.steps[:n], coach[:n], phi[:n]
     rewards = [GAMMA * phi[i + 1] - phi[i] for i in range(n - 1)] + [margin - phi[n - 1]]
-    return {'steps': steps, 'coach': np.array(coach), 'rewards': np.array(rewards),
-            'margin': margin, 'civ': me}
+    return dict(info, steps=steps, coach=np.array(coach), rewards=np.array(rewards))
 
 
 # -- training ---------------------------------------------------------------------
@@ -318,10 +348,24 @@ def advantages(game, coach):
     return adv, adv + values
 
 
-def judge(net, pool, plans, seeds=(0,)):
-    """Greedy play against every fixed strategy from both seats."""
-    jobs = [(net, n, civ, s, False, False) for n in plans for civ in (191, 195) for s in seeds]
-    rows = list(pool.map(play, jobs, chunksize=2))
+def judge_jobs(learner, names, suite):
+    """Greedy games for one suite: 'drawn' plays JUDGE_GALAXIES drawn galaxies,
+    each seat's opponents picked from `names` by the galaxy's seed; 'source'
+    plays every name from both seats of the Single Player galaxy."""
+    if suite == 'source':
+        return [dict(learner=learner, opponents=[n], galaxy=None, seat=seat, seed=0,
+                     sample=False, record=False) for n in names for seat in (0, 1)]
+    jobs = []
+    for i in range(JUDGE_GALAXIES):
+        r = np.random.default_rng(JUDGE_SEED + i)
+        jobs.append(dict(learner=learner, opponents=[names[k] for k in r.integers(len(names), size=3)],
+                         galaxy=JUDGE_SEED + i, seat=int(r.integers(4)), seed=0,
+                         sample=False, record=False))
+    return jobs
+
+
+def judge(learner, pool, names, suite='drawn'):
+    rows = list(pool.map(play, judge_jobs(learner, names, suite), chunksize=2))
     return float(np.mean([r['margin'] for r in rows])), rows
 
 
@@ -341,10 +385,15 @@ def train(run, iterations):
         for it in range(iterations):
             t0 = time.time()
             jobs = []
-            for i in range(GAMES):
-                use_league = league and rng.random() < LEAGUE_SHARE
-                spec = league[rng.integers(len(league))] if use_league else names[rng.integers(len(names))]
-                jobs.append((net, spec, (191, 195)[i % 2], int(rng.integers(1 << 30)), True, True))
+            for _i in range(GAMES):
+                opps = []
+                for _seat in range(3):
+                    use_league = league and rng.random() < LEAGUE_SHARE
+                    opps.append(league[rng.integers(len(league))] if use_league
+                                else names[rng.integers(len(names))])
+                galaxy = None if rng.random() < SOURCE_SHARE else int(rng.integers(JUDGE_SEED))
+                jobs.append(dict(learner=net, opponents=opps, galaxy=galaxy, seat=int(rng.integers(4)),
+                                 seed=int(rng.integers(1 << 30)), sample=True, record=True))
             games = list(pool.map(play, jobs, chunksize=2))
             batch = []
             for game in games:
@@ -395,20 +444,32 @@ def load(path):
         return {k: z[k] for k in z.files}
 
 
-def judge_main(path):
-    """The model against the training field and against the held-out
-    strategies, from both seats."""
-    net = load(path)
+def summary(label, rows):
+    by = {}
+    for r in rows:
+        by.setdefault(r['civs'], []).append(r['margin'])
+    civs = ', '.join(f'{k} civs {np.mean(v):+.2f} ({len(v)})' for k, v in sorted(by.items()))
+    return (f'{label}: {np.mean([r["margin"] for r in rows]):+.3f}, won '
+            f'{sum(r["margin"] > 0 for r in rows)} of {len(rows)}, homeworlds taken '
+            f'{sum(r["took"] for r in rows)}, lost {sum(r["lost"] for r in rows)}; {civs}')
+
+
+def judge_main(paths):
+    """Each model, and the yardstick strategy, on drawn galaxies and on the
+    Single Player galaxy, against the training field and the held-out
+    strategies."""
+    learners = [(p, load(p)) for p in paths] + [(YARDSTICK, YARDSTICK)]
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as pool:
-        for label, names in (('the field', list(sweep.strategies())), ('held out', list(HELD_OUT))):
-            score, rows = judge(net, pool, names)
-            seats = {c: np.mean([r['margin'] for r in rows if r['civ'] == c]) for c in (191, 195)}
-            print(f'{label}: {score:+.3f} (seat 191 {seats[191]:+.2f}, 195 {seats[195]:+.2f}), '
-                  f'won {sum(r["margin"] > 0 for r in rows)} of {len(rows)}')
+        for label, learner in learners:
+            print(label)
+            for field, names in (('the field', list(sweep.strategies())), ('held out', list(HELD_OUT))):
+                for suite in ('drawn', 'source'):
+                    _score, rows = judge(learner, pool, names, suite)
+                    print('  ' + summary(f'{field}, {suite}', rows), flush=True)
 
 
 if __name__ == '__main__':
     if sys.argv[1] == 'train':
         train(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 100)
     elif sys.argv[1] == 'judge':
-        judge_main(sys.argv[2])
+        judge_main(sys.argv[2:])

@@ -8,11 +8,13 @@ Player galaxy, from both sides.
 A strategy is a list of (turn, Goals) the strategist switches to. A game's
 margin, for the side that is scored, is +1 for holding the rival's homeworld
 at the end while keeping its own, -1 for the reverse, and otherwise its share
-of the two civs' citizens less a half. Dominance D is recorded at the midgame
-and at the end, to check whether it ranks the civs the way the games end.
+of the two civs' citizens less a half (`outcome` says how this extends to more
+civs). Dominance D is recorded at the midgame and at the end, to check whether
+it ranks the civs the way the games end.
 
-A war strategy names the rival's homeworld as its mission from the start; the
-admiral acts on it only once a scout has seen the planet.
+A war strategy fights the rival whose planet it has seen nearest home, and
+aims at that rival's homeworld once seen, at its nearest seen planet before.
+It waits for a sighting before declaring.
 """
 import csv
 import math
@@ -22,6 +24,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 from . import baseline
+from . import galaxies
 from . import reward as rw
 from . import strategy as sg
 from .env import Env
@@ -54,44 +57,71 @@ BOTS = ('baseline', 'warlike')
 class Scripted:
     """A Player that follows a strategy's schedule."""
 
-    def __init__(self, civ, rival, plan):
-        self.player, self.rival, self.plan = sg.Player(civ), rival, plan
+    def __init__(self, civ, plan):
+        self.player, self.plan = sg.Player(civ), plan
 
     def act(self, g):
         for turn, posture, line, war in self.plan:
             if g.turn >= turn:
-                self.player.goals = sg.Goals(posture=posture, line=line,
-                                             war=self.rival if war else None,
-                                             mission=HOMES[self.rival] if war else None)
+                rival, target = foe(g, self.player) if war else (None, None)
+                self.player.goals = sg.Goals(posture=posture, line=line, war=rival, mission=target)
         return self.player.act(g)
 
 
-def make(name, civ, rival, plans):
+def foe(g, pl):
+    """(rival, target planet) for a war strategy, from what the civ has seen:
+    the rival it is at war with, or else the one whose planet lies nearest
+    home; its homeworld once seen, its nearest seen planet before."""
+    mine = [p for p in g.planets.values() if p.owner == pl.civ]
+    if not mine:
+        return None, None
+    base = g.planets.get(g.homes.get(pl.civ))
+    if base is None or base.owner != pl.civ:
+        base = sg.rally(mine)
+    seen = pl.seen_planets(g)
+    theirs = sorted((math.dist(g.planets[oid].pos, base.pos), oid, owner)
+                    for oid, (owner, _pop, _turn) in seen.items() if owner)
+    if not theirs:
+        return None, None
+    rival = ([o for _d, _p, o in theirs if pl.at_war(g, o)] or [theirs[0][2]])[0]
+    home = g.homes.get(rival)
+    if home in seen and seen[home][0] == rival:
+        return rival, home
+    return rival, next(oid for _d, oid, o in theirs if o == rival)
+
+
+def make(name, civ, plans):
     if name == 'baseline':
         return type('B', (), {'act': staticmethod(lambda g: baseline.act(g, civ))})()
     if name == 'warlike':
         return Warlike(civ, attack_turn=120, fighters=6, bombers=3, troopers=3)
-    return Scripted(civ, rival, plans[name])
+    return Scripted(civ, plans[name])
 
 
-def outcome(g, me, them):
-    mine, theirs = g.planets[HOMES[me]].owner, g.planets[HOMES[them]].owner
-    if theirs == me and mine == me:
-        return 1.0
-    if mine == them and theirs == them:
+def outcome(g, me):
+    """The scored civ's margin: -1 if it lost its homeworld; otherwise its
+    share of the civs' citizens above an even split, scaled to run from -0.5
+    to +0.5, moved toward +1 by an equal step for each rival homeworld it
+    holds. With two civs this is +1, -1 or the citizens' share less a half."""
+    homes = g.homes
+    if g.planets[homes[me]].owner != me:
         return -1.0
-    pop = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) for c in (me, them)}
-    total = pop[me] + pop[them]
-    return pop[me] / total - 0.5 if total else 0.0
+    k = len(homes)
+    pop = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) for c in homes}
+    total = sum(pop.values())
+    share = pop[me] / total if total else 1 / k
+    base = 0.5 * (share - 1 / k) / (1 - 1 / k)
+    taken = sum(1 for c in homes if c != me and g.planets[homes[c]].owner == me)
+    return base + (1 - base) * taken / (k - 1)
 
 
 def play(job):
     """One game: (scored strategy, opponent, scored civ) -> a result row."""
     name, opponent, me, turns, plans = job
     them = 195 if me == 191 else 191
-    env = Env.from_blob(GALAXY, horizon=turns)
+    env = Env(galaxies.source(GALAXY), horizon=turns)
     env.reset()
-    sides = {me: make(name, me, them, plans), them: make(opponent, them, me, plans)}
+    sides = {me: make(name, me, plans), them: make(opponent, them, plans)}
     mid = None
     for _t in range(turns):
         env.step({c: s.act(env.g) for c, s in sides.items()})
@@ -101,7 +131,7 @@ def play(job):
     end = rw.dominance(g, [me, them])
     planets = {c: sum(1 for p in g.planets.values() if p.owner == c) for c in (me, them)}
     return {'strategy': name, 'opponent': opponent, 'civ': me,
-            'margin': round(outcome(g, me, them), 4),
+            'margin': round(outcome(g, me), 4),
             'took_home': int(g.planets[HOMES[them]].owner == me),
             'lost_home': int(g.planets[HOMES[me]].owner != me),
             'planets': planets[me], 'their_planets': planets[them],
