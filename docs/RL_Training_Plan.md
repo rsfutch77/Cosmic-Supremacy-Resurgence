@@ -272,7 +272,9 @@ build or extend:
 - [x] Workers at below-normal priority with 1 BLAS thread, sized by gsbp's `spare_workers`
       (`sim/pool.py`; `sim/learn.py` and `sim/sweep.py` use it, `--workers` and `--runs` set it)
 - [x] A training seed per run (`train RUN N --seed S`), saved with the run's settings
-- [ ] Two seeds of every setting compared, from the first run on
+- [x] Two seeds of every setting compared, from the first run on. In runs `m4_*` the two
+      seeds of one setting sit 0.09 to 0.14 apart on the hard score, more than the learning
+      rate moved it (M3)
 - [x] Judge each run's best and final model on fresh galaxies and pick on that, reporting the
       two base seeds' gap as the bar (`py -3.14 -m sim.assess RUN ... --base RUN RUN`). The
       in-run evaluation plays 60 galaxies from `JUDGE_SEED`; assessment plays 100 others
@@ -282,7 +284,10 @@ build or extend:
       (`--png` for a picture)
 - [x] Log KL and the clipped share per update (`curve.jsonl`). Two smoke iterations at
       `--lr 0.01` read KL 0.002 to 0.004 and 1.7% clipped, gsbp's learning range
-- [ ] Try a learning rate of 0.01 beside 0.003 in the first real runs
+- [x] Try a learning rate of 0.01 beside 0.003 in the first real runs. At 0.01 KL runs 0.004
+      to 0.005 with 3% clipped, at 0.003 about 0.002 with 1%; entropy falls slower at 0.01.
+      Its two seeds score +0.178 and +0.090 against 0.003's +0.134 and -0.005, within the
+      noise bar of 0.14
 - [x] The hard score (`sim/assess.py`): BadGuy's seat of the Single Player galaxy against the
       yardstick, both seats there against the turtle, and 20 drawn galaxies with every rival
       the yardstick and 20 with every rival the turtle; 43 games. The yardstick scores +0.098,
@@ -410,8 +415,23 @@ build or extend:
         strategist head for how much risk to take would let it learn when a quick attack pays
   - [ ] What the client's battle report says of a ground battle has not been read, so the sim
         tells the attacker only how many troops it landed and whether the planet fell
-  - [ ] Retrain on drawn galaxies with this admiral, so the strategist learns from wars that
+  - [x] Retrain on drawn galaxies with this admiral, so the strategist learns from wars that
         go the way the forces say
+  - **Runs `m4_base_s0`, `m4_base_s1` (learning rate 0.003) and `m4_lr01_s0`, `m4_lr01_s1`
+        (0.01),** 150 iterations each, side by side in 2 hours 20 minutes. On the hard score
+        three of the four best checkpoints beat the yardstick's +0.098: `m4_lr01_s1` +0.178,
+        `m4_base_s0` +0.144 (last), `m4_lr01_s0` +0.090. `m4_base_s1` scores -0.005 and loses
+        its homeworld in 28 of 100 held-out drawn games
+  - [ ] The learner still almost never takes a homeworld: 0 to 3 in each suite, where the
+        yardstick takes 26 of 100 drawn and 30 of 70 on the Single Player galaxy. The three good
+        runs win 94 to 99 of 100 drawn games on population share, so the reward pays holding on more than conquest
+  - [ ] Training wins pass 95% by iteration 100 and training margin flattens at 0.17 to 0.20:
+        the fixed field stops teaching. M4's league and harder types are the next opponents
+  - [ ] The best checkpoint, picked on the 60 evaluation galaxies, is not the best on fresh
+        ones: `m4_base_s1` best scores -0.178 held out and its last -0.021. Pick on a larger
+        evaluation set or average the last few checkpoints
+  - [ ] One setting's seeds differ by up to 0.14, so a setting needs three or more seeds, or
+        more assessment games, before its effect can be read
   - [x] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
         fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
         predated both. Regenerated with them, the admiral's battle reports and the pairwise D:
