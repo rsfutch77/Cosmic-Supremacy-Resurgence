@@ -294,42 +294,99 @@ def planet_loyalty(citizens, ruler, rulers, penalties=None):
                for t, o in citizens) / len(citizens)
 
 
+RULING = -1                     # the last turn of the current ruler's entry
+
+
+def origin(c):
+    return c[1]
+
+
+def arrival(c):
+    return c[2] if len(c) > 2 else 0
+
+
+def bio_by_origin(g, ruler):
+    """The ruler's standing bio-bomb penalty toward each civ, by origin."""
+    return {victim: n for (bomber, victim), n in g.biobombed.items() if bomber == ruler}
+
+
+def refresh_loyalty(g, p):
+    """The planet's loyalty from its conqueror list and its citizens, the
+    client's 0x004F47A0, the ruler's bio-bomb penalties included."""
+    if not p.owner or not p.citizens:
+        p.loyalty = 100.0
+        return
+    p.loyalty = planet_loyalty([(arrival(c), origin(c)) for c in p.citizens], p.owner,
+                               p.rulers, bio_by_origin(g, p.owner))
+
+
+def step_rulers(p, gain):
+    """The tick's step on the conqueror list: the ruler's influence grows by
+    the gain, up to 100, and every other ruler's falls by it, to 0."""
+    if not p.rulers:
+        p.rulers = [(p.owner, 0.0, p.founded or 0, RULING)]
+    out = []
+    for owner, influence, first, last in p.rulers:
+        if owner == p.owner and last == RULING:
+            influence = min(100.0, influence + gain)
+        else:
+            influence = max(0.0, influence - gain)
+        out.append((owner, influence, first, last))
+    p.rulers = out
+
+
+def hand_over(g, p, owner):
+    """A change of ruler on the conqueror list: the old ruler's entry closes
+    this turn and the new ruler's starts the next, at no influence, or takes up
+    its old entry again if it ruled the planet before."""
+    rulers = list(p.rulers) or [(p.owner, 0.0, p.founded or 0, RULING)]
+    rulers = [(o, inf, first, g.turn if last == RULING else last)
+              for o, inf, first, last in rulers]
+    mine = [i for i, r in enumerate(rulers) if r[0] == owner]
+    if mine:
+        o, inf, first, _last = rulers[mine[-1]]
+        rulers[mine[-1]] = (o, inf, first, RULING)
+    else:
+        rulers.append((owner, 0.0, g.turn + 1, RULING))
+    p.rulers = rulers
+
+
 def conquered(g, p, owner):
-    """The people stay loyal to the ruler they lived under for as long as it
-    held them, up to all of them after 100 turns (the manual's example)."""
-    held = g.turn - (p.founded or 0)
+    """The people keep their origin and the old ruler its influence; loyalty
+    follows from the conqueror list (the Memory Reconstruction Report,
+    "Loyalty is derived from the conqueror list")."""
     p.prior_owner, p.unrest = p.owner, 0
-    p.loyalty = max(0.0, 100.0 - min(100, held))
+    hand_over(g, p, owner)
     p.founded = g.turn
 
 
 def settle(g, p, civ):
-    """A resisting planet comes round 1 point a turn plus 10% of its
-    effective soldiers per citizen, unhalved; below 30% as felt, the
-    bio-bomb penalty included, for more than 3 turns it may rebel back to the
-    ruler it was taken from."""
-    if not p.citizens or p.loyal() >= 100:
+    """The ruler gains 1 point of influence a turn plus 10% of its effective
+    soldiers per citizen, unhalved, and every other ruler loses as much (the
+    step 4.094 for 5 soldiers on 16 citizens in capture_live_invade); loyalty
+    follows. Below 30% for more than 3 turns it may rebel back to the ruler it
+    was taken from."""
+    if not p.citizens:
         return
-    if p.loyalty < 100:
-        p.loyalty = min(100.0, p.loyalty + LOYALTY_GROWTH
-                        + LOYALTY_PER_SOLDIER * effective_soldiers(p, civ) / len(p.citizens))
-    p.unrest = p.unrest + 1 if p.loyal() < REBELLION_LINE else 0
+    step_rulers(p, LOYALTY_GROWTH + LOYALTY_PER_SOLDIER * effective_soldiers(p, civ) / len(p.citizens))
+    refresh_loyalty(g, p)
+    p.unrest = p.unrest + 1 if p.loyalty < REBELLION_LINE else 0
     if p.unrest > REBELLION_GRACE and p.prior_owner in g.civs:
         if (hash((g.turn, p.oid)) % 100) < REBELLION_CHANCE:
             # Untested: the chance is not given anywhere; the defection is.
+            hand_over(g, p, p.prior_owner)
             p.owner, p.prior_owner = p.prior_owner, p.owner
-            p.citizens = [(job, p.owner) for job, _w in p.citizens]
             p.military, p.military_xp = [], []
-            p.loyalty, p.unrest = 100.0, 0
+            p.unrest = 0
+            refresh_loyalty(g, p)
             p.production = st.Production('WLTH')
             lose_facilities(g, p)
 
 
 def bio_penalties(g):
     """The tick's step on the standing bio-bomb penalties (0x005344B0): each
-    pair's falls by the decay, and every planet takes its ruler's penalty
-    toward the civ it took the planet from. The simulator keeps no citizen's
-    origin, so the penalty falls on the whole planet."""
+    pair's falls by the decay. A citizen of the victim's origin under the
+    bomber feels the bomber's penalty in its loyalty (refresh_loyalty)."""
     from . import combat
     for pair in list(g.biobombed):
         left = g.biobombed[pair] - combat.BIO_PENALTY_DECAY
@@ -337,13 +394,6 @@ def bio_penalties(g):
             g.biobombed[pair] = left
         else:
             del g.biobombed[pair]
-    assign_bio_penalties(g)
-
-
-def assign_bio_penalties(g):
-    for p in g.planets.values():
-        taken = p.prior_owner and p.prior_owner != p.owner
-        p.bio_penalty = g.biobombed.get((p.owner, p.prior_owner), 0) if taken else 0.0
 
 
 def train(p, civ=None):
@@ -407,7 +457,7 @@ def planets(g):
             built, p.facilities = p.facilities, start
             # Soldiers train before recruitment: a new one starts next tick.
             train(p, civ)
-            food(p, civ, bonus, empire, idle, corruption)
+            food(p, civ, bonus, empire, idle, corruption, g.turn)
             p.facilities = built
             settle(g, p, civ)
             if p.blight:
@@ -660,9 +710,9 @@ def activity(g):
         civ.active = False
 
 
-def food(p, civ, bonus, empire, idle=0.0, corruption=None):
+def food(p, civ, bonus, empire, idle=0.0, corruption=None, turn=0):
     pop = len(p.citizens)
-    farmers = sum(1 for job, _w in p.citizens if job == FARMER)
+    farmers = sum(1 for c in p.citizens if c[0] == FARMER)
     if corruption is None:
         corruption = planet_corruption(empire, pop, max_pop(p, bonus))
     made = after_inactivity(
@@ -684,7 +734,7 @@ def food(p, civ, bonus, empire, idle=0.0, corruption=None):
     grew = store >= cap and not full
     if grew:
         store -= cap
-        p.citizens.insert(0, (FARMER, p.owner))
+        p.citizens.insert(0, (FARMER, p.owner, turn + 1))
         if p.loyalty < 100:
             # A citizen born under the ruler is wholly loyal to it.
             p.loyalty += (100 - p.loyalty) / len(p.citizens)

@@ -276,9 +276,15 @@ def bio_checks():
     g.biobombed[(BAD, DEMO)] = 100
     ec.bio_penalties(g)
     check('and falls 1 a tick', g.biobombed[(BAD, DEMO)], 99)
-    home.owner, home.prior_owner, home.loyalty = BAD, DEMO, 80.0
-    ec.assign_bio_penalties(g)
-    check('a planet the bomber takes later feels it', (home.bio_penalty, home.loyal()), (99, 0.0))
+    home.citizens = [(0, DEMO, 0)] * 5
+    ec.hand_over(g, home, BAD)
+    home.owner, home.prior_owner = BAD, DEMO
+    ec.refresh_loyalty(g, home)
+    felt = home.loyal()
+    g.biobombed.clear()
+    ec.refresh_loyalty(g, home)
+    check('the victim\'s people on a planet the bomber takes later feel it in full',
+          round(felt, 3), round(max(0.0, home.loyal() - 99), 3))
     g = galaxy()
     home = g.planets[HOME]
     room = ec.usable_space(home, g.civs[DEMO]) - ec.facility_space(home)
@@ -384,13 +390,23 @@ def debt_checks():
 def unrest_checks():
     g = galaxy()
     home = g.planets[HOME]
-    home.founded, g.turn = 0, 40
+    # Held 40 turns at a point a turn: the old ruler's influence is 40.
+    home.rulers, g.turn = [(DEMO, 40.0, 0, ec.RULING)], 40
+    home.citizens = [(c[0], DEMO, 0) for c in home.citizens]
     ec.conquered(g, home, BAD)
-    check('a planet held 40 turns is 60% loyal to its taker', (home.loyalty, home.prior_owner), (60.0, DEMO))
-    check('a resisting planet loses its shortfall', ec.loyalty_bonus(home), -40.0)
     home.owner, home.military, home.military_xp = BAD, [], []
+    ec.refresh_loyalty(g, home)
+    check('a planet held 40 turns is 60% loyal to its taker', (home.loyalty, home.prior_owner), (60.0, DEMO))
+    check('the conqueror list closes the old rule and opens the new one at nothing',
+          home.rulers, [(DEMO, 40.0, 0, 40), (BAD, 0.0, 41, ec.RULING)])
+    check('a resisting planet loses its shortfall', ec.loyalty_bonus(home), -40.0)
     ec.settle(g, home, g.civs[BAD])
-    check('it comes round a point a turn with no soldiers', home.loyalty, 61.0)
+    check('with no soldiers the taker gains a point a turn and the old ruler loses it',
+          (home.loyalty, home.rulers[0][1], home.rulers[1][1]), (61.0, 39.0, 1.0))
+    home.citizens.insert(0, (0, BAD, 42))
+    ec.refresh_loyalty(g, home)
+    check('a citizen born under the taker feels nothing of the old rule',
+          ec.citizen_loyalty(42, BAD, BAD, home.rulers), 100.0)
 
 
 def fog_checks():

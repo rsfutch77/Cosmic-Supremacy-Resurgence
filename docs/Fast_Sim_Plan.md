@@ -764,11 +764,17 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Conquered planets' loyalty and rebellion (§5b), with the rebellion chance invented
 - [x] Find a planet's loyalty in the save, on a conquered planet: derived from the conqueror
       list in `PLPR`, loaded (§5b, "Loyalty is derived, and loaded")
-- [ ] Step the conqueror list in the simulator instead of one loyalty figure: a conquest
+- [x] Step the conqueror list in the simulator instead of one loyalty figure: a conquest
       appends the new ruler at 0 and the old keeps its influence, and citizens born during a
-      rule feel only their share of it. It needs every citizen to carry its arrival turn and
-      origin through births, deaths, colonisation and conquest, which now overwrites the
-      origin the engine keeps
+      rule feel only their share of it. Each citizen is now (job, origin, turn arrived),
+      kept through births, colonisation, job changes, drafting and conquest, which no
+      longer rewrites the origin. Each tick the ruler's influence grows by the gain (1 plus
+      10% of the effective soldiers per citizen), to 100, and every other ruler's falls by
+      it, to 0 (`economy.step_rulers`); a conquest or rebellion closes the ruler's span and
+      opens the next (`hand_over`); loyalty is the mean over the citizens, the ruler's
+      bio-bomb penalty taken off a citizen of the victim's origin (`refresh_loyalty`). The
+      oracle now scores loyalty, and it matches across the corpus, the eight conquest ticks
+      included. The rebellion chance stays invented
 - [x] Fog to the client's rules (§5b)
 - [x] Bio-bombs (§5b), from the manual
 - [x] Facilities lost to blighted space, read off the client. Bio-bombing adds its blight to

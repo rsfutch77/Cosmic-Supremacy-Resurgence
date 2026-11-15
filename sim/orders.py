@@ -55,7 +55,9 @@ def set_jobs(g, civ, planet, jobs):
         return False, f'jobs are {JOBS}'
     if sum(jobs.values()) != len(p.citizens):
         return False, f'{len(p.citizens)} citizens to place'
-    p.citizens = sorted((j, civ) for j, n in jobs.items() for _ in range(n))
+    people = sorted((ec.origin(c), ec.arrival(c)) for c in p.citizens)
+    wanted = sorted(j for j, n in jobs.items() for _ in range(n))
+    p.citizens = sorted((j, o, t) for j, (o, t) in zip(wanted, people))
     return True, ''
 
 

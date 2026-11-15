@@ -451,11 +451,11 @@ def invade(g, p, ships):
         p.facilities.pop(kind, None)
     economy.conquered(g, p, owner)
     p.owner = owner
-    p.citizens = [(job, owner) for job, _w in p.citizens]
     p.military = [(economy.MILITARY, owner)] * len(survivors)
     p.military_xp = survivors
     p.production = st.Production('WLTH')
     p.recruit = 0
+    economy.refresh_loyalty(g, p)
     # The new owner's space bonus may leave facilities that no longer fit.
     economy.lose_facilities(g, p)
 

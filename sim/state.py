@@ -165,7 +165,7 @@ class Planet:
     rates: tuple = None             # PLPR+4..+6, food, production and science per worker
     ore: int = None                 # the ship resource it mines, tables.RESOURCES index
     ore_rate: int = None            # ship resource per miner
-    citizens: list = field(default_factory=list)    # [(job, owner)]
+    citizens: list = field(default_factory=list)    # [(job, origin, turn arrived)]
     military: list = field(default_factory=list)    # [(job, owner)]
     military_xp: list = field(default_factory=list)  # experience, one per soldier
     facilities: dict = field(default_factory=dict)  # type -> count
@@ -181,7 +181,6 @@ class Planet:
     military_food: int = None       # the military store
     governor: int = 0
     loyalty: float = 100.0          # percent, derived from rulers and the citizens on load
-    bio_penalty: float = 0.0        # the ruler's standing bio-bomb penalty toward the civ it took the planet from
     rulers: list = field(default_factory=list)  # [(owner, influence, first turn, last turn)]
     prior_owner: int = 0            # who held it before a conquest
     unrest: int = 0                 # turns in a row below the rebellion line
@@ -189,14 +188,13 @@ class Planet:
     defence_damage: float = 0.0     # bombed off the defence while attackers stay in orbit
 
     def loyal(self):
-        """Loyalty as the planet feels it: the conqueror list's figure less the
-        ruler's standing bio-bomb penalty."""
-        return max(0.0, self.loyalty - self.bio_penalty)
+        """Loyalty as the planet feels it, the bio-bomb penalty included."""
+        return self.loyalty
 
     def jobs(self):
         out = {}
-        for job, _owner in self.citizens:
-            out[job] = out.get(job, 0) + 1
+        for c in self.citizens:
+            out[c[0]] = out.get(c[0], 0) + 1
         return out
 
 

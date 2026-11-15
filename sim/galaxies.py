@@ -134,7 +134,8 @@ def make(seed, civs=2, suns=32, path=SOURCE):
         home = copy.deepcopy(t_home)
         home.oid, home.system, home.pos = slot, sid, g.planets[slot].pos
         home.owner, home.name = civ.oid, f"{civ.name}'s HQ"
-        home.citizens = [(job, civ.oid) for job, _o in home.citizens]
+        home.citizens = [(c[0], civ.oid, 0) for c in home.citizens]
+        home.rulers = [(civ.oid, 100.0, 0, -1)]
         home.military = [(job, civ.oid) for job, _o in home.military]
         g.planets[slot] = home
         g.radius[slot] = src.radius.get(t_home.oid, g.radius[slot])

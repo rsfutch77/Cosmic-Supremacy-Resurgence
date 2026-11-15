@@ -53,7 +53,7 @@ def whole(g):
             out.append(f'ship {s.oid} has another civ\'s crew')
     for c, home in g.homes.items():
         p = g.planets[home]
-        if p.owner != c or any(o != c for _j, o in p.citizens):
+        if p.owner != c or any(x[1] != c for x in p.citizens):
             out.append(f'civ {c} does not own its home and people')
         if g.civs[c].explored != {p.system}:
             out.append(f'civ {c} starts knowing more than its home system')

@@ -169,7 +169,9 @@ def arrive(g, s):
 def colonise(g, s, p):
     """The ship lands its crew as farmers and is gone, in the tick it arrives."""
     p.owner = s.owner
-    p.citizens = [(economy.FARMER, s.owner)] * len(s.crew)
+    p.citizens = [(economy.FARMER, s.owner, g.turn + 1)] * len(s.crew)
+    p.rulers = [(s.owner, 0.0, g.turn + 1, economy.RULING)]
+    p.loyalty = 100.0
     p.military = []
     p.military_xp = []
     p.food = (0, economy.food_capacity(len(p.citizens)))

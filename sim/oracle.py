@@ -72,6 +72,7 @@ def snapshot(g):
             continue
         put('growth', e, 'citizens', len(p.citizens))
         put('growth', e, 'military', len(p.military))
+        put('growth', e, 'loyalty', round(p.loyalty, 2))
         put('growth', e, 'military food', p.military_food)
         put('growth', e, 'military xp', tuple(round(x, 1) for x in p.military_xp or ()))
         put('growth', e, 'history', tuple(p.pop_history or ()))
