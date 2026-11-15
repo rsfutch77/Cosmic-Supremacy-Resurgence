@@ -72,7 +72,8 @@ HISTORY_OLD = 0x1000            # set on every entry older than a birth
 INACTIVITY_GRACE = 72           # turns after the civ was last active
 INACTIVITY_TURNS_PER_POINT = 2  # food loses half a point a turn, the tooltip a whole one
 IDLE_OUTPUT_PER_TURN = 0.009    # share of production and mining lost per idle turn
-IDLE_INCOME_PER_TURN = 1 / 144  # fitted; idle civs land 1 or 2 credits off on some turns
+IDLE_PERCENT_PER_TURN = 1.0     # the owner's idle percent (Owner+0x2C8) a turn, taken to be
+IDLE_INCOME_SHARE = 0.7         # of that percent income loses, from the engine (0x004F0CE0)
 
 
 def R(x):
@@ -437,10 +438,10 @@ def after_idle(made, share):
 
 
 def income_after(gross, corruption, share):
-    """Income loses corruption and inactivity in one rounding."""
-    lost = -corruption / 100
-    lost += share * IDLE_INCOME_PER_TURN / IDLE_OUTPUT_PER_TURN
-    return gross - R(gross * lost)
+    """Income loses corruption, then 0.7 of the idle cut on what is left,
+    each rounded, as the engine's planet income (0x004F0CE0) does."""
+    idle = share / IDLE_OUTPUT_PER_TURN * IDLE_PERCENT_PER_TURN / 100
+    return after_idle(corrupted(gross, corruption), IDLE_INCOME_SHARE * idle)
 
 
 def work(p, civ, corruption, share, g=None):

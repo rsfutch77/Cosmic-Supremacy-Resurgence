@@ -261,8 +261,8 @@ mined         miners × yield the same way, into the civ's store of that ore
 progress      + made; a facility costs (4 + (3 + k) × k) × base / 4 with k already
               built, the excess carries, and an empty queue falls to Wealth
 Wealth        R(made / 4) credits instead of progress
-income        10 a citizen + 50 a banker, banking centres +40% each, less corruption
-              and the idle cut at 1/144 a turn, taken in one rounding
+income        10 a citizen + 50 a banker, banking centres +40% each, less corruption,
+              then less 0.7 of the owner's idle percent on what is left, each rounded
 credits       + income + Wealth − upkeep of the facilities held at the start of the turn,
               − each ship's design upkeep − 3 a crew member
 ```
@@ -270,8 +270,10 @@ credits       + income + Wealth − upkeep of the facilities held at the start o
 The idle cuts start where food's does, 72 turns after the civ was last active. Mining pins
 production's rate: one miner at rate 10 falls to 9 at 6 idle turns and to 7 at 28, and 0.9%
 reproduces all 34 production steps of the idle war-blob civ where 1/110 and 1/111 do not.
-Income's 1/144 is fitted, and lands 1 or 2 credits off on some idle turns. A civ the policy
-plays never meets either. Stationed soldiers cost nothing in any capture.
+Income's cut is the engine's (`0x004F0CE0`): corruption first, then 0.7 of the owner's idle
+percent at `Owner+0x2C8`, which rises 1 a turn; with both rounded the credits misses fell from
+386 to 47 on the corpus, where the earlier fitted 1/144 a turn in one rounding left idle civs 1
+or 2 credits off. A civ the policy plays never meets either. Stationed soldiers cost nothing in any capture.
 
 Not covered yet: ship and scan completion, queues past their first item, hurrying, and
 science, none of which a chained capture exercises.
@@ -532,8 +534,9 @@ which nothing in play reads, and so changed nothing. A live probe wrote GoodGuy'
 `Owner:32` as +100 and -100 before two ticks (`capture_rep2*`): the save carries it in
 `OWPR`, 27 bytes past the second research field, a reload reads it back, and the simulator,
 which now loads it, matches the engine's research to 2 points and its food and production
-exactly. Credits move only about 0.62 times as far as the simulator's from the reputation 0
-result, so the engine's income takes the corruption by some other path; open below. The
+exactly. Credits seemed to move only 0.62 times as far as the simulator's; that civ was idle,
+and with income's idle step as the engine takes it the simulator matches its credits exactly at
++100 and -100 over the two ticks (+456 and +254). The
 simulator loads score and reputation from the save and matches every reputation the
 engine produced. The score ratio divides by 80% of one's own score, so attacking a civ of
 one's own size gains about 1.6 reputation (5 x log2 1.25), and only attacking a civ under
@@ -705,7 +708,9 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Apply every doctrine trait (§5b, "Every doctrine trait is applied")
 - [x] Colony ship surcharge: the manual gives the fitted formula,
       `(planets + colony ships - 1) x 100`; one build of five came out 100 over
-- [ ] Find income's exact idle step: 1/144 a turn leaves idle civs 1 or 2 credits off
+- [x] Find income's exact idle step: the engine's planet income (`0x004F0CE0`) takes corruption,
+      then 0.7 of the owner's idle percent (`Owner+0x2C8`, 1 a turn) on what is left, each
+      rounded; credits misses on the corpus fell from 386 to 47 (§5b)
 - [x] Read reputation from the relation records (`KNPL` +0x10) into the loader: the reputation
       corruption reads is `Owner:32`, which the loader reads; the per-relation figure in `KNPL`
       is one nothing in play reads (§5b, reputation)
@@ -722,9 +727,9 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [ ] A loaded galaxy does not say which pairs have had their first scoring battle, so the
       simulator can award reputation a second time to a pair that fought before loading
 - [x] A set `Owner:32` moves corruption and survives a save (§5b, reputation)
-- [ ] Find how the engine's income takes corruption: at reputation +100 and -100 credits
-      moved about 0.62 times as far as the simulator's, while research, food and production
-      matched (`capture_rep2*`)
+- [x] Find how the engine's income takes corruption: as everything else does. The 0.62 came
+      from the idle step, since the civ in `capture_rep2*` is idle; with the engine's step the
+      simulator matches its credits exactly at reputation +100 and -100
 - [x] The min-crew rule on Cruiser and Battleship designs: the engine's getter gave 4, 5, 7
       and 5, 7, 10 for empty, half and full hulls, as the simulator does
 - [x] A ship inside a planet's radius but not in orbit is shot by the defence alone
