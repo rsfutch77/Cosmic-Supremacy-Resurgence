@@ -432,6 +432,25 @@ build or extend:
         evaluation set or average the last few checkpoints
   - [ ] One setting's seeds differ by up to 0.14, so a setting needs three or more seeds, or
         more assessment games, before its effect can be read
+  - **The films of `m4_lr01_s1` (`py -3.14 -m sim.film`) show the war going wrong late.** In its
+        median drawn game it declares war on two rivals at turns 171 and 176,
+        one of them holding 4 times its fleet strength, and at turns 275 and 276 sends 14 ships
+        against that rival's 19 and loses all 14 for 2. In its median hard game it declares war
+        on all three turtles and at turns 278 and 279 loses 14 ships to a turtle planet's
+        defence with no ship there, and takes nothing
+  - [ ] Waves attack into stronger forces. Until a battle report from the target,
+        `Player.wave_odds` counts only the ships last seen in its orbit, so a planet held by its
+        defence alone reads as easy. After the turn-275 report (3 ships against 19) the next wave
+        of 11 still went in; why the report did not stop it is not yet traced. The odds should
+        count the planet's defence and the defender's fleet within reach
+  - [ ] The strategist declares war on rivals it cannot beat, the strongest one or turtles
+        whose planets it cannot crack, and has no way back: the war head's other option is
+        declaring nothing, not peace. Each rival reads only as its seen citizens and the most
+        ships sighted at its planets; the head needs the rival's planet defence and reported
+        fleet strength, and a peace option
+  - [ ] Late attacks cost the fleet and gain nothing before turn 300: a war begun after
+        turn 170 had no time to take a planet. Whether the final margin should count a lost
+        fleet, or the war head should see the turns left, is a reward question
   - [x] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
         fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
         predated both. Regenerated with them, the admiral's battle reports and the pairwise D:
