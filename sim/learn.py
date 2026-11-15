@@ -65,7 +65,7 @@ JUDGE_GALAXIES = 60                 # drawn galaxies per evaluation, seeds from 
 JUDGE_SEED = 1 << 30                # training draws seeds below this
 ASSESS_SEED = JUDGE_SEED + (1 << 20)    # assessment galaxies, which evaluation never plays
 # Modules a game's play does not depend on, left out of a model's code stamp.
-UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'oracle.py', 'pool.py', 'probes.py',
+UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'film.py', 'oracle.py', 'pool.py', 'probes.py',
              'trait_check.py', 'viewer.py', 'watch.py'}
 YARDSTICK = 'expand/hulls > war@120'    # the best fixed strategy in M2
 OUT = os.path.join(sweep.ROOT, 'sim', 'corpus', 'models')
@@ -265,7 +265,7 @@ def side(spec, civ, plans, rng=None, sample=False, record=False):
     return sweep.make(spec, civ, plans)
 
 
-def play(job):
+def play(job, watch=None):
     """One training or judging game.
 
     job: learner (a net or a fixed strategy's name), opponents (one spec per
@@ -273,7 +273,7 @@ def play(job):
     Single Player galaxy), seat (an index into the civs in id order), seed,
     sample, record, and optionally turns. Returns the margin and homeworlds
     taken and lost, and with record on the learner's steps, coach rows and
-    rewards."""
+    rewards. `watch(g, sides, me)` is called after each turn, for sim/film.py."""
     plans = dict(sweep.strategies(), **HELD_OUT)
     g0 = galaxies.source() if job['galaxy'] is None else galaxies.draw(job['galaxy'])
     civs = sorted(g0.civs)
@@ -294,6 +294,8 @@ def play(job):
             coach.append(coach_row(env.g, me))
             phi.append(rw.dominance(env.g, civs)[me])
         env.step({c: s.act(env.g) for c, s in sides.items()})
+        if watch:
+            watch(env.g, sides, me)
     g = env.g
     margin = sweep.outcome(g, me)
     info = {'margin': margin, 'civs': len(civs), 'seat': job['seat'] % len(civs),

@@ -7,7 +7,8 @@ Numpy, so Python 3.14. Checks that pools leave a logical core free and run
 below normal priority with one BLAS thread, that the code stamp ignores the
 tool modules, that PPO's KL and clip readings are right at the edges, that a
 run's seed changes its nets, that the assessment galaxies are not the
-evaluation ones, and that rivals' features read per rival.
+evaluation ones, that rivals' features read per rival, and that a filmed game
+ends as it does unfilmed.
 """
 import math
 import os
@@ -19,6 +20,7 @@ sys.path.insert(0, ROOT)
 
 from sim import pool as pools                                   # noqa: E402
 from sim import assess                                          # noqa: E402
+from sim import film as film_                                   # noqa: E402
 from sim import learn                                           # noqa: E402
 
 import numpy as np                                              # noqa: E402
@@ -73,6 +75,23 @@ def main():
     check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),
           learn.WIDTH)
     check('400 citizens read 1', round(math.log1p(400) / learn.CITIZENS_LOG, 9), 1.0)
+
+    print('films')
+    job = dict(learner=learn.YARDSTICK, opponents=['arm/weapons'], galaxy=learn.JUDGE_SEED - 3, seat=1,
+               seed=0, sample=False, record=False, turns=20)
+    film, result = film_.record(job, {'model': 'yardstick', 'title': 'check'})
+    check('a film keeps a frame a turn', len(film['frames']), 20)
+    check('a filmed game ends as the same game unfilmed', result['margin'], learn.play(job)['margin'])
+    check('the film names the scored civ by the model', film['players'][film['me']], 'yardstick')
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig = plt.figure(figsize=film_.SIZE, dpi=film_.DPI)
+    film_.draw(fig, film, 10, film_.tops(film), film_.colours(film))
+    fig.canvas.draw()
+    check('a frame draws at the video size', fig.canvas.get_width_height(),
+          (int(film_.SIZE[0] * film_.DPI), int(film_.SIZE[1] * film_.DPI)))
+    plt.close(fig)
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
