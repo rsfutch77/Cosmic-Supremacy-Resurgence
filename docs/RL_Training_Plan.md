@@ -473,3 +473,44 @@ build or extend:
       it has none, so `sim/galaxies.py` draws varied ones
 - [ ] What the simulator's open items cost a trained player on the client: income under
       reputation, and the 11 battle pairs of 64 that do not match
+- [ ] How long a game runs. Robert: run games until most planets are occupied, far enough to
+      see who is about to run away with dominance, not to the end. Every game is 300 turns
+      now. In 17 games of 1,200 turns (the yardstick against three strategies of the field,
+      16 drawn galaxies and the Single Player galaxy), the share of planets owned:
+
+      | Turn | 100 | 200 | 300 | 500 | 700 | 1000 | 1200 |
+      |---|---|---|---|---|---|---|---|
+      | Median | 10% | 16% | 20% | 27% | 27% | 36% | 41% |
+      | Range | 5-18% | 8-34% | 8-52% | 8-82% | 8-100% | 8-100% | 8-100% |
+
+      Only 6 of 17 games reach half the planets by turn 1,200, and 2 reach 80%. How full a
+      galaxy gets depends on who plays: arm and defend held all game stop at about 3 planets,
+      so a galaxy with such players never fills. The civ with the most citizens at turn 300
+      still leads at turn 1,200 in 12 of 17 games, at turn 600 in 14, at turn 1,000 in 16;
+      the leader's share of citizens grows from 0.51 at turn 300 to 0.69. A 1,200-turn game
+      takes 22 seconds on one core (median), about four times a 300-turn one. The ways to end a game:
+      - a fixed longer game, say 600 turns: twice the training time, and the leader then is
+        the final leader in 14 of 17
+      - the first of most planets owned (80%), a settled leader (its share of citizens or D
+        ahead by a margin for some turns) and a cap of 800 to 1,000 turns: games end as soon as
+        the outcome is plain, but a galaxy of passive players always runs to the cap
+      - 300 turns with the expansion question settled first: whether the simulator's settling
+        is slower than the client's has not been measured
+- [ ] How the strategist learns to scout before it attacks. Robert: a smart agent scans
+      planets for turrets, or assumes there will be turrets, but it may need an incentive to
+      learn that early, or it will take a long time to find. A scan needs Advanced Scanning and
+      a Central Defense Agency, research that pays only many decisions later, in a war. The
+      ways in, not exclusive:
+      - the admiral assumes a defence where none is known, from what planets of that age
+        usually hold, so waves stop going blind; scripted, and right from the first game, but
+        not learned
+      - the war and mission heads read a target's known defence and whether it is known, so
+        the value of scans can show up in results; learned, but slow, for the reason Robert
+        gives
+      - a curriculum: early training gives both scanning techs at the start, as the garrison
+        check did, so the strategist sees scanned wars succeed, then takes them away
+      - a reward for intel, such as the first scan of each rival's planets while at war;
+        fastest, but gsbp's learners exploited every generous reward, so it would need a cap
+        and a schedule that removes it
+      - a cost for ships lost in attacks, so blind attacks cost something at once rather than
+        only in the final margin
