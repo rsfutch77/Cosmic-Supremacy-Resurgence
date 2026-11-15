@@ -721,7 +721,12 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Doctrine and golden-age effects on science (§5b, "Traits")
 - [x] Probe every doctrine (§5b, "Doctrine probes")
 - [ ] Probe the doctrine traits a quiet galaxy does not exercise: battles for firepower,
-      hitpoints, shields and cloaking, builds for the cost modifiers, a conquest for loyalty
+      hitpoints, shields and cloaking, builds for the cost modifiers, a conquest for loyalty.
+      Ready to run: `python -m sim.probes sim/corpus --traits --run-game` ticks five probes
+      (dreadnought, stealth, lightweight, invasion, costs), the staged battle, invasion and
+      rollout captures with doctrine paths written in as completed (`probes.grant`). It
+      needs the client lease and `server/cs_server.py` on 8888; the first try on 14 November
+      2026 stopped before any tick, as another session's client was running
 - [x] Find what trait 9 does: ground-combat strength, from the client's trait list
 - [x] Apply every doctrine trait (§5b, "Every doctrine trait is applied")
 - [x] Colony ship surcharge: the manual gives the fitted formula,
