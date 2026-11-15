@@ -2072,11 +2072,9 @@ pair, felt by every citizen of the victim's origin under the bomber, on planets 
 Carry it on the civ and subtract it where `sim/economy.settle` moves loyalty. **Done** (14
 November 2026): `Galaxy.biobombed` holds each pair's sets, capped at 100, loaded from `KNPL`
 `+26` and stepped down 1 a tick (`economy.bio_penalties`; the faster galaxy option is not read).
-Each planet carries its ruler's penalty toward the civ it took the planet from, and
-`Planet.loyal()`, the conqueror list's figure less that penalty, is what the output bonus,
-rebellion and the scripted roles read. The simulator keeps no citizen's origin, so the penalty
-falls on the whole planet rather than on the victim's people alone, and the loader now keeps
-the conqueror list's figure apart from the penalty.
+Since the simulator now steps the conqueror list with each citizen's origin and arrival,
+`economy.refresh_loyalty` takes the ruler's penalty off each citizen of the victim's origin,
+as the client does, and the output bonus, rebellion and the scripted roles read that loyalty.
 
 [x] Read planet #384's loyalty on screen from `capture_live_invade_t0129.after`; the derivation
 gives 36.29%. The TestBed's Planet View tooltip shows 36.29% (14 Nov 2026), with the list as
