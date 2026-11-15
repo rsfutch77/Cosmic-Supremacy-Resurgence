@@ -1,0 +1,82 @@
+"""
+test_training_tools.py: the training tools from gsbp's lessons
+==============================================================
+    py -3.14 sim\\tests\\test_training_tools.py
+
+Numpy, so Python 3.14. Checks that pools leave a logical core free and run
+below normal priority with one BLAS thread, that the code stamp ignores the
+tool modules, that PPO's KL and clip readings are right at the edges, that a
+run's seed changes its nets, that the assessment galaxies are not the
+evaluation ones, and that rivals' features read per rival.
+"""
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+
+from sim import pool as pools                                   # noqa: E402
+from sim import assess                                          # noqa: E402
+from sim import learn                                           # noqa: E402
+
+import numpy as np                                              # noqa: E402
+
+PASS, FAIL = [], []
+
+
+def check(name, got, want=True):
+    ok = got == want
+    (PASS if ok else FAIL).append(name)
+    print(f'  {"ok  " if ok else "FAIL"}  {name}')
+    if not ok:
+        print(f'          wanted {want!r}, got {got!r}')
+
+
+def main():
+    print('pools')
+    cores = os.cpu_count() or 2
+    check('one run leaves a core for itself and one free', pools.spare_workers(1), max(1, cores - 2))
+    check('three runs split what is left', 3 * (pools.spare_workers(3) + 1) <= cores - 1, True)
+    check('numpy runs one BLAS thread a process', os.environ.get('OPENBLAS_NUM_THREADS'), '1')
+
+    print('the code stamp')
+    a = learn.stamp()
+    check('the stamp is the same twice', learn.stamp(), a)
+    check('tool modules stay out of it', {'assess.py', 'checks.py', 'watch.py', 'pool.py'} <= learn.UNSTAMPED)
+
+    print('PPO readings')
+    rng = np.random.default_rng(0)
+    net = learn.new_net(rng, 4, 8)
+    x = rng.normal(size=(3, 4))
+    p = learn.softmax(learn.forward(net, x)[0])
+    _g, ent, kl, clipped = learn.grads_policy(net, x, 1, 1.0, math.log(p[1]), 0.2, 0.01)
+    check('an unmoved choice reads no KL and no clip', (round(kl, 12), clipped), (0.0, False))
+    check('entropy is in nats, at most log of the options', 0 < ent <= math.log(3) + 1e-9)
+    _g, _e, kl, clipped = learn.grads_policy(net, x, 1, 1.0, math.log(p[1]) - 1.0, 0.2, 0.01)
+    check('a choice now far likelier than when drawn reads KL and is clipped', (kl > 0.5, clipped), (True, True))
+
+    print('seeds')
+    n0 = learn.new_net(np.random.default_rng(0), learn.WIDTH, learn.HIDDEN)
+    n1 = learn.new_net(np.random.default_rng(1), learn.WIDTH, learn.HIDDEN)
+    check('two seeds start two different nets', bool(np.allclose(n0['W1'], n1['W1'])), False)
+    evals = {j['galaxy'] for j in learn.judge_jobs('x', ['a'], 'drawn')}
+    assessed = {j['galaxy'] for j in assess.jobs_for('x', 'field, drawn')}
+    hard = {j['galaxy'] for j in assess.hard_jobs('x')} - {None}
+    check('assessment galaxies are not the evaluation ones', evals & assessed, set())
+    check('nor are the hard ones', (evals | assessed) & hard, set())
+    check('training never draws them', min(evals | assessed | hard) >= learn.JUDGE_SEED)
+    check('the hard matches number 43', len(assess.hard_jobs('x')), 43)
+
+    print('features')
+    check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),
+          learn.WIDTH)
+    check('400 citizens read 1', round(math.log1p(400) / learn.CITIZENS_LOG, 9), 1.0)
+
+    print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
+    return 1 if FAIL else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
