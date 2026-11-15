@@ -7,8 +7,8 @@ Numpy, so Python 3.14. Checks that pools leave a logical core free and run
 below normal priority with one BLAS thread, that the code stamp ignores the
 tool modules, that PPO's KL and clip readings are right at the edges, that a
 run's seed changes its nets, that the assessment galaxies are not the
-evaluation ones, that rivals' features read per rival, and that a filmed game
-ends as it does unfilmed.
+evaluation ones, that rivals' features read per rival, that a filmed game
+ends as it does unfilmed, and that a film's events show how a homeworld fell.
 """
 import math
 import os
@@ -21,11 +21,13 @@ sys.path.insert(0, ROOT)
 from sim import pool as pools                                   # noqa: E402
 from sim import assess                                          # noqa: E402
 from sim import film as film_                                   # noqa: E402
+from sim import viewer                                          # noqa: E402
 from sim import learn                                           # noqa: E402
 
 import numpy as np                                              # noqa: E402
 
 PASS, FAIL = [], []
+YARDSTICK_TAKES = 68                # a Single Player assessment game where the yardstick takes BadGuy's home
 
 
 def check(name, got, want=True):
@@ -92,6 +94,28 @@ def main():
     check('a frame draws at the video size', fig.canvas.get_width_height(),
           (int(film_.SIZE[0] * film_.DPI), int(film_.SIZE[1] * film_.DPI)))
     plt.close(fig)
+    page = viewer.page(film)
+    check('the page carries the film', '__DATA__' not in page and '"frames"' in page)
+
+    print('events')
+    job = assess.jobs_for(learn.YARDSTICK, 'field, source')[YARDSTICK_TAKES]
+    film, result = film_.record(job, {'model': 'yardstick', 'title': 'check'})
+    events = [(fr['turn'], e) for fr in film['frames'] for e in fr['events']]
+    taken = [(t, e) for t, e in events if e['kind'] == 'captured' and e['home']]
+    check('the yardstick takes the homeworld in this game', result['took'], 1)
+    check('a taken homeworld is a capture event', len(taken), result['took'])
+    if taken:
+        t, e = taken[0]
+        check('the landing that took it is there the same turn',
+              any(u == t and x['kind'] == 'landing' and x['taken'] and x['planet'] == e['planet']
+                  for u, x in events), True)
+        check('and a battle at that planet before it',
+              any(u <= t and x['kind'] == 'battle' and x['planet'] == e['planet'] for u, x in events), True)
+    wars = [e for _t, e in events if e['kind'] == 'war']
+    check('the war is declared once, by the civ whose goal it was', [e['by'] for e in wars][:1],
+          [195])
+    check('an event reads as a line', viewer.describe(wars[0], film['names']).endswith(
+        'declares war on ' + film['names'][film['me']]), True)
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

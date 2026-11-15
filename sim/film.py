@@ -9,16 +9,21 @@ MODEL is a run (its best.npz), a .npz path, or `yardstick`. With --pick, the
 game is one of the model's assessment games (sim/assess.py), the one at the
 median, lowest or highest margin of the suite; it replays the same game, so
 its margin must match the saved one. Every film is a .json of the game's
-frames and an .mp4, in sim/corpus/films/, with a PNG of the last frame.
---again draws a saved .json again without replaying it.
+frames, an .mp4, a PNG of the last frame and a page to step through it
+(sim/viewer.py), in sim/corpus/films/. --again draws a saved .json again
+without replaying it.
 
 A frame is one turn:
 - The map: planets in their owner's colour, sized by citizens, unowned ones
-  hollow, homeworlds ringed; ships as small dots in their owner's colour.
+  hollow, homeworlds ringed; ships as small dots in their owner's colour. An
+  event's mark stays on its planet for viewer.MARK_TURNS turns: an orange ring
+  for a battle, a triangle for a landing, a thick ring in the new owner's
+  colour for a capture; the newest events are listed under the map.
 - Bars: each civ's citizens, completed techs and fleet strength (sim/reward.py),
   each on an axis fixed for the whole game, so growth reads as growth.
 - The strip: each civ's posture and research line over the turns so far, a
-  red band while it is at war, and a black mark where it lost its homeworld.
+  dark band while it is at war, marks for its battles, landings and captures,
+  and a black cross where it lost its homeworld.
 """
 import argparse
 import json
@@ -35,27 +40,66 @@ from . import learn
 from . import reward as rw
 from . import orders as od
 from . import strategy as sg
-from .viewer import PALETTE
+from . import viewer
+from .viewer import BATTLE_COLOUR, LINE_COLOURS, MARK_TURNS, PALETTE, POSTURE_COLOURS, WAR_COLOUR
 
 OUT = os.path.join(os.path.dirname(learn.OUT), 'films')
 FPS = 12
 HOLD_S = 3                          # the last frame stays this long
 SIZE = (12.8, 7.2)                  # inches at DPI: a 1280 by 720 video
 DPI = 100
-POSTURE_COLOURS = {'expand': '#4caf50', 'grow': '#26a69a', 'arm': '#e53935', 'defend': '#1e88e5',
-                   'balanced': '#9e9e9e'}
-LINE_COLOURS = {'economy': '#f9a825', 'weapons': '#ad1457', 'hulls': '#6a1b9a', 'defence': '#283593',
-                'intel': '#00acc1'}
-WAR_COLOUR = '#424242'
+TICKER = 4                          # events listed under the map
 
 
 def label_of(spec):
     return 'learned' if isinstance(spec, dict) else spec
 
 
+def events_of(g, seen, owners_before, wars_before):
+    """The turn's events: battles and landings from the civs' news (`seen`
+    holds how much of each civ's news is read), captures from planets that
+    changed civ, and wars begun and ended from the stances."""
+    out, battles = [], {}
+    reports = {}
+    for c, civ in g.civs.items():
+        for _turn, (kind, what) in civ.news[seen.get(c, 0):]:
+            if kind == 'battle':
+                reports[id(what)] = what
+            elif kind == 'landing':
+                out.append({'kind': 'landing', 'planet': what['planet'], 'civ': c,
+                            'landed': what['landed'], 'taken': what['taken']})
+        seen[c] = len(civ.news)
+    for r in reports.values():
+        b = battles.setdefault(r['planet'], {'kind': 'battle', 'planet': r['planet'], 'sides': {}})
+        for c, side in r['sides'].items():
+            ships, destroyed = b['sides'].get(c, (0, 0))
+            b['sides'][c] = (ships + side['ships'], destroyed + side['destroyed'])
+    for b in battles.values():
+        b['sides'] = [[c, s, d] for c, (s, d) in sorted(b['sides'].items())]
+        out.append(b)
+    homes = set(g.homes.values())
+    for (oid, p), was in zip(g.planets.items(), owners_before):
+        if was and p.owner and p.owner != was:
+            out.append({'kind': 'captured', 'planet': oid, 'from': was, 'to': p.owner, 'home': oid in homes})
+    wars = {tuple(sorted((c, o))) for c, civ in g.civs.items() for o, s in civ.stances.items() if s == od.WAR}
+    out += [{'kind': 'war', 'civs': list(pair)} for pair in sorted(wars - wars_before)]
+    out += [{'kind': 'peace', 'civs': list(pair)} for pair in sorted(wars_before - wars)]
+    return out, wars
+
+
 def recorder(frames):
     """A `watch` for learn.play that appends one frame a turn."""
+    seen, last = {}, {'owners': None, 'wars': set()}
+
     def watch(g, sides, me):
+        owners = [p.owner for p in g.planets.values()]
+        events, last['wars'] = events_of(g, seen, last['owners'] or owners, last['wars'])
+        last['owners'] = owners
+        for e in events:
+            if e['kind'] == 'war':
+                a, b = e['civs']
+                goal = getattr(getattr(sides.get(b), 'player', None), 'goals', None)
+                e['by'] = b if goal is not None and goal.war == a else a
         civs = {}
         for c in sorted(g.civs):
             mine = [p for p in g.planets.values() if p.owner == c]
@@ -68,10 +112,10 @@ def recorder(frames):
                 'home': g.homes.get(c) is not None and g.planets[g.homes[c]].owner == c}
         frames.append({
             'turn': g.turn,
-            'owners': [p.owner for p in g.planets.values()],
+            'owners': owners,
             'citizens': [len(p.citizens) for p in g.planets.values()],
             'ships': [[round(s.pos[0], 1), round(s.pos[2], 1), s.owner] for s in g.ships.values()],
-            'civs': civs})
+            'civs': civs, 'events': events})
     return watch
 
 
@@ -148,6 +192,7 @@ def runs(values):
 def draw(fig, film, n, top, col):
     """Frame n of the film on `fig`."""
     import matplotlib.gridspec as gridspec
+    from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     from matplotlib.ticker import FuncFormatter
     fig.clf()
@@ -177,7 +222,28 @@ def draw(fig, film, n, top, col):
         if pts:
             px, py = zip(*pts)
             ax.scatter(px, py, s=5, marker='^', c=col[c], alpha=0.8, linewidths=0, zorder=5)
-    pad = 0.05 * max(max(xs) - min(xs), max(ys) - min(ys), 1)
+    at = {p[0]: (p[1], p[2]) for p in film['planets']}
+    for j in range(max(0, n - MARK_TURNS + 1), n + 1):
+        fade = 1 - (n - j) / MARK_TURNS
+        for e in film['frames'][j]['events']:
+            if e.get('planet') not in at:
+                continue
+            x, y = at[e['planet']]
+            if e['kind'] == 'battle':
+                ax.scatter([x], [y], s=420, facecolors='none', edgecolors=BATTLE_COLOUR, linewidths=2.2,
+                           alpha=fade, zorder=6)
+            elif e['kind'] == 'landing':
+                ax.scatter([x], [y], s=260, marker='^', facecolors='none', edgecolors=col.get(str(e['civ']), 'k'),
+                           linewidths=1.8, alpha=fade, zorder=6)
+            elif e['kind'] == 'captured':
+                ax.scatter([x], [y], s=900, facecolors='none', edgecolors=col.get(str(e['to']), 'k'),
+                           linewidths=3.5, alpha=fade, zorder=6)
+    recent = [(fr['turn'], e) for fr in film['frames'][:n + 1] for e in fr['events']][-TICKER:]
+    if recent:
+        ax.text(0.01, 0.01, '\n'.join(f'{t:>3}  {viewer.describe(e, film["names"])}' for t, e in reversed(recent)),
+                transform=ax.transAxes, va='bottom', ha='left', fontsize=6.5, family='monospace', zorder=7,
+                bbox=dict(boxstyle='round,pad=0.3', facecolor='white', edgecolor='#cccccc', alpha=0.85))
+    pad =0.05 * max(max(xs) - min(xs), max(ys) - min(ys), 1)
     ax.set_xlim(min(xs) - pad, max(xs) + pad)
     ax.set_ylim(min(ys) - pad, max(ys) + pad)
     ax.set_aspect('equal')
@@ -218,6 +284,22 @@ def draw(fig, film, n, top, col):
         lost = next((fr['turn'] for fr in shown if not fr['civs'][c]['home']), None)
         if lost is not None:
             sx.plot([lost], [y0 + 1.1], marker='X', color='black', markeredgecolor='white', markersize=9)
+        marks = {'battle': [], 'landing': [], 'captured': []}
+        for fr in shown:
+            for e in fr['events']:
+                if e['kind'] == 'battle' and any(str(s[0]) == c for s in e['sides']):
+                    marks['battle'].append(fr['turn'])
+                elif e['kind'] == 'landing' and str(e['civ']) == c:
+                    marks['landing'].append(fr['turn'])
+                elif e['kind'] == 'captured' and str(e['to']) == c:
+                    marks['captured'].append(fr['turn'])
+        for kind, style in (('battle', dict(marker='|', color=BATTLE_COLOUR, markersize=6, mew=1.5)),
+                            ('landing', dict(marker='^', color=col[c], markeredgecolor='black', markersize=5,
+                                             mew=0.5)),
+                            ('captured', dict(marker='D', color=col[c], markeredgecolor='black', markersize=5,
+                                              mew=0.5))):
+            if marks[kind]:
+                sx.plot(marks[kind], [y0 + 2.65] * len(marks[kind]), linestyle='none', **style)
         ticks += [y0 + 0.6, y0 + 1.5]
         names += [f'{film["names"][c]} posture', 'line']
     sx.set_xlim(turns[0], last + 1)
@@ -227,9 +309,12 @@ def draw(fig, film, n, top, col):
     sx.tick_params(axis='x', labelsize=7)
     sx.set_xlabel('turn', fontsize=8)
     keys = [(v, c) for v, c in POSTURE_COLOURS.items()] + [(v, c) for v, c in LINE_COLOURS.items()] + \
-           [('at war', WAR_COLOUR)]
-    sx.legend(handles=[Patch(color=c, label=v) for v, c in keys], loc='upper left',
-              bbox_to_anchor=(1.0, 1.05), fontsize=7, frameon=False, ncol=2)
+           [('at war', WAR_COLOUR), ('battle', BATTLE_COLOUR)]
+    handles = [Patch(color=c, label=v) for v, c in keys] + [
+        Line2D([], [], marker='^', linestyle='none', color='#888888', markeredgecolor='black', label='landing'),
+        Line2D([], [], marker='D', linestyle='none', color='#888888', markeredgecolor='black', label='capture'),
+        Line2D([], [], marker='X', linestyle='none', color='black', label='home lost')]
+    sx.legend(handles=handles, loc='upper left', bbox_to_anchor=(1.0, 1.1), fontsize=7, frameon=False, ncol=2)
 
 
 def render(film, path):
@@ -270,6 +355,12 @@ def render(film, path):
     return out
 
 
+def write_page(film, path):
+    with open(path + '.html', 'w', encoding='utf-8') as f:
+        f.write(viewer.page(film))
+    return path + '.html'
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='A video of one game.')
     ap.add_argument('model', nargs='?', help='a run, a .npz, or yardstick')
@@ -286,6 +377,7 @@ def main(argv=None):
         with open(args.again) as f:
             film = json.load(f)
         print(render(film, args.again[:-len('.json')]))
+        print(write_page(film, args.again[:-len('.json')]))
         return
     if not args.model:
         ap.error('a model, or --again')
@@ -302,11 +394,13 @@ def main(argv=None):
     print(f'{where}: margin {result["margin"]:+.3f}, took {result["took"]}, lost {result["lost"]}')
     if want is not None and abs(result['margin'] - want) > 1e-9:
         print(f'the assessment saved {want:+.3f} for this game: the code changed since')
-    name = args.name or f'{label.replace(" ", "_")}_{args.pick if args.galaxy is None else "game"}'
+    game = f'{args.suite.replace(", ", "_").replace(" ", "_")}_{args.pick}' if args.galaxy is None else 'game'
+    name = args.name or f'{label.replace(" ", "_")}_{game}'
     path = os.path.join(OUT, name)
     with open(path + '.json', 'w') as f:
         json.dump(film, f)
     print(render(film, path))
+    print(write_page(film, path))
 
 
 if __name__ == '__main__':
