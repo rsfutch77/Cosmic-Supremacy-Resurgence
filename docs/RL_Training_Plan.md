@@ -1,7 +1,8 @@
 # Training a Cosmic Supremacy Player
 
-How a learned player is trained in the fast simulator (docs/Fast_Sim_Plan.md) and judged on
-the real client.
+How a learned player is trained in the fast simulator (`sim/`) and judged on the real client.
+Section 6 carries over what the General Staff AI project (gsbp; its `REPORT.md` and
+`RESULTS.md`) learned training its general.
 
 ---
 
@@ -49,7 +50,8 @@ drawn from the softmax while training and taken greedily in play.
   builds farms, factories and science, arm builds warships, defend builds turrets and soldiers.
 - **Research line** picks the cheapest technology in that line that unlocks something, and the
   research step walks its prerequisites.
-- **War** cannot be undone: the simulator has no peace treaty yet.
+- **War** can end in a cease-fire or a peace (`orders.propose`, `accept`), but no head offers
+  one yet, so a war the strategist declares lasts the game.
 - **Fleet mission** targets come from the planets the civ has seen, with what it saw then.
 
 Doctrines are left out of the first goal set: each excludes others, so the choice needs a head
@@ -117,8 +119,9 @@ What the roles found about the game:
 
 ## 5. Learning
 
-- **Reward:** dominance D (Fast_Sim_Plan 1a): the change in D each strategist step, and D at the
-  horizon. An eliminated civ has D = 0.
+- **Reward:** the final margin (`sweep.outcome`) at the end of the game, with dominance D
+  (`sim/reward.py`) as potential-based shaping each strategist step. An eliminated civ has
+  D = 0.
 - **The coach:** a critic over full-state numbers per civ (shares of S, T and G, planets,
   population, research, the turn's share of the horizon), fitted to TD(lambda) returns.
   Advantages are GAE on its values.
@@ -138,7 +141,150 @@ What the roles found about the game:
 Python 3.14 has numpy (2.3.5); the server venv the tests use does not. Training runs on 3.14
 once the simulator is checked on it.
 
-## 6. Milestones
+## 6. What gsbp taught
+
+gsbp trained a general for a Civil War battle game by PPO in its own simulator, over 23
+milestones. Its learned general beat every scripted opponent across ten scenarios. These are
+the lessons that carry to a 300-turn strategy game.
+
+### A ladder of player types
+
+gsbp measured every general against the same fixed set of types, each answering a different
+question. The CS equivalents:
+
+| gsbp type | What it showed | CS equivalent |
+|---|---|---|
+| passive side | the control: does acting beat doing nothing | a civ that only grows and defends, never builds warships (`sweep` posture `defend`, no war) |
+| rush | the dumbest aggression; a learner must beat it from both seats | to build: arm from turn 1 and declare on the first rival seen |
+| heuristic general | the hand-written yardstick | the 35 fixed strategies and `YARDSTICK` (`expand/hulls > war@120`) |
+| league of past copies | keeps self-play from forgetting | `LEAGUE_*` in `sim/learn.py` |
+| Claude playing from a briefing | a strong, costly hint, about $90 a seed across 8 maps | not built; only worth it for a few seats once a model is good |
+| MATE, the game's own AI | the real-client opponent | the client's AI player (`client/dev_tools/ai_player`), if it can play a whole game |
+
+- **Every type stays in training.** gsbp dropped the rush from training to save games and its
+  next model lost its win against the rush. A type left out is a type the learner stops beating.
+- **Judge on the hard matches, chosen before the run.** gsbp's "hard" score was Red against the
+  general and Blue against the passive side, the two seats a learner found hardest. The CS
+  equivalent would be BadGuy's seat against the yardstick, and both seats against a turtling
+  civ.
+- **A passive defender was the learner's blind spot.** It attacked into units that only stood
+  and fired, and lost 9 of 10. The CS learner should be judged against a civ that never
+  attacks and simply turtles behind turrets and garrisons, which pairwise D can rate highly.
+
+### Tools worth building first
+
+gsbp's tools did more for its results than any network change. Each has a CS counterpart to
+build or extend:
+
+- **A matrix:** every type against every type, both seats, many galaxies, one table
+  (`sim/sweep.py` is most of this).
+- **A judge with fresh seeds:** a fixed set of seeds training never draws, scoring margin, wins
+  and losses separately (`learn.judge`). gsbp picked checkpoints on a 4-seed in-run evaluation
+  that moved by 0.15 between checkpoints. Its fix was to judge each run's best and final model
+  afterwards on 10 to 20 fresh seeds a match, and pick on that.
+- **A sweep that knows its own noise:** two runs of the base settings on different training
+  seeds, whose gap is the bar any setting must clear. In gsbp the two base runs landed 0.06
+  apart on the hard score, wider than most settings moved anything.
+- **A live watch:** a progress bar while training and a chart that redraws as iterations land,
+  with evaluation margin, training margin, wins, entropy, coach error, and KL per update.
+  Entropy and KL showed gsbp's policy had stopped moving (KL 0.0002, clip never binding) long
+  before the margins did.
+- **A feature range check:** run the encoder over every galaxy size and flag features whose
+  range differs from the training galaxies'. gsbp's victory-points and elevation features read
+  4 to 5 times larger on some maps until they were made shares and capped. CS galaxies of 10 to
+  48 systems and 2 to 4 civs need the same check: counts must be shares.
+- **A replay check:** a model carries a version stamp of the code it plays, and its matrix
+  cells are replayed after any change to that code and must match game for game. That is how
+  gsbp found two simulator bugs where a game depended on what its worker process had played
+  before (caches kept across scenarios, and a sight cache answering from the first point asked).
+- **A report whose numbers are checked:** each stated number has a hidden check line that the
+  report command verifies against the results, so the write-up cannot drift from the data.
+
+### Sharing the machine
+
+- **Leave a logical core free.** Three gsbp runs at 6 workers each pegged all 20 logical cores
+  while Robert was working: each worker's numpy started an OpenBLAS thread per core. gsbp's fix
+  was three rules. Every worker and trainer runs at below-normal priority with 1 BLAS thread
+  (`background()`). A run's workers are `(cores - 1) // runs - 1` (`spare_workers`). Runs side
+  by side split that budget, rather than each taking a fixed share.
+- `sim/learn.py` today starts `cpu_count - 2` workers with no priority or thread limit, so it
+  has the problem gsbp had.
+
+### GPU only where it measures faster
+
+- gsbp plays games in numpy on CPU workers, one game per process, and only the update moves.
+- **The small MLP stays on the CPU** in numpy: no transfer, no framework.
+- **Attention over the army** (30,000 weights) updated in 1.1 s on the GPU against 33.5 s on the
+  CPU, so it trained there.
+- **The LSTM's update** was faster on the CPU (0.2 to 0.5 s) than the GPU (0.5 to 1.0 s): 90
+  short steps in order do not fill a GPU.
+- The rule: a `DEVICE` setting of cpu, cuda or auto per network. Time one update both ways on the
+  first run of any new network and keep the faster one. This machine has an RTX 4070 Ti (12 GB);
+  Python 3.14 here has no PyTorch yet.
+
+### Rewards that went wrong
+
+- **Credit per unit trained out attacking.** "Share" credit judged each unit on its own losses
+  against what it cost the enemy. Units that attacked and were cut up got the worst credit, so
+  the army stopped fighting. Its wins fell from 25% to 0 by iteration 25, and only 26 of its
+  600 judged games were decided. The CS warning: a role or reward that charges for losses
+  without paying for what they bought teaches turtling. The admiral's odds rules and the
+  final-margin reward exist so that fights the strategist chooses are paid for what they win.
+- **A counterfactual coach collapsed exploration.** A second coach scoring each unit's options
+  let entropy fall from 1.5 to 0.2. Once a unit always takes one option, there is nothing to
+  compare it against. Watch entropy whenever the credit changes.
+- **Paying losses each turn did not change the habit it targeted.** With team credit every
+  choice in a turn shares one advantage, so the timing of a loss term cannot point at the
+  order that lost the men. A reward change only helps if the credit can tell which choice caused
+  it.
+- **The learner exploits the simulator's generosity.** Untrained, randomly sampled play already
+  beat the heuristic general on one side of Antietam, and the learned general took ground far
+  faster than history did. Wherever the CS simulator is easier than the client (the open
+  fidelity items in `sim/`), expect the learner to find it; M6's client games are where that
+  shows.
+- **The judge must count what the reward ignores.** gsbp's judge counted only victory criteria
+  until a check added each match's loss margin. The verdicts held, but a judge that cannot see
+  losses cannot catch a model that throws its army away. The CS judge reports homeworlds taken
+  and lost beside the margin for the same reason.
+
+### Noise, breadth and structure
+
+- **Train two seeds of everything.** The spread between two training runs of the same settings
+  was larger than most changes gsbp tried. One run per setting decides nothing. `sim/learn.py`
+  seeds its generator with 0 for every run.
+- **More game seeds do not help a greedy model; more training seeds and more maps do.** In 226
+  of 288 judged gsbp matches all 20 seeds ended alike. The CS simulator is deterministic, so a
+  greedy strategist on one galaxy plays one game; drawn galaxies are the variety.
+- **The best checkpoint beats the final one.** Every gsbp run drifted after its peak, at every
+  learning rate. Keep the best on the fresh-seed judge, not the last.
+- **The learning rate was too low until KL said so.** At 0.003 the policy hardly moved (KL
+  0.0002 an update); 0.01 moved it (KL about 0.002, 1% clipped) and won more. A KL of 0.001 to
+  0.002 and a clip share near 1% marked a policy that was still learning without thrashing.
+- **Breadth paid, structure did not.** Training on seven scenarios instead of one was the step
+  that won: it beat the single-scenario model on the training maps and on three held out. Memory
+  features, attention and an LSTM each scored within the seed gap or below it. The larger
+  networks fit the maps they trained on and did worse on held-out ones. For CS: widen the
+  galaxies and opponents before growing the network, and keep held-out galaxies as the test.
+- **The coach paid.** A critic that sees both sides, for training only, beat the control by 0.2
+  in mean margin. CS's coach already reads the full state.
+
+### Before the next training run
+
+- [ ] Workers at below-normal priority with 1 BLAS thread, sized by gsbp's `spare_workers`
+- [ ] A training seed per run (`--seed`), and two seeds of every setting compared
+- [ ] Judge each run's best and final model on the fresh-seed galaxies and pick on that,
+      reporting the two base seeds' gap as the bar
+- [ ] A live watch: progress bar, and a chart of evaluation and training margin, entropy, coach
+      error and KL per update from `curve.jsonl`
+- [ ] Log KL and the clipped share per update, and try a learning rate of 0.01 beside 0.003
+- [ ] The hard score: BadGuy's seat against the yardstick, and both seats against a turtling civ
+- [ ] A turtling opponent and a rush opponent in the training field
+- [ ] Feature range check across galaxy sizes and civ counts
+- [ ] Model version stamp and a replay check of the yardstick's and the model's judged games
+- [ ] A determinism check: a game played in a fresh worker and in a reused one ends the same
+- [ ] A `DEVICE` setting, used only once a network is large enough that the GPU measures faster
+
+## 7. Milestones
 
 - [x] **M1. Goals and roles.** `sim/strategy.py`: the goal set, the five roles, and a check that
       each posture and research line changes play the way it says (`sim/tests/test_strategy.py`,
@@ -174,9 +320,10 @@ once the simulator is checked on it.
   - **D tracked wars, not peace.** When either side went to war, the civ with the higher D
         ended ahead in 81% of games, and 95% when a homeworld fell. When both stayed at peace
         it was a coin flip: 52% at the midgame, 43% at the end, because the margin then is the
-        citizens' share and D counted no citizens. The pairwise D that replaced it (Fast Sim
-        Plan §5b, "D is pairwise now") agrees in 89% of games at the midgame, 89% of
-        peaceful ones and 90% with a war
+        citizens' share and D counted no citizens. The pairwise D that replaced it
+        (`sim/reward.py`: citizens' share times security against each rival) agrees in 89% of
+        games at the midgame, 89% of peaceful ones and 90% with a war
+  - [ ] Repeat the D check with a learned policy, whose games are not the fixed strategies'
   - **The warlike bot adds nothing:** every peaceful strategy scores the same against it as
         against the baseline, since it starves its own homeworld
   - [x] Decide the reward. D alone tells M3 nothing about growth in peace. Robert chose the
@@ -256,10 +403,12 @@ once the simulator is checked on it.
         war at turn 21 and lost its homeworld
 - [ ] **M4. Self-play.** A league of past copies, and the 3 and 6-civ galaxies
 - [ ] **M5. Learned roles.** Replace one role at a time, each with its own coach
-- [ ] **M6. The real client.** The client backend of the order interface (Fast_Sim_Plan open
-      item), then a trained player's first games on the client
+- [ ] **M6. The real client.** The client backend of the order interface (`sim/env.py` and
+      `sim/orders.py` are the simulator's side; actions become `merge_orders` submissions),
+      deferred until training is done and proven (Robert, 14 November 2026); then a trained
+      player's first games on the client, overnight only, as gsbp's live games were
 
-## 7. Open questions
+## 8. Open questions
 
 - [ ] How often the strategist chooses: every 5 turns to start
 - [x] Whether the simulator has enough randomness for many distinct games from one galaxy:
