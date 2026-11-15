@@ -82,11 +82,18 @@ class Unit:
 
 
 def hitpoints(civ, d):
-    """Units raised by trait 11, shields by the design's strength plus trait
-    10's points, then trait 17. The order the client applies them in is not
-    checked; no captured battle had any of these traits."""
+    """The design's hitpoints as the client caches them (0x00547FC0): units
+    raised by the shield strength as a percent, then by trait 17's percent,
+    each step rounded. The shield strength is the fitted shields' sum raised
+    by trait 10 as a percent (0x00547A50), so an unshielded ship gains
+    nothing. Traits 10 and 17 are the civ's research grants (0x00516180);
+    where a civ's own base traits enter is not read. Trait 11 is not applied
+    in the client's units getter (0x005473F0); the simulator keeps it here."""
+    granted = traits.granted(civ.completed) if civ is not None else {}
     units = traits.pct(civ, 11, d.units)
-    return traits.pct(civ, 17, units * (100 + d.shield + traits.value(civ, 10)) / 100)
+    shield = d.shield + economy.R(d.shield * granted.get(10, 0) / 100)
+    hp = units + economy.R(units * shield / 100)
+    return hp + economy.R(hp * granted.get(17, 0) / 100)
 
 
 def fire_bonus(civ, d):
@@ -302,14 +309,17 @@ BIO_KILLS = 20                  # soldiers or citizens a bomb set kills a turn
 BIO_BLIGHT = 5                  # space a set makes uninhabitable
 BIO_REPUTATION = 0.1            # lost per set dropped
 BIO_SHELTER = (2, 3)            # 1 in 2 in a bunker, 1 in 3 in a fortress is killed
+BIO_PENALTY_CAP = 100           # the standing penalty's ceiling, a pair's KNPL +26
+BIO_PENALTY_DECAY = 1           # a tick; 2 under a galaxy option the simulator does not read
 
 
 def bio_bomb(g, p, ships):
     """The manual's bio-bombing, after conventional bombing: each set kills 20,
     soldiers first, those sheltered in bunkers and fortresses less often; it
-    blights 5 space, costs the bomber 0.1 reputation, and turns the victim's
-    former people on the bomber's planets 1 loyalty point against it. No
-    capture has shown one."""
+    blights 5 space, costs the bomber 0.1 reputation, and adds the sets to
+    the bomber's standing penalty toward the planet's owner (KNPL +26, capped
+    at 100), which takes loyalty off every planet the bomber holds that it took
+    from that owner, taken later too. No capture has shown a bombing."""
     for s in ships:
         o = s.order
         if o is None or o.kind != movement.BIO_BOMB or not o.runs or s.orbit != p.oid:
@@ -337,9 +347,8 @@ def bio_bomb(g, p, ships):
             p.citizens = p.citizens[min(len(p.citizens), kills):]
         p.blight += BIO_BLIGHT * sets
         g.civs[s.owner].reputation -= BIO_REPUTATION * sets
-        for q in g.planets.values():
-            if q.owner == s.owner and q.prior_owner == p.owner:
-                q.loyalty = max(0.0, q.loyalty - sets)
+        pair = (s.owner, p.owner)
+        g.biobombed[pair] = min(BIO_PENALTY_CAP, g.biobombed.get(pair, 0) + sets)
         o.runs -= 1
         if not o.runs:
             s.order = None

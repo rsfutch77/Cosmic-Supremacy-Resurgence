@@ -719,10 +719,15 @@ designs on disk. Confirm by capturing a design with a shield fitted. **Confirmed
 (`+0x14`, picked by `0x560240`) over that vector into `ShipDesign:72`, then adds that sum times the
 civ's researched trait-10 grants over 100, rounded.
 
-[ ] `sim/combat.hitpoints` adds trait 10 to the design's shield strength. The client multiplies
+[x] `sim/combat.hitpoints` adds trait 10 to the design's shield strength. The client multiplies
 the fitted strength by the researched trait-10 grants instead (`0x547A50`), so an unshielded ship
 gains nothing. Find where `ShipDesign:72` enters hitpoints and where the base trait 10 applies,
-then match it.
+then match it. **Matched** (14 November 2026): the design's hitpoints getter `0x547FC0`, cached on the design
+at `this+0x34`, takes the units (`0x5473F0`), adds round(units x shield strength / 100), then
+round(that x trait 17 / 100). Traits 10 and 17 there come from `0x516180`, which sums only the
+trait grants (kind 11) of the civ's completed technologies, doctrines included; a civ's own base
+traits do not enter, and where they do is not read. The units getter applies no trait 11.
+`sim/combat.hitpoints` now does the same, the simulator keeping its trait 11 on units.
 
 **The trailing byte is uniform.** Surveyed across every blob on disk in September 2026, 327 blobs
 and 1015 `DSGN` records: every record is v4 with an `SDPR` v0 child, in all 1015 the byte after the

@@ -173,7 +173,6 @@ def _queue_items(blob, galaxy):
 
 def _planets(blob, tree, galaxy):
     gaps = galaxy.gaps
-    bio = mo.bio_penalties(blob)
     glxy = next(tree[0].find('GLXY'))
     for sola in (c for c in glxy.children if c.tag == b'SOLA'):
         sun = next((c for c in sola.children if c.tag == b'SUN '), None)
@@ -237,9 +236,10 @@ def _planets(blob, tree, galaxy):
                 planet.history_len = struct.unpack_from(
                     '<I', blob, at + mo.SETTLED_COUNTER_OFF)[0]
                 planet.rulers, planet.unrest = mo.influence_of(blob, plpr_sec)
+                # The conqueror list's figure; the bio-bomb penalty is kept
+                # apart, per civ pair, and taken off as the planet feels it.
                 planet.loyalty = ec.planet_loyalty(
-                    [(mo.arrived(c), c[1]) for c in cz or []], owner, planet.rulers,
-                    {o: n for (r, o), n in bio.items() if r == owner})
+                    [(mo.arrived(c), c[1]) for c in cz or []], owner, planet.rulers)
                 taken_from = [r for r in planet.rulers if r[3] != mo.RULING]
                 if taken_from:
                     planet.prior_owner = max(taken_from, key=lambda r: r[3])[0]
@@ -304,6 +304,9 @@ def _relations(blob, galaxy):
                 galaxy.declared.add((oid, r['civ']))
             if r['battled']:
                 galaxy.fought.add((oid, r['civ']))
+            if r['biobombed']:
+                galaxy.biobombed[(oid, r['civ'])] = r['biobombed']
+    ec.assign_bio_penalties(galaxy)
 
 
 def _explored(blob, tree, galaxy):

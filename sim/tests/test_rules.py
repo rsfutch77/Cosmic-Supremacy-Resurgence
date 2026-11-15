@@ -268,6 +268,17 @@ def bio_checks():
           (len(home.military), pop - len(home.citizens), home.blight,
            round(g.civs[BAD].reputation, 2), g.ships[930].order.runs),
           (0, min(pop, 15), 5, -0.1, 1))
+    check('the set joins the bomber\'s standing penalty toward the planet\'s owner',
+          g.biobombed, {(BAD, DEMO): 1})
+    g.biobombed[(BAD, DEMO)] = 150
+    combat.bio_bomb(g, home, [g.ships[930]])
+    check('the penalty stops at 100', g.biobombed[(BAD, DEMO)], 100)
+    g.biobombed[(BAD, DEMO)] = 100
+    ec.bio_penalties(g)
+    check('and falls 1 a tick', g.biobombed[(BAD, DEMO)], 99)
+    home.owner, home.prior_owner, home.loyalty = BAD, DEMO, 80.0
+    ec.assign_bio_penalties(g)
+    check('a planet the bomber takes later feels it', (home.bio_penalty, home.loyal()), (99, 0.0))
 
 
 def trait_checks():
@@ -333,8 +344,13 @@ def doctrine_checks():
         sc.chance = draw
     check('Intelligence scans are spotted but never named', g.civs[DEMO].news[-1][1][-1], None)
     armed = next(d for d in galaxy().designs.values() if rw._fire(d))
-    check('the reward counts Bio-Armor\'s +5% hitpoints',
-          round(rw._armed(st.Civ(BAD, '', completed=[66]), armed)[1] / rw._armed(plain, armed)[1], 3), 1.05)
+    base = rw._armed(plain, armed)[1]
+    check('the reward counts Bio-Armor\'s +5% hitpoints, rounded as the client caches them',
+          rw._armed(st.Civ(BAD, '', completed=[66]), armed)[1], base + ec.R(base * 5 / 100))
+    shielded = st.Design(9999, BAD, 'shielded', dict(armed.parts, shields=[0]))
+    check('a fitted shield raises hitpoints and no shield adds none, trait 10 or not',
+          (combat.hitpoints(plain, armed) == base, combat.hitpoints(plain, shielded) > base),
+          (True, True))
 
 
 def debt_checks():

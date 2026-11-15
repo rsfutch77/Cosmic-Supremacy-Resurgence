@@ -30,6 +30,7 @@ STEPS = (                           # (name, function(galaxy)), in tick order
     ('movement', movement.ships),
     ('combat', combat.battles),
     ('activity', economy.activity),
+    ('bio penalties', economy.bio_penalties),
     # The tick ends in the score rebuild (0x0052DFE0).
     ('score', renown.score_rebuild),
 )

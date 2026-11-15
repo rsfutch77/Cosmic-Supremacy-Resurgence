@@ -2066,10 +2066,17 @@ memory, and `capture_rep+100_t0123` carries 99 at `+26` in both civs' records, t
 value among the 44 galaxies in `sim/corpus`. `merge_orders.bio_penalties` reads it and `sim/load.py` applies
 it to each planet's loyalty.
 
-[ ] The fast sim's bio-bombing (`sim/combat.bio_bomb`) takes its sets off the loyalty of the
+[x] The fast sim's bio-bombing (`sim/combat.bio_bomb`) takes its sets off the loyalty of the
 bomber's planets taken from the victim once. The client keeps them as a standing penalty per civ
 pair, felt by every citizen of the victim's origin under the bomber, on planets taken later too.
-Carry it on the civ and subtract it where `sim/economy.settle` moves loyalty.
+Carry it on the civ and subtract it where `sim/economy.settle` moves loyalty. **Done** (14
+November 2026): `Galaxy.biobombed` holds each pair's sets, capped at 100, loaded from `KNPL`
+`+26` and stepped down 1 a tick (`economy.bio_penalties`; the faster galaxy option is not read).
+Each planet carries its ruler's penalty toward the civ it took the planet from, and
+`Planet.loyal()`, the conqueror list's figure less that penalty, is what the output bonus,
+rebellion and the scripted roles read. The simulator keeps no citizen's origin, so the penalty
+falls on the whole planet rather than on the victim's people alone, and the loader now keeps
+the conqueror list's figure apart from the penalty.
 
 [x] Read planet #384's loyalty on screen from `capture_live_invade_t0129.after`; the derivation
 gives 36.29%. The TestBed's Planet View tooltip shows 36.29% (14 Nov 2026), with the list as
@@ -2103,8 +2110,9 @@ Corruption is the manual's formula over planet count and reputation (`docs/Fast_
 §5b). `Planet:100` bytes 0-2, the old candidate, read `100/100/100` on freshly captured planets as
 on planets held for 268 turns.
 
-[ ] A single out-of-trend sample here is a TORN READ, not a signal: #476 read 8, 8, 7, 8 on
-consecutive turns with nothing happening to it.
+**Caution, standing:** a single out-of-trend sample here is a torn read, not a signal: #476 read
+8, 8, 7, 8 on consecutive turns with nothing happening to it. Confirm any one-sample change with a
+second read before acting on it.
 
 The historical observations below still hold and were the first clue.
 

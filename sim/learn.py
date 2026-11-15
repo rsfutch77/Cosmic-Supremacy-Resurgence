@@ -111,7 +111,7 @@ def state_row(g, pl):
         'rival_ships': sum(pl.sighted.values()) / 30,
         'at_war': float(any(pl.at_war(g, r) for r in rivals)),
         'held': float(pl.held is not None),
-        'low_loyalty': float(any(p.loyalty < sg.GARRISON_UNTIL for p in mine)),
+        'low_loyalty': float(any(p.loyal() < sg.GARRISON_UNTIL for p in mine)),
         'bias': 1.0,
     }
     for p in sg.POSTURES:

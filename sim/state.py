@@ -181,11 +181,17 @@ class Planet:
     military_food: int = None       # the military store
     governor: int = 0
     loyalty: float = 100.0          # percent, derived from rulers and the citizens on load
+    bio_penalty: float = 0.0        # the ruler's standing bio-bomb penalty toward the civ it took the planet from
     rulers: list = field(default_factory=list)  # [(owner, influence, first turn, last turn)]
     prior_owner: int = 0            # who held it before a conquest
     unrest: int = 0                 # turns in a row below the rebellion line
     blight: int = 0                 # space bio-bombs have made uninhabitable
     defence_damage: float = 0.0     # bombed off the defence while attackers stay in orbit
+
+    def loyal(self):
+        """Loyalty as the planet feels it: the conqueror list's figure less the
+        ruler's standing bio-bomb penalty."""
+        return max(0.0, self.loyalty - self.bio_penalty)
 
     def jobs(self):
         out = {}
@@ -252,6 +258,7 @@ class Galaxy:
     player: int = 0                 # the civ the client plays as when it loads the save, GLOB
     homes: dict = field(default_factory=dict)  # civ -> homeworld, for scoring; filled by sim/galaxies.py
     score_terms: dict = field(default_factory=dict)  # civ -> score's state terms as the tick began
+    biobombed: dict = field(default_factory=dict)  # (bomber, victim) -> standing bomb sets, KNPL +26
 
     def civ_planets(self, civ):
         return [p for p in self.planets.values() if p.owner == civ]

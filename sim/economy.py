@@ -213,8 +213,8 @@ def loyalty_bonus(p, civ=None):
     below 100%, the manual's 'a lot less productive' read as one for one."""
     if not p.citizens:
         return 0.0
-    if p.loyalty < 100:
-        return p.loyalty - 100
+    if p.loyal() < 100:
+        return p.loyal() - 100
     bonus = 0.0
     if p.military:
         bonus += LOYALTY_PER_SOLDIER * effective_soldiers(p, civ) / 2 / len(p.citizens)
@@ -270,13 +270,15 @@ def conquered(g, p, owner):
 
 def settle(g, p, civ):
     """A resisting planet comes round 1 point a turn plus 10% of its
-    effective soldiers per citizen, unhalved; below 30% for more than 3 turns
-    it may rebel back to the ruler it was taken from."""
-    if p.loyalty >= 100 or not p.citizens:
+    effective soldiers per citizen, unhalved; below 30% as felt, the
+    bio-bomb penalty included, for more than 3 turns it may rebel back to the
+    ruler it was taken from."""
+    if not p.citizens or p.loyal() >= 100:
         return
-    p.loyalty = min(100.0, p.loyalty + LOYALTY_GROWTH
-                    + LOYALTY_PER_SOLDIER * effective_soldiers(p, civ) / len(p.citizens))
-    p.unrest = p.unrest + 1 if p.loyalty < REBELLION_LINE else 0
+    if p.loyalty < 100:
+        p.loyalty = min(100.0, p.loyalty + LOYALTY_GROWTH
+                        + LOYALTY_PER_SOLDIER * effective_soldiers(p, civ) / len(p.citizens))
+    p.unrest = p.unrest + 1 if p.loyal() < REBELLION_LINE else 0
     if p.unrest > REBELLION_GRACE and p.prior_owner in g.civs:
         if (hash((g.turn, p.oid)) % 100) < REBELLION_CHANCE:
             # Untested: the chance is not given anywhere; the defection is.
@@ -285,6 +287,27 @@ def settle(g, p, civ):
             p.military, p.military_xp = [], []
             p.loyalty, p.unrest = 100.0, 0
             p.production = st.Production('WLTH')
+
+
+def bio_penalties(g):
+    """The tick's step on the standing bio-bomb penalties (0x005344B0): each
+    pair's falls by the decay, and every planet takes its ruler's penalty
+    toward the civ it took the planet from. The simulator keeps no citizen's
+    origin, so the penalty falls on the whole planet."""
+    from . import combat
+    for pair in list(g.biobombed):
+        left = g.biobombed[pair] - combat.BIO_PENALTY_DECAY
+        if left > 0:
+            g.biobombed[pair] = left
+        else:
+            del g.biobombed[pair]
+    assign_bio_penalties(g)
+
+
+def assign_bio_penalties(g):
+    for p in g.planets.values():
+        taken = p.prior_owner and p.prior_owner != p.owner
+        p.bio_penalty = g.biobombed.get((p.owner, p.prior_owner), 0) if taken else 0.0
 
 
 def train(p, civ=None):

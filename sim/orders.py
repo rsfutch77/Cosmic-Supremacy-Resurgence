@@ -442,6 +442,10 @@ def accept(g, civ, treaty):
     t.status, t.start = ACCEPTED, g.turn
     g.civs[t.proposer].stances[t.recipient] = t.kind
     g.civs[t.recipient].stances[t.proposer] = t.kind
+    if t.kind not in (WAR, CEASE_FIRE):
+        # Any treaty but war or cease-fire clears the significant battle on both sides.
+        g.fought.discard((t.proposer, t.recipient))
+        g.fought.discard((t.recipient, t.proposer))
     return True, ''
 
 

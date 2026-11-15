@@ -595,7 +595,7 @@ class Player:
             d = g.designs.get(s.design)
             if d is None or s.order is not None or s.orbit not in soldiers:
                 continue
-            if g.planets[s.orbit].loyalty < GARRISON_UNTIL:
+            if g.planets[s.orbit].loyal() < GARRISON_UNTIL:
                 continue        # its soldiers hold a planet that may rebel
             k = kind_of(d)
             if self.held is not None and k in ('warship', 'bomber'):
@@ -698,7 +698,7 @@ class Player:
         fleet = groups['warship'] + groups['bomber']
         ready = [s for s in fleet if s.order is None
                  and len(s.crew) >= combat.crew_needed(g.designs[s.design], civ)]
-        resisting = {p.oid: p for p in mine if p.citizens and p.loyalty < GARRISON_UNTIL}
+        resisting = {p.oid: p for p in mine if p.citizens and p.loyal() < GARRISON_UNTIL}
         spare = {p.oid: len(p.military) for p in mine if p.oid not in resisting}
         target = self.mission_target(g)
         out_there = target is not None and any(
@@ -721,7 +721,7 @@ class Player:
                     out.append(('crew', s.oid, -aboard))
                 continue
             if resisting and aboard >= TROOPS_ABOARD:
-                out.append(('move', s.oid, min(resisting.values(), key=lambda p: p.loyalty).oid))
+                out.append(('move', s.oid, min(resisting.values(), key=lambda p: p.loyal()).oid))
                 continue
             full = len(s.crew) >= od.seats_of(d)
             if full and s.orbit not in (muster, target):
