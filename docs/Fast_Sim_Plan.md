@@ -44,8 +44,12 @@ Two measures per civ, each as a share of the galaxy's total:
   can carry. `K` is about how long a rival fleet takes to arrive, so it counts only ships
   that would be ready in time.
 
-**Dominance `D = sqrt(share(S) × share(G))`.** The geometric mean is high only when both
-are high, and zero when either is. A sum would let one carry the other.
+**Dominance `D`: the civ's share of the galaxy's citizens times its security, the chance
+no rival takes its people** (§5b, "D is pairwise now"). A rival must win both the orbit,
+its `S` and `G` against the civ's `S` and the planet's turrets, and the ground, its soldiers
+against the garrison. Being the biggest and being impenetrable both count, so a fleetless
+civ behind a garrison no one can break can still be the most dominant. The first form, the
+geometric mean of shares of `S` and `G`, rated such a civ near zero.
 
 - **Terminal reward:** `D` at the horizon. An eliminated civ has `D = 0`.
 - **Per-turn shaping:** potential-based on `D` (the next turn's `D` less this turn's), which
@@ -411,7 +415,25 @@ every time, and an attacker without troopers took nothing. **D still rated the a
 0.78 and the defender near 0.008 in every game**, because a defender with no crewed fleet
 has a share of `S` near zero, and a geometric mean multiplies that into everything. D
 measures standing across the galaxy; whether a given attack succeeds is a pairwise question
-of troops against garrison that shares do not answer. The options are in the open items.
+of troops against garrison that shares do not answer.
+
+**D is pairwise now** (14 November 2026, Robert's choice). Dominance can be being the
+biggest civ and being impenetrable, so a civ with no fleet and no shipyard behind a huge
+garrison can still be the best civ. Each civ's D is its share of the galaxy's citizens
+times its security, normalised so the civs' D sum to 1. Security is the chance no rival
+takes its people: for each rival and each of the civ's planets, weighted by citizens, the
+rival's `S` plus `G` against the civ's `S` plus the planet's turrets and shields (firepower
+times hitpoints) for the orbit, times the rival's `T` against the planet's garrison for the
+ground, each as the attacker's share of the two. `T` attacks only for a civ with a Troop
+Bay design. Planetary defence counts in the defence, not in `S`. On the Single Player
+galaxy at turn 200, an armed attacker against a fleetless civ with turrets and 200 soldiers
+on each planet reads 0.41 to the fortress's 0.59, and against the same civ stripped of
+soldiers and turrets 1.0 to 0. The M2 sweep's 2,380 games (RL Training Plan) agree with it
+far more often than with the geometric mean: the civ with the higher D at the midgame ends
+ahead in 89% of games (63% before), 89% of peaceful ones (52%), 90% with a war (81%) and 97%
+where a homeworld fell (95%), and the rank correlation with the margin is +0.79 (+0.31).
+Part of the peaceful agreement is built in, since D now counts citizens and a peaceful
+game's margin is the citizens' share.
 
 **Traits.** The client's trait list named all 46 engine traits by offset
 (`client/dev_tools/ejbo_annotations.json`), and `sim/traits.py` applies each where its name
@@ -624,15 +646,15 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Settle the research cost model: the probes confirmed `round(800 x factor) x done`
       for every one of 31 technologies, so the AI player's table holds at 565
 - [x] Add ground strength to D (§5b, "Ground strength in D")
-- [ ] Decide how D combines its parts: the geometric mean still rates a fleetless but
-      garrisoned civ near zero. Options: weighted sum of shares; pairwise attack and defence
-      against each rival; a reputation or score factor (§5b)
+- [x] Decide how D combines its parts: pairwise attack and defence against each rival,
+      citizens' share times security (§5b, "D is pairwise now")
 - [ ] Repeat the D check with a learned policy
 - [x] Choose `K` from measured fleet travel times between rival homeworlds: 35 turns, the
       median trip of the scripted roles' warships from a home to the nearest rival home at
       turns 150 and 250 (quartiles 22 and 57; 17 and 37 on the Single Player galaxy)
-- [ ] Decide whether planetary defence counts toward `S`, and at what weight: it holds a
-      planet but cannot attack
+- [x] Decide whether planetary defence counts toward `S`, and at what weight: not in `S`,
+      which measures what can attack; turrets and shields count in full in the defence
+      every rival's orbit attack faces (§5b, "D is pairwise now")
 - [x] Find what the engine does when a civ cannot pay upkeep (§5b, "Pre-training checks")
 - [x] Set a speed target: a 300-turn training game in 2 s at the median on one core, roles
       included, and a tick within 5 ms on galaxies of up to 250 planets (`sim/bench.py`).

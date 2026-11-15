@@ -169,10 +169,12 @@ once the simulator is checked on it.
         never loses one but falls behind on population
   - **The seats are not equal.** DemoPlayer (191) averages +0.31 and BadGuy (195) -0.31;
         the best strategy takes the homeworld in 19 of 34 games as 191 and 10 of 34 as 195
-  - **D tracks wars, not peace.** When either side goes to war, the civ with the higher D
-        ends ahead in 81% of games, and 95% when a homeworld falls. When both stay at peace it
-        is a coin flip: 52% at the midgame, 43% at the end, because the margin then is the
-        citizens' share and D counts no citizens
+  - **D tracked wars, not peace.** When either side went to war, the civ with the higher D
+        ended ahead in 81% of games, and 95% when a homeworld fell. When both stayed at peace
+        it was a coin flip: 52% at the midgame, 43% at the end, because the margin then is the
+        citizens' share and D counted no citizens. The pairwise D that replaced it (Fast Sim
+        Plan §5b, "D is pairwise now") agrees in 89% of games at the midgame, 89% of
+        peaceful ones and 90% with a war
   - **The warlike bot adds nothing:** every peaceful strategy scores the same against it as
         against the baseline, since it starves its own homeworld
   - [x] Decide the reward. D alone tells M3 nothing about growth in peace. Robert chose the
@@ -242,9 +244,10 @@ once the simulator is checked on it.
         tells the attacker only how many troops it landed and whether the planet fell
   - [ ] Retrain on drawn galaxies with this admiral, so the strategist learns from wars that
         go the way the forces say
-  - [ ] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
+  - [x] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
         fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
-        predates both. The yardstick moved from +0.41 to +0.425 on the Single Player galaxy
+        predated both. Regenerated with them, the admiral's battle reports and the pairwise D:
+        the yardstick scores +0.42 against the field and takes 30 of 70 rival homeworlds
   - [ ] It flips posture every 5 turns. That may be a real blend or noise near a tie; a cost
         for switching or a longer decision interval would tell
   - [ ] From BadGuy's seat it still loses on balance, and against the yardstick it declared
