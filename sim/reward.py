@@ -1,5 +1,5 @@
 """
-Dominance, the training reward (docs/Fast_Sim_Plan.md, section 1a).
+Dominance, the training reward's shaping term (docs/RL_Training_Plan.md).
 
     S   fleet strength: effective firepower times effective hitpoints, counting
         only the share of the fleet the civ's income can keep paying for

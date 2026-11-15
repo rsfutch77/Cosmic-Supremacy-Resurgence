@@ -2104,8 +2104,8 @@ the more interesting reading, which is the way that usually goes.
 
 [x] **Loyalty and corruption are still not located.** Both are derived. Loyalty comes from the
 conqueror list at `Planet:384` and each citizen's origin and arrival turn (the section above).
-Corruption is the manual's formula over planet count and reputation (`docs/Fast_Sim_Plan.md`
-§5b). `Planet:100` bytes 0-2, the old candidate, read `100/100/100` on freshly captured planets as
+Corruption is the manual's formula over planet count and reputation (`sim/economy.py`).
+`Planet:100` bytes 0-2, the old candidate, read `100/100/100` on freshly captured planets as
 on planets held for 268 turns.
 
 **Caution, standing:** a single out-of-trend sample here is a torn read, not a signal: #476 read
@@ -2754,7 +2754,7 @@ The low 16 bits are `0` on 509 of 525 planets and remain unidentified.
 
 Loyalty (100% on all three) and corruption (+0.68% / −0.61% / −0.47%) have no field either.
 Both are derived: loyalty from the conqueror list at `Planet:384` ("Loyalty is derived from the
-conqueror list"), corruption from planet count and reputation (`docs/Fast_Sim_Plan.md` §5b).
+conqueror list"), corruption from planet count and reputation (`sim/economy.py`).
 
 [x] **UNDERSTAND REPUTATION BEFORE MULTIPLAYER.** Reputation is a signed word at `+0x10`
 of each relation record inside `Owner:248`, added to by `AddReputation` `0x00534D50`
@@ -2808,7 +2808,7 @@ turn term:** `0x00518480` scales the figure by the turn over 120 while the engin
 resolves on turn 111, and 12.6009 x 111/120 = 11.6558, the save's 11.65582. Every other battle
 on record is at turn 123 or 125, where the factor is 1. `sim/renown.reputation` applies it.
 
-[x] test whether loyalty and corruption are derived rather than stored, populate one planet's population, buildings and military fully, and check whether both values follow from those inputs without any field of their own changing. Corruption does (`docs/Fast_Sim_Plan.md` §5b). Loyalty does too, from the conqueror list and the citizens (`0x004ED270`, `0x004F47A0`); the list's influences are its stored inputs, moved by soldiers and propaganda each tick.
+[x] test whether loyalty and corruption are derived rather than stored, populate one planet's population, buildings and military fully, and check whether both values follow from those inputs without any field of their own changing. Corruption does (`sim/economy.py`). Loyalty does too, from the conqueror list and the citizens (`0x004ED270`, `0x004F47A0`); the list's influences are its stored inputs, moved by soldiers and propaganda each tick.
 
 ### Governor, located and confirmed (July 2026)
 

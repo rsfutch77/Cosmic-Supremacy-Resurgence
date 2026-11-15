@@ -5,8 +5,7 @@ technology's trait grant, plus 50 on the four output traits in a golden age.
 
 Engine trait t is Owner:(748 + 4t). The names are the client's own trait list,
 which its string table holds in trait order with a tooltip for each. Where a
-trait applies is checked against a capture only where docs/Fast_Sim_Plan.md
-section 5b says so.
+trait applies is checked against a capture only where its code says so.
 
 GRANTS is client/dev_tools/ai_player/research.py's table, read from a client
 at a content version other than the released one.

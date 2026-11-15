@@ -2,7 +2,7 @@
 The movement step of a tick: ships follow their routes, and scouts pick the
 next system when they arrive.
 
-Measured against engine ticks (docs/Fast_Sim_Plan.md, the movement section).
+Measured against engine ticks.
 A route is straight legs whose ends stand off each body by a little more than
 its radius; a ship's position is its progress along them.
 """

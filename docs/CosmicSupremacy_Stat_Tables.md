@@ -328,7 +328,7 @@ version 565, 1000 a planet, 10 a citizen, 10 a soldier on a planet or aboard a s
 of each facility's and each ship part's cost, and half a tenth of each completed technology's
 cost. Several terms change below content version 170 and with the table helper at
 `0x0052A790`. Checked against 1,471 captured civ-turns, 1,326 exactly (`sim/renown.py`
-`score_terms`; Fast Sim Plan open items).
+`score_terms`).
 
 Battles add to it as the manual says. Destroying ship or planetary-defense units awards one
 score point per two units destroyed, gated on destroying at least one ship or one defence

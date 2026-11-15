@@ -1,6 +1,6 @@
 """
-How fast the simulator runs a training game, against the speed target in
-docs/Fast_Sim_Plan.md.
+How fast the simulator runs a training game, against its speed
+targets.
 
     py -3.14 -m sim.bench [turns]
 

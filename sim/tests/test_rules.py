@@ -3,8 +3,7 @@ test_rules.py: research, colonisation, ship builds, loyalty, combat, orders
 ==========================================================================
     server\\.venv\\Scripts\\python.exe sim\\tests\\test_rules.py
 
-Each check restates something an engine tick showed (docs/Fast_Sim_Plan.md,
-section 5b), on `client/SinglePlayerGalaxy.dat` with the state the capture had
+Each check restates something an engine tick showed, on `client/SinglePlayerGalaxy.dat` with the state the capture had
 put in place, since the oracle corpus itself is not in the repository.
 """
 import copy

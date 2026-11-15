@@ -2,7 +2,7 @@
 The planet step of a tick: food, corruption, growth, production, mining and
 income.
 
-Measured against engine ticks (docs/Fast_Sim_Plan.md, the economy section):
+Measured against engine ticks:
 every rule here reproduces the archive pairs exactly unless its comment says
 otherwise.
 """
