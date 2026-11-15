@@ -26,8 +26,9 @@ to be close enough that a policy trained on it still wins on the real client.
 **Dominance is a stronger army now and an economy that grows it faster than anyone else's,
 both at once.** A civ of farmers with a large share of planets or population falls to one
 bomber fleet. A huge fleet its economy cannot maintain falls to a civ that can build a
-winning fleet quickly. In-game score is no guide: it comes only from destroying enemy units,
-so it ignores expansion and rewards farming battles.
+winning fleet quickly. In-game score is no guide: the engine's rebuild counts what a civ
+holds (planets, people, facilities, ships, research) and battles add to it, but it does not
+weigh whether any of it could be taken.
 
 Two measures per civ, each as a share of the galaxy's total:
 
@@ -672,10 +673,17 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       in `OWPR` 11 bytes past the second research field, and the loader reads it; it is
       itself the accumulator, with `Owner:24` moving by the same amount each turn
       (Memory Reconstruction Report, "`Owner:24` is not TurnX10")
-- [ ] Step score's growth each turn: +10 a turn for each planet held, and more with
-      scientists (two planets gained +30 with scientists, +20 without), from the tick's score rebuild
-      (`0x52DFE0`). The simulator adds only battle score, so the score ratio in battle
-      reputation drifts from the engine's over a long game
+- [x] Step score's growth each turn, from the tick's score rebuild (`0x52DFE0`): decoded
+      from `Owner::ComputeScore` (`0x53E890`) and stepped by `renown.score_rebuild`. Score
+      is three stored accumulators, one gaining 10 a turn for each planet held, plus terms
+      read from the state at the rebuild: 1000 a planet, 10 a citizen, 10 a soldier on a
+      planet or aboard a ship, a tenth of each facility's and ship part's cost, and half a
+      tenth of each completed technology's cost. A civ whose `Owner:4` is 0 is skipped.
+      The decoded terms give 1,326 of 1,471 civ-turns in the corpus exactly, and the
+      simulator's tick 92% of score fields, the rest battles and the next item
+- [ ] 54 civ-turns of the archived multiplayer galaxy, re-ticked at content version 565, gain
+      20 more than the decoded terms, while the same turns served at 99999 do not: the
+      other two stored accumulators (`Owner+0x44`, `+0x48`) have writers not yet traced
 - [x] Build the oracle harness and scoreboard (§5)
 - [x] Capture clean pairs on the client: 214 pairs, from the 35 distinct referee inputs, an
       80-turn chain, four war blobs and the Single Player start, none failed

@@ -478,12 +478,33 @@ def env_checks():
           (total, all(0 <= v <= 1 for v in r.values())), (5, True))
 
 
+def score_checks():
+    print('the score rebuild')
+    from sim import tick as tk
+    g = copy.deepcopy(BASE)
+    before = {c: civ.score for c, civ in g.civs.items()}
+    for _t in range(5):
+        g = tk.tick(g)
+    check('a civ holding one planet and building nothing gains 10 a turn',
+          {c: civ.score - before[c] for c, civ in g.civs.items()}, {DEMO: 50, BAD: 50})
+    p = g.planets[HOME]
+    terms = renown.score_terms(g, DEMO)
+    p.facilities[0] = p.facilities.get(0, 0) + 1
+    p.military.append((ec.MILITARY, DEMO))
+    check('a farm adds a tenth of its cost and a soldier 10',
+          renown.score_terms(g, DEMO) - terms, 20 + 10)
+    g.civs[DEMO].uid = 0
+    score = g.civs[DEMO].score
+    g = tk.tick(g)
+    check('a civ whose Owner:4 is 0 is not rebuilt', g.civs[DEMO].score, score)
+
+
 def main():
     global BASE
     BASE = sl.load_path(GALAXY)
     for part in (research_checks, colonise_checks, build_checks, loyalty_checks,
                  combat_checks, conquest_checks, bio_checks, trait_checks, doctrine_checks, debt_checks, unrest_checks, fog_checks,
-                 order_checks, reputation_checks, env_checks):
+                 order_checks, reputation_checks, env_checks, score_checks):
         part()
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

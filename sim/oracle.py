@@ -35,7 +35,7 @@ import time
 from . import load as sl
 from . import tick as st_tick
 
-MODULES = ('economy', 'growth', 'research', 'market', 'movement',
+MODULES = ('economy', 'score', 'growth', 'research', 'market', 'movement',
            'colonisation', 'combat', 'fog', 'orders')
 FLOAT_TOLERANCE = 1e-3              # relative, for positions, progress, condition
 MISSING = '<missing>'
@@ -53,6 +53,7 @@ def snapshot(g):
     for civ in g.civs.values():
         e = f'civ {civ.oid}'
         put('economy', e, 'credits', civ.credits)
+        put('score', e, 'score', civ.score)
         for i, r in enumerate(civ.resources or []):
             put('economy', e, f'resource {i}', r)
         put('research', e, 'completed', tuple(civ.completed or ()))

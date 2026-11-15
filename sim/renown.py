@@ -23,6 +23,9 @@ ratios (-2.045, -4.579 and -7.973, the last clamped) and gained it in full
 """
 import math
 
+from . import research as rs
+from . import tables as tb
+
 SCORE_PER_UNIT = 0.5
 BREAK_EVEN = 0.8
 REPUTATION_PER_DOUBLING = 5
@@ -85,3 +88,50 @@ def experience(home, away, planet_fire=0.0):
             s = u.ship
             if u.hp > 1e-9 and s.crew and sum(u.fire):
                 s.crew_xp = [x + add for x in (s.crew_xp or [0.0] * len(s.crew))]
+
+
+# The engine rebuilds every civ's score at the end of the tick (0x0052DFE0,
+# Owner::ComputeScore at 0x0053E890), skipping a civ whose Owner:4 is 0. Score
+# is three stored accumulators, one of which gains 10 for each planet held at
+# every rebuild, plus terms read from the civ's state then. At content version
+# 565 those are 1000 a planet, 10 a citizen, 10 a soldier on a planet or aboard
+# a ship, a tenth of each facility's cost and of each ship part's, and half a
+# tenth of each completed technology's cost. The simulator adds the change in
+# those terms and the planets' 10; battles add their score as they happen.
+
+PLANET_TURN = 10                # the accumulator's gain for each planet, every rebuild
+PLANET = 1000
+CITIZEN = SOLDIER = 10
+
+
+def score_terms(g, civ):
+    """The state part of a civ's score, as the rebuild reads it."""
+    total = 0
+    for p in g.planets.values():
+        if p.owner != civ:
+            continue
+        total += PLANET + CITIZEN * len(p.citizens) + SOLDIER * len(p.military)
+        total += sum(int(tb.FACILITIES[f].cost / 10) * n for f, n in p.facilities.items()
+                     if f < len(tb.FACILITIES))
+    for s in g.ships.values():
+        if s.owner == civ and s.design in g.designs:
+            total += sum(int(part.cost / 10) for _c, part in g.designs[s.design]._all())
+            total += SOLDIER * len(s.crew)
+    done = g.civs[civ].completed or []
+    total += sum(int(int(rs.cost(t, done[:i]) / 10) / 2) for i, t in enumerate(done))
+    return total
+
+
+def score_before(g):
+    """Record each civ's state terms as the tick starts."""
+    g.score_terms = {c: score_terms(g, c) for c, civ in g.civs.items() if civ.uid}
+
+
+def score_rebuild(g):
+    """The tick's rebuild: 10 for each planet held, and the change in the state
+    terms since the tick started."""
+    for c, before in g.score_terms.items():
+        civ = g.civs[c]
+        planets = sum(1 for p in g.planets.values() if p.owner == c)
+        civ.score = (civ.score or 0) + PLANET_TURN * planets + score_terms(g, c) - before
+    g.score_terms = {}
