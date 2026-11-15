@@ -268,7 +268,9 @@ def draw(fig, film, n, top, col):
         for i, v in enumerate(vals):
             bx.text(v + top[key] * 0.01, i, compact(v), va='center', fontsize=8)
 
-    sx = fig.add_subplot(gs[3, :])
+    strip = gridspec.GridSpec(1, 1, figure=fig, left=0.1, right=0.755,
+                              top=gs[3, :].get_position(fig).y1, bottom=0.05)
+    sx = fig.add_subplot(strip[0, 0])
     turns = [fr['turn'] for fr in film['frames']]
     last = turns[-1]
     shown = film['frames'][:n + 1]
@@ -308,13 +310,21 @@ def draw(fig, film, n, top, col):
     sx.invert_yaxis()
     sx.tick_params(axis='x', labelsize=7)
     sx.set_xlabel('turn', fontsize=8)
-    keys = [(v, c) for v, c in POSTURE_COLOURS.items()] + [(v, c) for v, c in LINE_COLOURS.items()] + \
-           [('at war', WAR_COLOUR), ('battle', BATTLE_COLOUR)]
-    handles = [Patch(color=c, label=v) for v, c in keys] + [
-        Line2D([], [], marker='^', linestyle='none', color='#888888', markeredgecolor='black', label='landing'),
-        Line2D([], [], marker='D', linestyle='none', color='#888888', markeredgecolor='black', label='capture'),
-        Line2D([], [], marker='X', linestyle='none', color='black', label='home lost')]
-    sx.legend(handles=handles, loc='upper left', bbox_to_anchor=(1.0, 1.1), fontsize=7, frameon=False, ncol=2)
+    marks = [Line2D([], [], color=WAR_COLOUR, linewidth=3, label='at war'),
+             Line2D([], [], marker='|', linestyle='none', color=BATTLE_COLOUR, markersize=8, mew=1.5,
+                    label='battle'),
+             Line2D([], [], marker='^', linestyle='none', color='#888888', markeredgecolor='black', label='landing'),
+             Line2D([], [], marker='D', linestyle='none', color='#888888', markeredgecolor='black', markersize=5,
+                    label='capture'),
+             Line2D([], [], marker='X', linestyle='none', color='black', label='home lost')]
+    top_y = sx.get_position().y1
+    for k, (title, handles) in enumerate((
+            ('Posture, upper', [Patch(color=c, label=v) for v, c in POSTURE_COLOURS.items()]),
+            ('Line, lower', [Patch(color=c, label=v) for v, c in LINE_COLOURS.items()]),
+            ('Marks', marks))):
+        fig.legend(handles=handles, title=title, loc='upper left', bbox_to_anchor=(0.765 + 0.078 * k, top_y + 0.01),
+                   fontsize=6.5, title_fontsize=7, handlelength=1.4, handletextpad=0.4, borderpad=0.4,
+                   labelspacing=0.3, framealpha=1, edgecolor='#cccccc')
 
 
 def render(film, path):

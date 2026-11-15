@@ -101,8 +101,11 @@ h2 { font-size:13px; margin:2px 0 4px; font-weight:600; }
 #events b { display:inline-block; width:3.2em; color:var(--muted); font-weight:400; }
 .strip { padding:0 16px 16px; }
 #strip { cursor:pointer; }
-#keys { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:6px; }
+#keys { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+#keys fieldset { display:flex; flex-wrap:wrap; gap:4px 12px; margin:0; padding:4px 10px 6px; border:1px solid var(--line); border-radius:6px; }
+#keys legend { padding:0 4px; color:var(--muted); font-size:12px; }
 #keys span i { display:inline-block; width:12px; height:10px; margin-right:4px; vertical-align:-1px; }
+#keys svg.glyph { display:inline-block; width:16px; height:12px; margin-right:4px; vertical-align:-2px; }
 </style></head><body>
 <header><h1>__TITLE__</h1>
 <div class="controls"><button id="play">Play</button>
@@ -116,7 +119,7 @@ h2 { font-size:13px; margin:2px 0 4px; font-weight:600; }
 <h2>Strength: fleet</h2><svg id="bar-strength"></svg></div>
 <div class="card" style="margin-top:12px"><h2>Events</h2><ul id="events"></ul></div>
 </section></main>
-<section class="strip"><div class="card"><h2>Choices: posture above, research line below</h2><svg id="strip"></svg><div id="keys"></div></div></section>
+<section class="strip"><div class="card"><h2>Choices</h2><svg id="strip"></svg><div id="keys"></div></div></section>
 <script>
 const D = __DATA__, F = D.film, frames = F.frames;
 const civs = Object.keys(F.names).sort((a, b) => a - b);
@@ -227,10 +230,18 @@ strip.onclick = ev => {
   const t = first + (x - SL) / unit, k = frames.findIndex(f => f.turn >= t);
   go(k >= 0 ? k : frames.length - 1);
 };
-const keys = Object.entries(D.postures).concat(Object.entries(D.lines)).map(([v, c]) => `<span><i style="background:${c}"></i>${v}</span>`);
-keys.push(`<span><i style="background:${D.war}"></i>at war</span>`, `<span><i style="background:${D.battle}"></i>battle</span>`,
-          '<span>&#9650; landing</span>', '<span>&#9670; capture</span>', '<span>&#10005; homeworld lost</span>');
-document.getElementById('keys').innerHTML = keys.join('');
+const swatches = pal => Object.entries(pal).map(([v, c]) => `<span><i style="background:${c}"></i>${v}</span>`).join('');
+const glyph = body => `<svg class="glyph" viewBox="0 0 16 12" width="16" height="12" aria-hidden="true">${body}</svg>`;
+const marks = [
+  [glyph(`<rect x="0" y="4" width="16" height="4" fill="${D.war}"/>`), 'at war'],
+  [glyph(`<line x1="8" x2="8" y1="2" y2="10" stroke="${D.battle}" stroke-width="2"/>`), 'battle'],
+  [glyph('<path d="M8 2 l4 8 h-8 z" fill="#888" stroke="currentColor" stroke-width="0.6"/>'), 'landing'],
+  [glyph('<path d="M8 1 l5 5 l-5 5 l-5 -5 z" fill="#888" stroke="currentColor" stroke-width="0.6"/>'), 'capture'],
+  [glyph('<text x="8" y="11" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">&#10005;</text>'), 'homeworld lost']];
+document.getElementById('keys').innerHTML =
+  `<fieldset><legend>Posture, upper row</legend>${swatches(D.postures)}</fieldset>` +
+  `<fieldset><legend>Research line, lower row</legend>${swatches(D.lines)}</fieldset>` +
+  `<fieldset><legend>Marks</legend>${marks.map(([g, t]) => `<span>${g}${t}</span>`).join('')}</fieldset>`;
 
 // events
 const all = frames.flatMap((f, k) => f.events.map(e => [k, f.turn, e]));
