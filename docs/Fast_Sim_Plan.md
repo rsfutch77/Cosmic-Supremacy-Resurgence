@@ -626,8 +626,14 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Confirm the sixth `SDPR` part list is shields: `list6` carried the live probes'
       Magneto Shields
 - [x] Locate the research store: 4 bytes after credits in the civ's record
-- [ ] Locate score and the +10-a-planet-a-turn accumulator in the blob: the civ record after
-      the research store holds 0, the completed count and small fields, not either
+- [x] Locate score and the +10-a-planet-a-turn accumulator in the blob: score is `Owner:28`,
+      in `OWPR` 11 bytes past the second research field, and the loader reads it; it is
+      itself the accumulator, with `Owner:24` moving by the same amount each turn
+      (Memory Reconstruction Report, "`Owner:24` is not TurnX10")
+- [ ] Step score's growth each turn: +10 a turn for each planet held, and more with
+      scientists (two planets gained +30 with scientists, +20 without), from the tick's score rebuild
+      (`0x52DFE0`). The simulator adds only battle score, so the score ratio in battle
+      reputation drifts from the engine's over a long game
 - [x] Build the oracle harness and scoreboard (§5)
 - [x] Capture clean pairs on the client: 214 pairs, from the 35 distinct referee inputs, an
       80-turn chain, four war blobs and the Single Player start, none failed
@@ -650,7 +656,9 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Colony ship surcharge: the manual gives the fitted formula,
       `(planets + colony ships - 1) x 100`; one build of five came out 100 over
 - [ ] Find income's exact idle step: 1/144 a turn leaves idle civs 1 or 2 credits off
-- [ ] Read reputation from the relation records (`KNPL` +0x10) into the loader
+- [x] Read reputation from the relation records (`KNPL` +0x10) into the loader: the reputation
+      corruption reads is `Owner:32`, which the loader reads; the per-relation figure in `KNPL`
+      is one nothing in play reads (§5b, reputation)
 - [x] Research module (§5b)
 - [x] Movement: speed, routes, arrival and the scout's next system (§5b)
 - [x] Finished move and colonise orders, and colonisation (§5b)
