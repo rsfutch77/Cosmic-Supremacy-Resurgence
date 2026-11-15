@@ -767,10 +767,15 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       origin the engine keeps
 - [x] Fog to the client's rules (§5b)
 - [x] Bio-bombs (§5b), from the manual
-- [ ] Facilities lost to blighted space: the manual says bio-bombing destroys them
-      indirectly, "since the planetary space becomes uninhabitable", and the simulator destroys
-      none. The engine's rule for which go, and whether battle-lost space does the same, is not
-      read; nor does `orders.free_space` count blight against a new building
+- [x] Facilities lost to blighted space, read off the client. Bio-bombing adds its blight to
+      the planet's lost space (one word, `PlanetProperties+0x14`, capped at the planet's
+      space), and usable space is the planet's space plus the space bonus less that word
+      (`0x004F1140`). After a bombing (`0x004F6DE0`) and when a planet changes hands (from
+      the rebellion code `0x004F9970` and one other), `0x004F5DF0` destroys one facility at a
+      time, of a type drawn with `rand()` from all the types the planet holds, bunkers and
+      fortresses included (`0x004F5C40`), while the facilities need more space than is
+      usable. `economy.lose_facilities` does so after bio-bombing, conquest and rebellion,
+      with a repeatable draw rather than the client's, and `orders.free_space` counts blight
 - [x] Observation and action interface on the simulator (`sim/env.py`, `sim/orders.py`)
 - [ ] The client backend of the same interface: actions to `merge_orders` submissions.
       Deferred until training is done and proven (Robert, 14 November 2026)

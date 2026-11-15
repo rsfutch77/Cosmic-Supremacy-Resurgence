@@ -279,6 +279,16 @@ def bio_checks():
     home.owner, home.prior_owner, home.loyalty = BAD, DEMO, 80.0
     ec.assign_bio_penalties(g)
     check('a planet the bomber takes later feels it', (home.bio_penalty, home.loyal()), (99, 0.0))
+    g = galaxy()
+    home = g.planets[HOME]
+    room = ec.usable_space(home, g.civs[DEMO]) - ec.facility_space(home)
+    home.blight = room + 1
+    check('blighted space takes no new building', od.free_space(g, home) < 0, True)
+    before = sum(home.facilities.values())
+    lost = ec.lose_facilities(g, home)
+    check('blight that leaves facilities without room destroys them until they fit',
+          (sum(lost.values()) >= 1, sum(home.facilities.values()) == before - sum(lost.values()),
+           ec.facility_space(home) <= ec.usable_space(home, g.civs[DEMO])), (True, True, True))
 
 
 def trait_checks():

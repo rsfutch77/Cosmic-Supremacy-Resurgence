@@ -60,11 +60,9 @@ def set_jobs(g, civ, planet, jobs):
 
 
 def free_space(g, p):
-    civ = g.civs[p.owner]
-    space = p.base_space + ec.R(p.base_space * ec.space_bonus(civ) / 100)
-    used = sum(tb.FACILITIES[t].space * n for t, n in p.facilities.items()
-               if t < len(tb.FACILITIES))
-    return space - (p.lost_space or 0) - used
+    """Space a new facility may take: the usable space, blight included, less
+    what the planet's facilities fill."""
+    return ec.usable_space(p, g.civs[p.owner]) - ec.facility_space(p)
 
 
 def build_facility(g, civ, planet, kind):

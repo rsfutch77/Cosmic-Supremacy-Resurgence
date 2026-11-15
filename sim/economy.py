@@ -113,6 +113,41 @@ def max_pop(planet, bonus):
     return (space - (planet.lost_space or 0) - planet.blight) // SPACE_PER_CITIZEN
 
 
+def usable_space(p, civ):
+    """The space facilities may fill: the planet's, raised by the space bonus,
+    less what battle and bio-bombing have made unusable (0x004F1140). The
+    engine keeps both losses in one word at PlanetProperties+0x14; the
+    simulator keeps them as lost space and blight."""
+    bonus = space_bonus(civ) if civ is not None else 0
+    space = p.base_space + (R(p.base_space * bonus / 100) if bonus else 0)
+    return space - (p.lost_space or 0) - p.blight
+
+
+def facility_space(p):
+    return sum(tb.FACILITIES[t].space * n for t, n in p.facilities.items()
+               if t < len(tb.FACILITIES))
+
+
+def lose_facilities(g, p):
+    """While a planet's facilities need more space than it can use, one
+    facility of a type drawn at random from those it holds is destroyed
+    (0x004F5DF0, 0x004F5C40, bunkers and fortresses included). The client
+    draws with rand(); the simulator's draw is repeatable but not the
+    client's. Returns {facility type: destroyed}."""
+    civ = g.civs.get(p.owner)
+    lost = {}
+    while p.facilities and facility_space(p) > usable_space(p, civ):
+        kinds = sorted(k for k, n in p.facilities.items() if n > 0)
+        if not kinds:
+            break
+        k = kinds[hash((g.turn, p.oid, facility_space(p))) % len(kinds)]
+        p.facilities[k] -= 1
+        if not p.facilities[k]:
+            del p.facilities[k]
+        lost[k] = lost.get(k, 0) + 1
+    return lost
+
+
 def empire_corruption(planets, reputation=0):
     """Percent, negative: the share of output every planet loses."""
     scale = 100 * math.atan(planets * CORRUPTION_PLANETS) / (math.pi / 2)
@@ -287,6 +322,7 @@ def settle(g, p, civ):
             p.military, p.military_xp = [], []
             p.loyalty, p.unrest = 100.0, 0
             p.production = st.Production('WLTH')
+            lose_facilities(g, p)
 
 
 def bio_penalties(g):

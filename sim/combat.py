@@ -319,7 +319,9 @@ def bio_bomb(g, p, ships):
     blights 5 space, costs the bomber 0.1 reputation, and adds the sets to
     the bomber's standing penalty toward the planet's owner (KNPL +26, capped
     at 100), which takes loyalty off every planet the bomber holds that it took
-    from that owner, taken later too. No capture has shown a bombing."""
+    from that owner, taken later too. Facilities that no longer fit the space
+    left are destroyed, one of a random type at a time, as the client's
+    resolution (0x004F6DE0) does. No capture has shown a bombing."""
     for s in ships:
         o = s.order
         if o is None or o.kind != movement.BIO_BOMB or not o.runs or s.orbit != p.oid:
@@ -346,6 +348,8 @@ def bio_bomb(g, p, ships):
         if kills > 0:
             p.citizens = p.citizens[min(len(p.citizens), kills):]
         p.blight += BIO_BLIGHT * sets
+        # Facilities that no longer fit the usable space are destroyed.
+        economy.lose_facilities(g, p)
         g.civs[s.owner].reputation -= BIO_REPUTATION * sets
         pair = (s.owner, p.owner)
         g.biobombed[pair] = min(BIO_PENALTY_CAP, g.biobombed.get(pair, 0) + sets)
@@ -452,6 +456,8 @@ def invade(g, p, ships):
     p.military_xp = survivors
     p.production = st.Production('WLTH')
     p.recruit = 0
+    # The new owner's space bonus may leave facilities that no longer fit.
+    economy.lose_facilities(g, p)
 
 
 def alive(units):
