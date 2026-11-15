@@ -27,7 +27,7 @@ from . import economy as ec
 from . import tables as tb
 from . import traits
 
-K_TURNS = 20                    # until a rival fleet arrives; open in the plan
+K_TURNS = 35                    # the median warship trip between rival homeworlds
 EPSILON = 1.0                   # keeps shares defined before anyone arms
 
 

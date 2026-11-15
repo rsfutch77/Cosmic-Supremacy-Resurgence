@@ -119,14 +119,14 @@ def play(job):
     """One game: (scored strategy, opponent, scored civ) -> a result row."""
     name, opponent, me, turns, plans = job
     them = 195 if me == 191 else 191
-    env = Env(galaxies.source(GALAXY), horizon=turns)
+    env = Env(galaxies.source(GALAXY), horizon=turns, observe=False, reward=False)
     env.reset()
     sides = {me: make(name, me, plans), them: make(opponent, them, plans)}
     mid = None
     for _t in range(turns):
         env.step({c: s.act(env.g) for c, s in sides.items()})
         if env.g.turn == turns // 2:
-            mid = dict(env.d)
+            mid = rw.dominance(env.g, [me, them])
     g = env.g
     end = rw.dominance(g, [me, them])
     planets = {c: sum(1 for p in g.planets.values() if p.owner == c) for c in (me, them)}

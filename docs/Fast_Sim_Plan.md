@@ -617,7 +617,10 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 ## 6. Open items
 
 - [ ] Stamp a content version below 639 into served blobs (Stat Tables §8.1), so the
-      simulator and the client use the same released tables
+      simulator and the client use the same released tables. A server task, not the
+      simulator's: the shipped `SinglePlayerGalaxy.dat` reads 565 and every client capture in
+      `sim/corpus` reads 565, but the 29 pairs archived from served multiplayer turns in
+      September read 99999, and nothing in `server/` or `release/` stamps a blob
 - [x] Settle the research cost model: the probes confirmed `round(800 x factor) x done`
       for every one of 31 technologies, so the AI player's table holds at 565
 - [x] Add ground strength to D (§5b, "Ground strength in D")
@@ -625,12 +628,18 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       garrisoned civ near zero. Options: weighted sum of shares; pairwise attack and defence
       against each rival; a reputation or score factor (§5b)
 - [ ] Repeat the D check with a learned policy
-- [ ] Choose `K` from measured fleet travel times between rival homeworlds
+- [x] Choose `K` from measured fleet travel times between rival homeworlds: 35 turns, the
+      median trip of the scripted roles' warships from a home to the nearest rival home at
+      turns 150 and 250 (quartiles 22 and 57; 17 and 37 on the Single Player galaxy)
 - [ ] Decide whether planetary defence counts toward `S`, and at what weight: it holds a
       planet but cannot attack
 - [x] Find what the engine does when a civ cannot pay upkeep (§5b, "Pre-training checks")
-- [ ] Set a speed target: a full tick in place takes about 0.3 ms on the Single Player
-      galaxy; with a copy, 11 ms on 547 planets
+- [x] Set a speed target: a 300-turn training game in 2 s at the median on one core, roles
+      included, and a tick within 5 ms on galaxies of up to 250 planets (`sim/bench.py`).
+      Measured 1.4 s and 4.2 ms, from 3.3 s and 21.5 ms, once designs cache their sums,
+      research traits are cached by the completed list, scanners stacked in one orbit count
+      once, and training games skip the observation and D the environment would build each
+      turn. The scripted roles now take twice the tick's time
 - [x] Build the blob loader for the simulator's state subset: `GLOB`, owners, planets,
       ships and fleets, designs, treaties
 - [x] Confirm the `SHPR` tail `f32` is condition: a ship damaged at turn 110 read 0.9238
@@ -690,7 +699,9 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       and 5, 7, 10 for empty, half and full hulls, as the simulator does
 - [x] A ship inside a planet's radius but not in orbit is shot by the defence alone
 - [x] Conquest destroys the Military Academy, as it does the Camp
-- [ ] Fix the warlike opponent's starving homeworld, if it is kept as a probe
+- [x] Fix the warlike opponent's starving homeworld, if it is kept as a probe: not kept. The
+      fixed war strategies of `sim/sweep.py` replaced it as an opponent (RL Training Plan,
+      M2), and it scores the same as the baseline there
 - [x] Loyalty from stationed soldiers, their training and upkeep (§5b)
 - [x] Reputation, score and crew experience (§5b)
 - [x] Conquered planets' loyalty and rebellion (§5b), with the rebellion chance invented

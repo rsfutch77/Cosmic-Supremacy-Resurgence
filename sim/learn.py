@@ -263,7 +263,7 @@ def play(job):
     g0 = galaxies.source() if job['galaxy'] is None else galaxies.draw(job['galaxy'])
     civs = sorted(g0.civs)
     me = civs[job['seat'] % len(civs)]
-    env = Env(g0, horizon=TURNS)
+    env = Env(g0, horizon=TURNS, observe=False, reward=False)
     env.reset()
     record = job['record']
     learner = side(job['learner'], me, plans, np.random.default_rng(job['seed']),

@@ -127,6 +127,25 @@ GRANTS = {
 }
 
 
+_GRANTED = {}                   # completed techs -> {trait: points granted}
+
+
+def granted(completed):
+    """{trait: points} the completed technologies grant, cached by the list."""
+    key = tuple(completed or ())
+    out = _GRANTED.get(key)
+    if out is None:
+        out = {}
+        for tech in key:
+            for kind, oid, v in GRANTS.get(tech, ()):
+                if kind == TRAIT:
+                    out[oid] = out.get(oid, 0) + v
+        if len(_GRANTED) > 100000:
+            _GRANTED.clear()
+        _GRANTED[key] = out
+    return out
+
+
 def value(civ, t):
     """Engine trait `t` for a civ, in its own units."""
     if civ is None:
@@ -136,8 +155,7 @@ def value(civ, t):
         base += GOLDEN_AGE_BONUS
     if t in (43, 44):
         return base
-    return base + sum(v for tech in (civ.completed or ())
-                      for kind, oid, v in GRANTS.get(tech, ()) if kind == TRAIT and oid == t)
+    return base + granted(civ.completed).get(t, 0)
 
 
 def pct(civ, t, amount):
