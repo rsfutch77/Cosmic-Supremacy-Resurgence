@@ -455,6 +455,51 @@ def decline(g, civ, treaty):
     return True, ''
 
 
+DRAFT_BASE, DRAFT_STEP = 105, 5        # credits a soldier, and 5 more for each held (0x00516060)
+
+
+def draft_cost(g, civ, n):
+    """Credits to draft n citizens, the client's 0x00516060: each costs 105
+    plus 5 for every soldier the civ then holds, on its planets and aboard
+    its ships, counting the ones drafted before it."""
+    held = (sum(len(p.military) for p in g.planets.values() if p.owner == civ)
+            + sum(len(s.crew) for s in g.ships.values() if s.owner == civ))
+    return sum(DRAFT_BASE + DRAFT_STEP * (held + i) for i in range(n))
+
+
+def draft(g, civ, planet, n, jobs=None):
+    """Make n of a planet's citizens soldiers for credits; refused when the
+    civ is short, as the client's dialog (0x00425120) is. `jobs` picks them
+    ({job: count}), as selecting citizens does; without it they come from the
+    planet's largest job."""
+    p, why = _own_planet(g, civ, planet)
+    if p is None:
+        return False, why
+    if not 1 <= n <= len(p.citizens):
+        return False, f'1 to {len(p.citizens)} citizens'
+    have = p.jobs()
+    if jobs is None:
+        big = max(have, key=lambda j: (have[j], -j))
+        jobs = {big: n}
+    if sum(jobs.values()) != n or any(have.get(j, 0) < k for j, k in jobs.items()):
+        return False, 'the citizens picked are not on the planet'
+    cost = draft_cost(g, civ, n)
+    if cost > (g.civs[civ].credits or 0):
+        return False, f'drafting {n} costs {cost} credits'
+    g.civs[civ].credits -= cost
+    left = dict(jobs)
+    kept = []
+    for c in p.citizens:
+        if left.get(c[0], 0) > 0:
+            left[c[0]] -= 1
+        else:
+            kept.append(c)
+    p.citizens = kept
+    p.military = p.military + [(ec.MILITARY, civ)] * n
+    p.military_xp = (p.military_xp or [0.0] * (len(p.military) - n)) + [0.0] * n
+    return True, ''
+
+
 def retire(g, civ, planet, n):
     """Send home some of a planet's soldiers, to save their upkeep. Which go
     is not documented: the least experienced here."""
@@ -473,7 +518,7 @@ ACTIONS = {
     'wealth': wealth, 'hurry': hurry, 'research': research, 'recruit': recruit,
     'crew': crew, 'move': move, 'colonise': colonise, 'scout': scout,
     'trade': trade, 'war': declare_war, 'design': design, 'propose': propose,
-    'accept': accept, 'decline': decline, 'retire': retire,
+    'accept': accept, 'decline': decline, 'retire': retire, 'draft': draft,
     'build_scan': build_scan, 'scan': scan, 'bio_bomb': bio_bomb, 'attack': attack, 'conquer': conquer,
 }
 

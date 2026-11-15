@@ -470,6 +470,18 @@ def order_checks():
           (True, sl.mo.market_total(0, 100, held, 0), metal - 100, held + 100))
     check('retiring keeps the most experienced soldier',
           (od.retire(g, DEMO, HOME, 1), g.planets[HOME].military_xp), ((True, ''), []))
+    held = sum(len(p.military) for p in g.planets.values() if p.owner == DEMO) + \
+        sum(len(s.crew) for s in g.ships.values() if s.owner == DEMO)
+    check('drafting costs 105 a soldier and 5 more for each the civ holds',
+          od.draft_cost(g, DEMO, 2), (105 + 5 * held) + (105 + 5 * (held + 1)))
+    g.civs[DEMO].credits, pop = 10 ** 6, len(g.planets[HOME].citizens)
+    cost = od.draft_cost(g, DEMO, 2)
+    check('a draft turns citizens into soldiers and pays for them',
+          (od.draft(g, DEMO, HOME, 2, {0: 2}), len(g.planets[HOME].citizens),
+           len(g.planets[HOME].military), g.civs[DEMO].credits),
+          ((True, ''), pop - 2, 2, 10 ** 6 - cost))
+    g.civs[DEMO].credits = 0
+    check('a civ short of the cost cannot draft', od.draft(g, DEMO, HOME, 1)[0], False)
 
     g = galaxy()
     check('a cease-fire needs a war', od.propose(g, DEMO, BAD, od.CEASE_FIRE)[0], False)

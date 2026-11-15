@@ -786,7 +786,9 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       setting the pair's stance, and war refused while either binds, as the referee refuses it
       (`merge_orders`); the client warns of a reputation penalty instead. Which soldiers
       retire is not documented, so the least experienced go
-- [ ] Drafting citizens into soldiers for credits: the manual says only that it costs more
-      the more military the civ holds (the planet view, the governor rules); the engine's
-      cost is not read
+- [x] Drafting citizens into soldiers for credits (`orders.draft`), read off the client: the
+      cost (`0x00516060`) is 105 a soldier plus 5 for every soldier the civ then holds, on its
+      planets and as crew aboard its ships, counting those drafted before it, so drafting n
+      with M held costs the sum of 105 + 5 x (M + i) for i below n; no trait enters. The
+      draft dialog (`0x00425120`) refuses when the civ's credits fall short
 - [ ] First real-client evaluation of a sim-trained policy
