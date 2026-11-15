@@ -43,6 +43,7 @@ from . import pool as pools         # before numpy: it limits numpy's threads
 
 import numpy as np
 
+from . import combat
 from . import fog
 from . import galaxies
 from . import reward as rw
@@ -94,7 +95,8 @@ STATE = ('turn', 'planets', 'citizens', 'soldiers', 'warships', 'bombers', 'troo
         tuple(f'now_{p}' for p in sg.POSTURES) + tuple(f'now_{l}' for l in sg.LINES) + ('bias',)
 OPTION = tuple(f'posture_{p}' for p in sg.POSTURES) + tuple(f'line_{l}' for l in sg.LINES) + (
     'declare', 'peace', 'guard', 'target', 'target_citizens', 'target_distance',
-    'target_ships', 'target_age') + tuple(f'head_{h}' for h in HEADS)
+    'target_ships', 'target_age') + tuple(f'head_{h}' for h in HEADS) + (
+    'target_known', 'target_odds')     # last, so a narrower model is padded with zeros
 WIDTH = len(STATE) + len(OPTION)
 CITIZENS_LOG = math.log1p(400)      # an empire of 400 citizens reads 1
 
@@ -145,6 +147,22 @@ def option_rows(head, opts):
     return out
 
 
+def fleet(g, pl):
+    """The civ's crewed warships and bombers, wherever they are."""
+    civ = g.civs[pl.civ]
+    return [s for s in g.ships.values() if s.owner == pl.civ and s.design in g.designs
+            and sg.kind_of(g.designs[s.design]) in ('warship', 'bomber')
+            and len(s.crew) >= combat.crew_needed(g.designs[s.design], civ)]
+
+
+def odds_row(g, pl, ships, planets):
+    """target_known: the share of `planets` whose defence is known;
+    target_odds: the fleet's best odds against one of those, over SURE."""
+    known = [oid for oid in planets if pl.known(g, oid)]
+    best = max((pl.odds_against(g, ships, oid) for oid in known), default=0.0)
+    return {'target_known': len(known) / max(1, len(planets)), 'target_odds': best / sg.SURE}
+
+
 def options(g, pl, head, war_choice=None):
     """[{'value': ..., 'x': {feature: value}}] for one head."""
     if head == 'posture':
@@ -155,24 +173,26 @@ def options(g, pl, head, war_choice=None):
     if head == 'war':
         rivals = sorted({o for o, _p, _t in seen.values() if o and not pl.at_war(g, o)})
         out = [{'value': None, 'x': {'peace': 1.0}}]
+        ships = fleet(g, pl)
         for r in rivals:
             theirs = [(p, t) for o, p, t in seen.values() if o == r]
-            out.append({'value': r, 'x': {'declare': 1.0,
-                                          'target_citizens': sum(p for p, _t in theirs) / 50,
-                                          'target_ships': sum(pl.sighted.get(oid, 0) for oid, (o, _p, _t)
-                                                              in seen.items() if o == r) / 20}})
+            out.append({'value': r, 'x': dict(
+                odds_row(g, pl, ships, [oid for oid, (o, _p, _t) in seen.items() if o == r]),
+                declare=1.0, target_citizens=sum(p for p, _t in theirs) / 50,
+                target_ships=sum(pl.sighted.get(oid, 0) for oid, (o, _p, _t) in seen.items() if o == r) / 20)})
         return out
     foes = {o for o, _p, _t in seen.values() if o and (pl.at_war(g, o) or o == war_choice)}
     mine = [p for p in g.planets.values() if p.owner == pl.civ]
     home = g.planets.get(pl.home) or (sg.rally(mine) if mine else None)
     out = [{'value': None, 'x': {'guard': 1.0}}]
+    ships = fleet(g, pl)
     for oid, (o, pop, turn) in seen.items():
         if o in foes:
             dist = math.dist(g.planets[oid].pos, home.pos) if home else 0.0
-            out.append({'value': oid, 'x': {'target': 1.0, 'target_citizens': pop / 30,
-                                            'target_distance': dist / 600,
-                                            'target_ships': pl.sighted.get(oid, 0) / 20,
-                                            'target_age': (g.turn - turn) / 100}})
+            out.append({'value': oid, 'x': dict(odds_row(g, pl, ships, [oid]), target=1.0,
+                                                target_citizens=pop / 30, target_distance=dist / 600,
+                                                target_ships=pl.sighted.get(oid, 0) / 20,
+                                                target_age=(g.turn - turn) / 100)})
     return out
 
 
@@ -503,8 +523,14 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None):
 
 
 def load(path):
+    """A saved net, a model from before the newest option features padded
+    with zero weights for them, so it plays as it did."""
     with np.load(path) as z:
-        return {k: z[k] for k in z.files}
+        net = {k: z[k] for k in z.files}
+    short = WIDTH - net['W1'].shape[1]
+    if short > 0:
+        net['W1'] = np.hstack([net['W1'], np.zeros((net['W1'].shape[0], short))])
+    return net
 
 
 def main(argv=None):

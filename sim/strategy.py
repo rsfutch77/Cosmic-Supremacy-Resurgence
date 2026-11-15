@@ -78,7 +78,11 @@ HELD_TROOPERS = 8               # kept once the orbit is held
 GARRISON_UNTIL = 60             # loyalty below which a planet keeps its soldiers and gets more
 TROOPS_ABOARD = 4               # soldiers past the flying crew before a trooper sails
 LAUNCH = 4                      # crewed warships at home before a wave leaves
-OUTNUMBER = 1.5                 # odds a wave leaves at: its ships over those last seen at the target
+OUTNUMBER = 1.5                 # odds a wave leaves at, as a ship count over the target's defenders
+UNKNOWN_DEFENCE = 'probe'       # a target of unknown defence: 'probe' it with a scout, 'assume' turrets, or 'blind'
+ASSUMED_TURRETS = 2             # light turrets taken to guard a planet of unknown defence
+PROBE_PATIENCE = 30             # turns a wave waits on a probe before it assumes the turrets
+SURE = 10.0                     # the odds against a target nothing defends
 FLEET_GAMBLE = 1.2              # odds worth sailing at when waiting will not reach OUTNUMBER soon
 ODDS_WINDOW = 20                # turns of trend the odds are projected over
 WARSHIP_SPEED = 10.0            # thrust over units the shipwright aims for
@@ -156,6 +160,7 @@ class Player:
         self.owned_since = {}       # other civs' planets -> the turn first seen owned
         self.intel = {}             # planet -> what the newest battle report there said
         self.failed = {}            # planet -> (turn, soldiers a failed landing showed it held at least)
+        self.probing = {}           # planet -> the turn its unknown defence was first wanted
 
     # -- what the civ can see --------------------------------------------
 
@@ -188,8 +193,11 @@ class Player:
                     'lost': mine.get('destroyed', 0),
                     'enemy_ships': sum(v['ships'] for v in foes),
                     'enemy_now': fire * hp,
-                    # The most the enemy has fought with there, the turrets' fire included.
-                    'enemy_most': max(old.get('enemy_most', 0.0), fire * hp)}
+                    # The most the enemy has fought with there: fire, the turrets'
+                    # included, ships' hitpoints and the defence's hitpoints.
+                    'fire_most': max(old.get('fire_most', 0.0), fire),
+                    'hp_most': max(old.get('hp_most', 0.0), hp),
+                    'planet_most': max(old.get('planet_most', 0.0), r['planet_hp'])}
             elif what[0] == 'landing' and not what[1]['taken']:
                 # The garrison was at least what beats that many troops.
                 planet = what[1]['planet']
@@ -260,17 +268,74 @@ class Player:
             hp += combat.hitpoints(civ, d) * s.condition
         return fire * hp
 
-    def wave_odds(self, g, target, at_home, bombers, report):
-        """A wave's odds against the target: its warships over the ships
-        last seen in orbit there, and with a battle report its firepower x
-        hitpoints over the most the enemy fought with there, as a ship count
-        (the square root), whichever is lower."""
-        ships = len(at_home) - len(bombers)
+    def known(self, g, target):
+        """A battle report or planetary scan of the target, of any age: a
+        defence only grows by what the wave's own report will show."""
+        return target in self.intel or bool(self.scans_of(g, target))
+
+    def assumes(self, g, target):
+        """Turrets are assumed at a target of unknown defence under 'assume',
+        and under 'probe' once a probe has been wanted PROBE_PATIENCE turns."""
+        if UNKNOWN_DEFENCE == 'assume':
+            return True
+        return UNKNOWN_DEFENCE == 'probe' and g.turn - self.probing.get(target, g.turn) >= PROBE_PATIENCE
+
+    def per_ship(self, g):
+        """(firepower, hitpoints) of the civ's average warship, which the
+        ships seen in another civ's orbit are taken to match."""
+        civ = g.civs[self.civ]
+        ds = [g.designs[s.design] for s in g.ships.values() if s.owner == self.civ
+              and s.design in g.designs and kind_of(g.designs[s.design]) == 'warship']
+        ds = ds or [d for d in g.designs.values() if d.owner == self.civ and kind_of(d) == 'warship']
+        if not ds:
+            return 1.0, 1.0
+        return (sum(d.firepower[0] + d.firepower[1] for d in ds) / len(ds),
+                sum(combat.hitpoints(civ, d) for d in ds) / len(ds))
+
+    def defence(self, g, target):
+        """(firepower, ships' hitpoints, defence hitpoints) the target is
+        expected to fight with: the most its battle reports showed, the
+        turrets of the newest planetary scan, and the ships last seen in its
+        orbit. An unknown defence is ASSUMED_TURRETS light turrets when
+        `assumes` says so, else none."""
+        r = self.intel.get(target)
+        scans = self.scans_of(g, target)
+        fac = scans[-1]['facilities'] if scans else {}
+        if r is None and not scans and self.assumes(g, target):
+            fac = {LIGHT_TURRET: ASSUMED_TURRETS}
+        t_fire = sum(fac.get(k, 0) * (fl + fh) for k, (_u, fl, fh) in combat.TURRETS.items())
+        t_hp = (sum(fac.get(k, 0) * u for k, (u, _fl, _fh) in combat.TURRETS.items())
+                + fac.get(SHIELD_GEN, 0) * combat.SHIELD_UNITS)
         seen = self.last_seen.get(target, self.sighted.get(target, 0))
-        odds = ships / max(1, seen)
-        if report is not None and report['enemy_most']:
-            odds = min(odds, math.sqrt(self.strength(g, at_home) / report['enemy_most']))
-        return odds
+        fire, hp = self.per_ship(g)
+        return (max(r['fire_most'] if r else 0.0, t_fire + seen * fire),
+                max(r['hp_most'] if r else 0.0, seen * hp),
+                max(r['planet_most'] if r else 0.0, t_hp))
+
+    def odds_against(self, g, ships, target):
+        """The ships' odds against the target's expected defence, as a ship
+        count ratio: the square root of the turns the defence takes to kill
+        them over the turns they take to clear it, guns on its ships and bombs
+        on its defence. 0 when they cannot clear it, SURE when nothing fires."""
+        civ = g.civs[self.civ]
+        guns = bombs = hp = 0.0
+        for s in ships:
+            d = g.designs[s.design]
+            guns += d.firepower[0] + d.firepower[1]
+            bombs += d.firepower[2]
+            hp += combat.hitpoints(civ, d) * s.condition
+        fire, ship_hp, planet_hp = self.defence(g, target)
+        need = []
+        if ship_hp:
+            need.append(ship_hp / guns if guns else math.inf)
+        if planet_hp:
+            need.append(planet_hp / bombs if bombs else math.inf)
+        clear = max(need, default=0.0)
+        if clear == math.inf or not hp:
+            return 0.0
+        if not fire or not clear:
+            return SURE
+        return min(SURE, math.sqrt(hp / fire / clear))
 
     def troopers_wanted(self, g, designs):
         """TROOPERS until the target's orbit is held, so soldiers crew the
@@ -285,12 +350,13 @@ class Player:
         return max(TROOPERS, min(MAX_TROOPERS, math.ceil(need / max(1, seats)) + 1))
 
     def bombers_wanted(self, g, designs):
-        """Enough bomb fire to take a reported defence down in BOMB_TURNS."""
-        r = self.intel.get(self.goals.mission)
+        """Enough bomb fire to take the expected defence down in BOMB_TURNS."""
+        t = self.goals.mission
         per = g.designs[designs['bomber']].firepower[2] if 'bomber' in designs else 0
-        if r is None or not per or not r['planet_hp']:
+        planet_hp = self.defence(g, t)[2] if t in g.planets else 0
+        if not per or not planet_hp:
             return BOMBERS
-        return max(BOMBERS, min(MAX_BOMBERS, math.ceil(r['planet_hp'] / (per * BOMB_TURNS))))
+        return max(BOMBERS, min(MAX_BOMBERS, math.ceil(planet_hp / (per * BOMB_TURNS))))
 
     # -- the turn --------------------------------------------------------
 
@@ -627,6 +693,14 @@ class Player:
         posts = [q for q in g.system_planets.get(p.system, []) if not g.planets[q].owner]
         return min(posts, key=lambda q: math.dist(g.planets[q].pos, p.pos), default=p.system)
 
+    def probe_due(self, g):
+        """Under 'probe', the mission's target has no known defence."""
+        t = self.mission_target(g)
+        if UNKNOWN_DEFENCE != 'probe' or t is None or self.known(g, t):
+            return False
+        self.probing.setdefault(t, g.turn)
+        return True
+
     def colony_targets(self, g, mine):
         seen = self.seen_planets(g)
         home = [p.pos for p in mine]
@@ -657,6 +731,10 @@ class Player:
         bound = [s.order.target for s in groups['scout'] if s.order is not None]
         scouts = sorted(groups['scout'], key=lambda s: s.oid)
         post = self.picket_post(g)
+        if self.probe_due(g):
+            # The picket flies into the target's orbit; the battle report of
+            # the fire it draws is the defence's measure.
+            post = self.goals.mission
         if post is not None and scouts:
             picket = scouts.pop(0)
             if picket.order is None and picket.orbit != post \
@@ -810,12 +888,16 @@ class Player:
         need_troops = WAVE_TROOPERS if 'trooper' in designs and self.seen_planets(g)[target][1] else 0
         sailing = any(s.order is not None and s.order.kind == mv.CONQUER
                       for s in fleet) or any(s.oid in self.launch for s in fleet)
-        odds = self.wave_odds(g, target, at_home, bombers, r)
+        odds = self.odds_against(g, at_home, target)
         self.odds = [(t, o) for t, o in self.odds if t >= g.turn - ODDS_WINDOW] + [(g.turn, odds)]
         # Wait past FLEET_GAMBLE only while the trend reaches OUTNUMBER within
         # ODDS_WINDOW turns; a fleet that cannot outgrow the enemy's sails.
+        # A wave waits on its probe until the defence is known or assumed.
         soon = odds + (odds - self.odds[0][1]) >= OUTNUMBER
         go = odds >= OUTNUMBER or (odds >= FLEET_GAMBLE and not soon)
+        if UNKNOWN_DEFENCE == 'probe' and not self.known(g, target) and not self.assumes(g, target):
+            self.probing.setdefault(target, g.turn)
+            go = False
         if not sailing and go and len(at_home) - len(bombers) >= LAUNCH and len(bombers) >= need_bombers \
                 and len(loaded) >= need_troops:
             pos = g.planets[target].pos

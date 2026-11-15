@@ -89,7 +89,7 @@ def main():
           2 in runs[('balanced', 'economy')]['done'])
     check('scouts reach most of the galaxy', runs[('balanced', 'economy')]['explored'] >= 20)
 
-    war = play(sg.Goals(posture='expand', line='hulls'), turns=330,
+    war = play(sg.Goals(posture='expand', line='hulls'), turns=400,
                switch=(90, sg.Goals(posture='arm', line='weapons', war=195, mission=186)))
     g = war['g']
     check('a war goal declares war', g.civs[war['me']].stances.get(war['them']), 1)
@@ -104,6 +104,27 @@ def main():
           bool(reports) and all(len(r['sides']) >= 2 and 'defence_left' in r for r in reports))
     check('a report showed the defence down before the landing',
           any(r['defence_left'] <= 1e-9 for r in reports))
+    check('the first report from the target is an unarmed probe\'s',
+          bool(reports) and not any(reports[0]['sides'][war['me']]['firepower']))
+
+    print('the defence a wave is sent against')
+    pl = sg.Player(war['me'], sg.Goals('arm', 'weapons', war=war['them'], mission=186))
+    mine = [s for s in g.ships.values() if s.owner == war['me']]
+    guns = [s for s in mine if sg.kind_of(g.designs[s.design]) == 'warship'][:10]
+    bombs = [s for s in mine if sg.kind_of(g.designs[s.design]) == 'bomber']
+    pl.intel[186] = {'turn': g.turn, 'fire_most': 500.0, 'hp_most': 0.0, 'planet_most': 1000.0}
+    check('warships alone cannot clear a turret', pl.odds_against(g, guns, 186), 0.0)
+    check('with bombers they can', pl.odds_against(g, guns + bombs, 186) > 0)
+    del pl.intel[186]
+    check('an unknown defence is none until assumed', pl.defence(g, 186), (0.0, 0.0, 0.0))
+    sg.UNKNOWN_DEFENCE = 'assume'
+    check('and two light turrets when assumed', pl.defence(g, 186), (1000.0, 0.0, 2000.0))
+    sg.UNKNOWN_DEFENCE = 'probe'
+    g.civs[war['me']].intel.append({'turn': g.turn, 'kind': 'planetary', 'target': 186, 'soldiers': 0,
+                                    'jobs': {}, 'facilities': {sg.HEAVY_TURRET: 1}})
+    check('a scan\'s turrets are the known defence', (pl.known(g, 186), pl.defence(g, 186)),
+          (True, (1200.0, 0.0, 2000.0)))
+    g.civs[war['me']].intel.pop()
 
     print('the garrison estimate')
     check('the troops it asks for take the planet',
