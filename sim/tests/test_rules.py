@@ -164,6 +164,18 @@ def combat_checks():
           (g.civs[DEMO].score > 0, g.civs[DEMO].reputation > 0, g.civs[BAD].reputation), (True, True, 0.0))
     combat.battles(g)
     check('a light ship at its shipyard mends 15% a turn', g.ships[913].condition, 1.0)
+    for kind in (combat.LIGHT_TURRET, combat.HEAVY_TURRET, combat.SHIELD_GENERATOR):
+        home.facilities.pop(kind, None)
+    g.ships[911] = st.Ship(911, BAD, home.pos, 901, [(3, BAD)], 1.0, orbit=HOME, crew_xp=[0.0])
+    g.ships[911].arrived = g.turn
+    xp = list(g.ships[913].crew_xp)
+    combat.battles(g)
+    check('a bomber with no defence to bomb dies without giving experience',
+          (911 in g.ships, g.ships[913].crew_xp), (False, xp))
+    units = [combat.Unit(g, g.ships[s]) for s in (912, 913)]
+    renown.experience(units[:1], units[1:], home_scored=False, away_scored=True)
+    check('a side that destroyed nothing gains no experience',
+          (g.ships[912].crew_xp == xp, g.ships[913].crew_xp > xp), (True, True))
     participation_checks()
 
 

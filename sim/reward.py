@@ -84,10 +84,9 @@ def strength(g, civ):
         if s.owner != civ or s.design not in g.designs:
             continue
         d = g.designs[s.design]
-        need = tb.CHASSIS[d.chassis].crew[0] if d.chassis is not None else 0
         if len(s.crew) >= combat.crew_needed(d, c) and _fire(d):
             f, h = _armed(c, d)
-            fire += f * (1 + combat.RANK_BONUS * combat.ship_rank(s, need))
+            fire += f * (1 + combat.RANK_BONUS * combat.ship_rank(s))
             hp += h * s.condition
     upkeep = fleet_upkeep(g, civ)
     budget = income_before_fleet(g, civ)

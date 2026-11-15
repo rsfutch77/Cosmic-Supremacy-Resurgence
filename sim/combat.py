@@ -74,9 +74,8 @@ class Unit:
         self.max = hitpoints(civ, d)
         self.hp = self.max * ship.condition
         light, heavy, bomb = d.firepower
-        need = tb.CHASSIS[d.chassis].crew[0] if d.chassis is not None else 0
         crewed = d.chassis is not None and len(ship.crew) >= crew_needed(d, civ)
-        boost = (1 + RANK_BONUS * ship_rank(ship, need)) * fire_bonus(civ, d)
+        boost = (1 + RANK_BONUS * ship_rank(ship)) * fire_bonus(civ, d)
         self.fire = (light * boost, heavy * boost, bomb * boost) if crewed else (0, 0, 0)
         self.armed = crewed and (light or heavy)
 
@@ -102,11 +101,13 @@ def fire_bonus(civ, d):
     return 1 + pct / 100
 
 
-def ship_rank(ship, need):
-    """The crew's total experience over the crew the ship needs, as a rank."""
-    if not need or not ship.crew_xp:
+def ship_rank(ship):
+    """The crew's mean experience, as a rank. Four heavy ships of 4 to 7 crew at
+    8 each fired at rank 3, where the total over the 3 they need gives 4 at 6
+    and 7 (`capture_live_mix*`)."""
+    if not ship.crew_xp:
         return 0
-    return economy.rank(sum(ship.crew_xp) / need)
+    return economy.rank(sum(ship.crew_xp) / len(ship.crew_xp))
 
 
 class Planet:
@@ -221,8 +222,8 @@ def fight(g, p, friends, foes, passive=()):
                                                    or u.ship.arrived == g.turn)]
     every = opposed or any(holds_order(u.ship) for u in shooters)
     # Taking part: guns under an order, on arrival or against armed ships,
-    # and bombs over a planet.
-    active = shooters + [u for u in taking if u not in shooters and p is not None and u.fire[2] > 0]
+    # and bombs over a planet with a defence left to bomb.
+    active = shooters + [u for u in taking if u not in shooters and planet.max and u.fire[2] > 0]
     marks = home if every else [u for u in home if u.armed]
     report = _report(g, p, home, away, planet)
     for _round in range(SUB_ROUNDS):
@@ -265,7 +266,8 @@ def fight(g, p, friends, foes, passive=()):
             g.civs[civ].news.append((g.turn, ('battle', report)))
     renown.battle(g, attacker, defender, killed_away, killed_home,
                   power(g, defender), power(g, attacker), at_planet=p is not None)
-    renown.experience(home, active, sum(Planet(g, p).fire) if p is not None else 0.0)
+    renown.experience(home, active, sum(Planet(g, p).fire) if p is not None else 0.0,
+                      home_scored=killed_away > 0, away_scored=killed_home > 0)
     for u in home + away:
         if u.hp <= 1e-9:
             movement.remove_ship(g, u.ship)

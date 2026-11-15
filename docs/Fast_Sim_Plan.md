@@ -361,7 +361,7 @@ fighter in its 8th sub-round, and its 0.4 a sub-round took 3.2 off a 42-unit def
 leaving 0.9238, as the engine had it. The simulator aims at one target at a time, weakest
 first, where the engine spreads fire at random. A light ship at its own shipyard mends 15%
 a turn, from the tick after the battle. Rank adds 10% firepower per rank of the crew's
-experience over the crew the ship needs.
+mean experience.
 
 **Governors** move jobs and set builds at the end of a tick, after production. They are
 policy, which the agent replaces, so their choices show up as `orders` misses.
@@ -736,12 +736,27 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
         stored surcharge alone; `economy.ship_cost` now does both, and both colony builds
         land to the point (76 and 115 carried)
       - Score misses are the probe's own: writing techs in leaves the saved score stale
-  - [ ] Ground strength: with Elite (+20) and Stronghold (-5) the engine kept 6 of 6 landed
+  - [x] Ground strength: with Elite (+20) and Stronghold (-5) the engine kept 6 of 6 landed
         troops against 3 soldiers and the simulator 5. The engine applies trait 9 as the
         simulator does (`0x00530DB0`), so the likelier cause is the engine's random fire in
-        ground rounds where the simulator strikes the weakest first; one sample
-  - [ ] Crew experience in a battle's second tick runs about twice the engine's, with no
-        doctrine too (`capture_battle_heavy_t0124`)
+        ground rounds where the simulator strikes the weakest first; one sample. Close enough
+        for the simulator, not probed further (Robert, 15 November 2026)
+  - [x] Crew experience in a battle's second tick runs about twice the engine's, with no
+        doctrine too (`capture_battle_heavy_t0124`). Three rules, from the corpus's 23 crew
+        experience misses (15 November 2026):
+      - A side gains experience only when it destroyed something, a ship or the planet's
+        whole defence: under Dreadnought the bomber lived through the first tick and the
+        defenders gained nothing, where undoctrined it died and they gained 5.73
+      - Bombs take part only while the planet has a defence left to bomb: the second tick's
+        bomber, killed with nothing to bomb, gave its killers nothing
+      - A ship's rank is its crew's mean experience, not the total over the crew it needs:
+        heavy ships of 4 to 7 crew at 8 each fired at rank 3 (`capture_live_mix*`), so a
+        Large Pilot Cabin's extra crew do not raise it as the manual says
+      - Each crew member's experience is stored as a half float rounded toward zero
+      - None of 2,934 crewed ships in 597 pairs now misses by more than 0.01, from 23; the
+        oracle's crew experience misses fall from 17 to 7 and condition from 27 to 26. Left:
+        Lightweight's defenders count about 1 firepower more in the engine than the
+        simulator's 123.75 a ship, 0.2% of their gain
 - [x] Find what trait 9 does: ground-combat strength, from the client's trait list
 - [x] Apply every doctrine trait (§5b, "Every doctrine trait is applied")
 - [x] Colony ship surcharge: the manual gives the fitted formula,

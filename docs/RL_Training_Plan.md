@@ -153,8 +153,10 @@ once the simulator is checked on it.
         again in fours; a taken planet below 60 loyalty gets every full trooper's soldiers
   - [ ] The second landing takes 43 turns to gather while the garrison regrows from 6 to 13:
         a Shuttle trooper lands 5, and the warships' crews compete for the same soldiers
-  - [ ] No scan counts the garrison, so landings are sized by attrition, not by intel. A
-        planetary scan needs Advanced Scanning and a Central Defense Agency
+  - [x] No scan counts the garrison, so landings are sized by attrition, not by intel. A
+        planetary scan needs Advanced Scanning and a Central Defense Agency. The admiral now
+        builds the agency, scans and estimates the garrison (section 4); that scans come late
+        is its own item there
   - [ ] Credits pile up once production runs out of things to build (40,000 by turn 150 on
         some goals): a market role could turn them into the ship resources the shipwright lacks
   - [ ] Ships built at a second shipyard wait for crew there, since soldiers board only where
