@@ -21,10 +21,10 @@ import math
 import os
 import sys
 import time
-from concurrent.futures import ProcessPoolExecutor
 
 from . import baseline
 from . import galaxies
+from . import pool as pools
 from . import reward as rw
 from . import strategy as sg
 from .env import Env
@@ -255,8 +255,7 @@ def main():
     jobs = [(n, opp, civ, turns, plans) for n in plans for opp in list(BOTS) + list(plans)
             for civ in (191, 195)]
     t0 = time.time()
-    workers = max(1, (os.cpu_count() or 2) - 2)
-    with ProcessPoolExecutor(workers) as pool:
+    with pools.pool() as pool:
         rows = list(pool.map(play, jobs, chunksize=4))
     seconds = time.time() - t0
     with open(csv_path, 'w', newline='') as f:
