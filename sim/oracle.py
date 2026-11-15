@@ -54,6 +54,7 @@ def snapshot(g):
         e = f'civ {civ.oid}'
         put('economy', e, 'credits', civ.credits)
         put('score', e, 'score', civ.score)
+        put('score', e, 'reputation', round(civ.reputation, 3))
         for i, r in enumerate(civ.resources or []):
             put('economy', e, f'resource {i}', r)
         put('research', e, 'completed', tuple(civ.completed or ()))

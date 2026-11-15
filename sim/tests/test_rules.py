@@ -437,6 +437,22 @@ def order_checks():
     check('selling 100 metal pays the engine\'s quote and fills the market',
           (ok, g.civs[DEMO].credits - credits, g.civs[DEMO].resources[0], g.market[0]),
           (True, sl.mo.market_total(0, 100, held, 0), metal - 100, held + 100))
+    check('retiring keeps the most experienced soldier',
+          (od.retire(g, DEMO, HOME, 1), g.planets[HOME].military_xp), ((True, ''), []))
+
+    g = galaxy()
+    check('a cease-fire needs a war', od.propose(g, DEMO, BAD, od.CEASE_FIRE)[0], False)
+    od.declare_war(g, DEMO, BAD)
+    check('war is declared once', od.declare_war(g, DEMO, BAD)[0], False)
+    od.propose(g, DEMO, BAD, od.CEASE_FIRE)
+    offer = max(g.treaties)
+    check('only the civ it is made to accepts', od.accept(g, DEMO, offer)[0], False)
+    check('an accepted cease-fire sets both stances',
+          (od.accept(g, BAD, offer), g.civs[DEMO].stances[BAD], g.civs[BAD].stances[DEMO]),
+          ((True, ''), od.CEASE_FIRE, od.CEASE_FIRE))
+    check('war is refused while it binds', od.declare_war(g, BAD, DEMO)[0], False)
+    g.turn += od.BINDS_FOR[od.CEASE_FIRE]
+    check('and allowed once its 20 turns are up', od.declare_war(g, BAD, DEMO), (True, ''))
 
 
 def reputation_checks():

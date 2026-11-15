@@ -24,6 +24,7 @@ import set_blob_player as sbp                                   # noqa: E402
 import facility_rules as fr                                     # noqa: E402
 import activity                                                 # noqa: E402
 import exsy                                                     # noqa: E402
+import knpl                                                     # noqa: E402
 
 from . import state as st                                       # noqa: E402
 from . import economy as ec                                     # noqa: E402
@@ -282,6 +283,27 @@ def _civs(blob, galaxy):
         galaxy.civs[oid] = civ
 
 
+def _relations(blob, galaxy):
+    """Who declared each war and which civs have had their first scoring
+    battle against which, from each civ's KNPL record of the other: the
+    declared byte (+16) and the byte set in the tick of the civ's first battle
+    against it (+19), which stays set and is set only on the side that scored."""
+    for oid in galaxy.civs:
+        _tree, sec = mo._civ_section(blob, oid, 'KNPL')
+        if sec is None:
+            continue
+        try:
+            records = knpl.parse(bytes(blob[sec.payload:sec.payload + sec.size]))
+        except (ValueError, struct.error):
+            galaxy.gaps.append(f'civ {oid}: KNPL does not read')
+            continue
+        for r in records:
+            if r['declared']:
+                galaxy.declared.add((oid, r['civ']))
+            if r['w19']:
+                galaxy.fought.add((oid, r['civ']))
+
+
 def _explored(blob, tree, galaxy):
     by_offset = {rec['off']: rec['oid'] for rec in icv.owner_records(blob)}
     for ownr in tree[0].find('OWNR'):
@@ -379,6 +401,7 @@ def _load(blob):
     _planets(blob, tree, galaxy)
     _space_objects(blob, galaxy)
     _treaties(blob, galaxy)
+    _relations(blob, galaxy)
     _explored(blob, tree, galaxy)
     _queue_items(blob, galaxy)
     for ship in galaxy.ships.values():

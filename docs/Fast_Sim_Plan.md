@@ -732,8 +732,12 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Shields in a captured battle, through `list6`
 - [x] The attacker's reputation rule: 0.48 of the manual's loss, a gain in full
       (Memory Reconstruction Report, "Find the attacker's reputation rule")
-- [ ] A loaded galaxy does not say which pairs have had their first scoring battle, so the
-      simulator can award reputation a second time to a pair that fought before loading
+- [x] A loaded galaxy does not say which pairs have had their first scoring battle: it does,
+      in each civ's `KNPL` record of the other. The byte at `+19` is set in the tick of the
+      civ's first battle against it, on the side that scored, and stays set; the loader fills
+      `fought` from it and `declared` from `+16`. Reputation misses on the corpus fell from 11
+      to 4, now that the oracle scores reputation. `+17` counts up and `+24` starts at 149 and
+      falls a turn at a time; neither is named yet
 - [x] A set `Owner:32` moves corruption and survives a save (§5b, reputation)
 - [x] Find how the engine's income takes corruption: as everything else does. The 0.62 came
       from the idle step, since the civ in `capture_rep2*` is idle; with the engine's step the
@@ -752,14 +756,25 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       list in `PLPR`, loaded (§5b, "Loyalty is derived, and loaded")
 - [ ] Step the conqueror list in the simulator instead of one loyalty figure: a conquest
       appends the new ruler at 0 and the old keeps its influence, and citizens born during a
-      rule feel only their share of it
+      rule feel only their share of it. It needs every citizen to carry its arrival turn and
+      origin through births, deaths, colonisation and conquest, which now overwrites the
+      origin the engine keeps
 - [x] Fog to the client's rules (§5b)
 - [x] Bio-bombs (§5b), from the manual
 - [ ] Facilities lost to blighted space: the manual says bio-bombing destroys them
-      indirectly, and the simulator destroys none
+      indirectly, "since the planetary space becomes uninhabitable", and the simulator destroys
+      none. The engine's rule for which go, and whether battle-lost space does the same, is not
+      read; nor does `orders.free_space` count blight against a new building
 - [x] Observation and action interface on the simulator (`sim/env.py`, `sim/orders.py`)
 - [ ] The client backend of the same interface: actions to `merge_orders` submissions
 - [x] Viewer page for checking a run by eye (`sim/viewer.py`)
 - [x] Recruitment cap: 20% plus 20% for each Military Camp, the client's tooltip
-- [ ] Drafting citizens into soldiers for credits, retiring soldiers, peace treaties
+- [x] Retiring soldiers and cease-fire and peace treaties (`orders.retire`, `propose`,
+      `accept`, `decline`): a cease-fire only at war, binding 20 turns, a peace 50, both
+      setting the pair's stance, and war refused while either binds, as the referee refuses it
+      (`merge_orders`); the client warns of a reputation penalty instead. Which soldiers
+      retire is not documented, so the least experienced go
+- [ ] Drafting citizens into soldiers for credits: the manual says only that it costs more
+      the more military the civ holds (the planet view, the governor rules); the engine's
+      cost is not read
 - [ ] First real-client evaluation of a sim-trained policy
