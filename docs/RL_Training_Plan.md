@@ -154,8 +154,8 @@ question. The CS equivalents:
 
 | gsbp type | What it showed | CS equivalent |
 |---|---|---|
-| passive side | the control: does acting beat doing nothing | a civ that only grows and defends, never builds warships (`sweep` posture `defend`, no war) |
-| rush | the dumbest aggression; a learner must beat it from both seats | to build: arm from turn 1 and declare on the first rival seen |
+| passive side | the control: does acting beat doing nothing | the turtle, `defend/defence`: turrets, bunkers and soldiers, never a fleet or a war |
+| rush | the dumbest aggression; a learner must beat it from both seats | `arm/weapons war`: warships from turn 0, war on the first rival seen |
 | heuristic general | the hand-written yardstick | the 35 fixed strategies and `YARDSTICK` (`expand/hulls > war@120`) |
 | league of past copies | keeps self-play from forgetting | `LEAGUE_*` in `sim/learn.py` |
 | Claude playing from a briefing | a strong, costly hint, about $90 a seed across 8 maps | not built; only worth it for a few seats once a model is good |
@@ -207,8 +207,8 @@ build or extend:
   was three rules. Every worker and trainer runs at below-normal priority with 1 BLAS thread
   (`background()`). A run's workers are `(cores - 1) // runs - 1` (`spare_workers`). Runs side
   by side split that budget, rather than each taking a fixed share.
-- `sim/learn.py` today starts `cpu_count - 2` workers with no priority or thread limit, so it
-  has the problem gsbp had.
+- `sim/pool.py` does the same for `sim/learn.py`, `sim/assess.py`, `sim/checks.py` and
+  `sim/sweep.py`.
 
 ### GPU only where it measures faster
 
@@ -250,8 +250,7 @@ build or extend:
 ### Noise, breadth and structure
 
 - **Train two seeds of everything.** The spread between two training runs of the same settings
-  was larger than most changes gsbp tried. One run per setting decides nothing. `sim/learn.py`
-  seeds its generator with 0 for every run.
+  was larger than most changes gsbp tried. One run per setting decides nothing.
 - **More game seeds do not help a greedy model; more training seeds and more maps do.** In 226
   of 288 judged gsbp matches all 20 seeds ended alike. The CS simulator is deterministic, so a
   greedy strategist on one galaxy plays one game; drawn galaxies are the variety.
@@ -270,19 +269,39 @@ build or extend:
 
 ### Before the next training run
 
-- [ ] Workers at below-normal priority with 1 BLAS thread, sized by gsbp's `spare_workers`
-- [ ] A training seed per run (`--seed`), and two seeds of every setting compared
-- [ ] Judge each run's best and final model on the fresh-seed galaxies and pick on that,
-      reporting the two base seeds' gap as the bar
-- [ ] A live watch: progress bar, and a chart of evaluation and training margin, entropy, coach
-      error and KL per update from `curve.jsonl`
-- [ ] Log KL and the clipped share per update, and try a learning rate of 0.01 beside 0.003
-- [ ] The hard score: BadGuy's seat against the yardstick, and both seats against a turtling civ
-- [ ] A turtling opponent and a rush opponent in the training field
-- [ ] Feature range check across galaxy sizes and civ counts
-- [ ] Model version stamp and a replay check of the yardstick's and the model's judged games
-- [ ] A determinism check: a game played in a fresh worker and in a reused one ends the same
-- [ ] A `DEVICE` setting, used only once a network is large enough that the GPU measures faster
+- [x] Workers at below-normal priority with 1 BLAS thread, sized by gsbp's `spare_workers`
+      (`sim/pool.py`; `sim/learn.py` and `sim/sweep.py` use it, `--workers` and `--runs` set it)
+- [x] A training seed per run (`train RUN N --seed S`), saved with the run's settings
+- [ ] Two seeds of every setting compared, from the first run on
+- [x] Judge each run's best and final model on fresh galaxies and pick on that, reporting the
+      two base seeds' gap as the bar (`py -3.14 -m sim.assess RUN ... --base RUN RUN`). The
+      in-run evaluation plays 60 galaxies from `JUDGE_SEED`; assessment plays 100 others
+      from `ASSESS_SEED`, the Single Player galaxy from both seats, and the hard matches
+- [x] A live watch: a progress bar in a terminal, and `py -3.14 -m sim.watch RUN ...` charting
+      evaluation and training margin, wins, entropy, coach error, KL and the clipped share
+      (`--png` for a picture)
+- [x] Log KL and the clipped share per update (`curve.jsonl`). Two smoke iterations at
+      `--lr 0.01` read KL 0.002 to 0.004 and 1.7% clipped, gsbp's learning range
+- [ ] Try a learning rate of 0.01 beside 0.003 in the first real runs
+- [x] The hard score (`sim/assess.py`): BadGuy's seat of the Single Player galaxy against the
+      yardstick, both seats there against the turtle, and 20 drawn galaxies with every rival
+      the yardstick and 20 with every rival the turtle; 43 games. The yardstick scores +0.098,
+      an untrained strategist -0.124
+- [x] A turtling opponent and a rush opponent in the training field: `defend/defence` and
+      `arm/weapons war` were in it from M2
+- [x] Feature range check across galaxy sizes and civ counts (`py -3.14 -m sim.checks
+      features`). Rivals' planets, citizens and ships summed over every rival seen read up to
+      3.4 in 4-civ galaxies; they now read per rival seen. Own citizens read 1.7 untrained and
+      would grow past that, so they read on a log scale (400 citizens read 1). Target age stays
+      flagged: rivals are seen longer ago in large galaxies, a real difference that stays in
+      range
+- [x] Model version stamp and a replay check (`sim.assess --replay`). A model's `.json` and its
+      `.assess.json` carry a hash of the simulator code its games depend on; replaying the
+      yardstick's 333 assessment games changed none
+- [x] A determinism check (`py -3.14 -m sim.checks determinism`): a 300-turn game played in a
+      fresh worker, after other galaxies in a reused one, and again, ends the same
+- [ ] A `DEVICE` setting, used only once a network is large enough that the GPU measures faster.
+      The strategist's MLP (32 hidden) updates in numpy on the CPU; nothing to move yet
 
 ## 7. Milestones
 
