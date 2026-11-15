@@ -399,7 +399,9 @@ So the score list holds one row per distinct `Owner:4`, and the collision, not t
 
 [x] **An injected civ gets no ships.** `SHIP`/`DYNO` records are galaxy-level rather than per-civ, so a starting colony ship is a separate job. Against civs that start with two, that is a real handicap at turn 1, the civ can build its own only if the donor's homeworld had a shipyard. **Fixed:** `starting_kit` adds `STARTING_SHIPS` hulls, two, as a generated civ starts with.
 
-[ ] **Homeworld placement is one hardcoded policy.** New civs are placed as far from every claimed planet as possible, which is the right default for testing an AI (contact becomes something it has to earn) but not the only one worth having, random placement is what a real generator does and is the only way to test a hostile neighbour two systems away, and clustered or per-team placement follow from it. Wants a `--placement` option rather than a second function.
+[x] **Homeworld placement is one hardcoded policy.** New civs are placed as far from every claimed planet as possible, which is the right default for testing an AI (contact becomes something it has to earn) but not the only one worth having, random placement is what a real generator does and is the only way to test a hostile neighbour two systems away, and clustered or per-team placement follow from it. Wants a `--placement` option rather than a second function. `inject_civ.pick_homeworld` takes `placement`: `farthest`, the default, or `random`, a uniform pick among the free planets that clear the margin, by a seedable `random.Random`. `inject_civ.py` has `--placement` and `--seed`. A galaxy's joins follow its `placement` state field, set with `galaxy_tool.py placement <galaxy> random` and read back; absent or unknown is `farthest`. The referee seeds a random join by the turn and the name, so the same join lands in the same place, and `joins.py --placement` previews either (`server/tests/test_placement.py`, `test_joins.py`, `test_galaxy_tool.py`). Not run against the Firebase emulator. Clustered and per-team placement are not built.
+
+  Both placements were checked end to end on a folder copy of the sandbox at turn 173, with its turn 0 (14 November 2026; `join_turn_acceptance.run` with a real client, the copy deleted afterwards). `farthest` seated FarJoiner on planet #138 and `random` seated Wanderer on #137, each a planet nobody owned, named or had a ship headed for, and each the planet `pick_homeworld` gives for that placement and seed. In both, the newcomer's civ and homeworld setup flags are clear on the join turn and the turn after, so both prompts are offered, and Wanderer's client shows "Customize Your Home World" on load. Each galaxy closed the join turn and one more, no incumbent's planets or `OWNR` bytes differed from a no-join control, and a cold client opened turn 175 as the newcomer holding one planet. Elder Race gains ship #358 in those ticks, in the control as well. At the default margin, the median system spacing (172), only two of the sandbox's 62 free planets qualify, so `random` there chooses between #137 and #138. In the first `random` run the referee's client exited during the load of the second tick and left no dump; the same blob loaded when relaunched, and the rerun passed.
 
 - [x] **A galaxy injected with a colonisation in flight plays on in the client.** The colony ships' `ROUT` sections come out byte-identical after injection, and across the tick archive the planet a colonise order names is the planet that changes hands two ticks later, 7 times out of 7. In the client (`join_acceptance.py k1`, 2 November 2026), DemoPlayer's two colony ships were sent from turn 11 of the demo galaxy and Joiner was added at the same turn; played 60 turns with and without the join, the near target #141 went to DemoPlayer on turn 13 and the far target #6 on turn 63 in both, with no divergence in any ship's orders, and Joiner's homeworld grew from 7 to 28. `k1load` opened the joined galaxy as Joiner, in the TestBed build, since this checkout has no `CosmicSupremacy_Player.exe`.
 
@@ -483,7 +485,7 @@ fixture, 70 turns each: arm P played through a two-sided battle, arm L loaded th
 and was ticked the same distance. Once the `Unnamed` star names are stripped the two blobs still
 differ by **30 bytes**, and the difference is real rather than cosmetic. It is two dwords and two
 ASCII digits in `NWDB`, one byte at `OWPR+0`, and a run in the `PLPR` of the planet the battle
-happened over, where the played branch's growth series sits one step ahead. Ticking both branches 20
+happened over, whose growth differs after the battle. Ticking both branches 20
 further turns leaves them nine bytes apart in LENGTH, exactly one nine-byte population record: the
 battle planet holds 19 citizens down the played line and 20 down the loaded one. The difference
 cashes out rather than washing out.
@@ -506,18 +508,27 @@ client session with actuator writes between them, which is precisely the played 
 experiment. Such a galaxy cannot be captured, reloaded and continued as the same galaxy, and
 per-turn measurements taken across such a run are not reproducible from the blob.
 
-[ ] **Three of the 30 bytes are still unnamed.** The `NWDB` digits are the planetary-defense damage
-percent in the two battle reports (strings 9 and 11): the loaded branch reads `12% (1 Citizen
-Killed)` and the played branch `11%`. A rerun of the loaded arm on 14 November 2026 (war_fork.dat,
-turn 110 to 180, the current `referee.tick`) reproduces it. The client formats that percent at
-`0x00522EF0` from a double, truncated with `_ftol`, clamped to 0..100 and printed into the `planetary-defense damage:` line at `0x0076D63C` when
-it writes the report, so the blob carries the text and nothing recomputes it on read. The same one
-citizen killed is a smaller share in the played branch, which matches its `PLPR` growth series
-sitting one step ahead before the battle. So the digit is a symptom: the divergence is in the
-battle planet's population growth before the fight. The two dwords and the `OWPR+0` byte are not
-yet named. Next step: diff `war_fork_L` against `war_fork_played.dat` by section, give the two
-`NWDB` dwords and `OWPR+0` their field names, and find the earliest turn the planet's `PLPR` differs
-between the arms.
+[x] **Every one of the 30 bytes is named, and the arms part at the battle.** The `NWDB` digits are
+the planetary-defense damage percent in the two battle reports (strings 9 and 11): the loaded
+branch reads `12% (1 Citizen Killed)` and the played branch `11%`. The client formats that percent
+at `0x00522EF0` from a double, truncated with `_ftol`, clamped to 0..100 and printed into the
+`planetary-defense damage:` line at `0x0076D63C` when it writes the report, so the blob carries
+the text and nothing recomputes it on read. The two `NWDB` dwords are those strings' hashes
+(`news.string_hash`, `NWDB +948` and `+3780`), which follow the digits. `OWPR+0` is the civ's
+credits (`merge_orders.credits_of`): BadGuy holds 5,519 loaded and 5,629 played. Settled on
+14 November 2026 from `war_fork.dat` (turn 110), the loaded arm rerun to turn 180 with the
+current `referee.tick`, and `war_fork_played.dat`, with the `Unnamed` star names stripped.
+
+The battle is at turn 111, the first tick after the fork, on BadGuy's HQ (planet 384, 16
+citizens), and the two arms resolve it differently. The loaded arm kills the planet's one worker,
+the played arm one of its four founding farmers. The rest follows: the next citizens arrive at
+turns 119, 130, 143 and 160 loaded and 120, 132, 148 and 170 played, the food store reads 2,554
+against 1,040, and the credits differ by 110. So the played client carries state into that
+battle that its fork blob does not hold.
+- [ ] **What the played client knows at the fork that the blob does not.** Next step: load
+  `war_fork.dat`, tick once with the double that `0x00522EF0` formats read live, and compare it
+  with the same read in a client that played up to turn 110. Done when the field
+  behind the 11% is named and either saved or shown to be rebuilt the same way on load.
 
 #### The original client's online path (November 2026)
 
@@ -526,8 +537,10 @@ clients share every address. `client/dev_tools/online_commands.py` lists the com
 exe, and `server/tests/test_online_commands.py` pins the table.
 
 **The original client is a socket client, and every player action is a command.** A galaxy pass
-is base64 of `<KIND> <host> <port> <passhash> <player>`, and the client opens a TCP connection to
-that host and port (`Socket.cpp`, `ws2_32`). Each action's routine follows one shape:
+is base64 of a first line `<host> <port> <passhash> <player>` and the lines after it, read at
+`0x00576230`. `TUTO`, `DEMO` and `TEBE` are the only kinds: their passes put the kind before the
+host, and any other first word is taken as the host. The client opens a TCP connection to that
+host and port (`Socket.cpp`, `ws2_32`). Each action's routine follows one shape:
 
 1. Online when the channel at `[0x0086F198]` belongs to the connection at `[0x0086F194]`, the
    connection is up (`0x00562CC0`) and `[0x0086F1A2]` is not 1: it opens a message (`0x00562030`),
@@ -551,8 +564,8 @@ that the client reads (`0x004E6E90`) and sets on the ship (`0x004DA450`), then a
 
 **The wire is the save's own section format**: a tag, then a `u32` with the version in its top 6
 bits and the length in the low 26. The client wraps each outgoing command in `CMND` v0, a `u32` and
-the command's section compressed with zlib (`0x00561710`); whether that `u32` is the compressed or
-the original length is not settled. A frame is accepted with a version up to 100 and a length up to
+the command's section compressed with zlib (`0x00561710`); the `u32` is the section's length before
+compression (12 for the 12-byte `RQLG` below). A frame is accepted with a version up to 100 and a length up to
 10,000,000 (`0x00561350`).
 
 **What the server sends** is read by the dispatcher at `0x00573EA0`, polled from the main loop,
@@ -565,12 +578,12 @@ which sends `ALIV` when it has been idle:
 | `NEWS` | `0x00573940` | while `[0x0086F1A1]` is set, one `NEWS` record and a byte, added to the local civ's list (`Owner::AddNews`, `0x00543720`) and shown at once |
 | `ALIV`, `RSMA`, `TIME`, `TRKP` | `0x0056E400`, `0x0056DCE0`, `0x0056E460`, `0x0056E620` | not read further |
 
-**The 56 commands**, in address order. Those named were read or are named elsewhere in this report;
-the rest are tags only.
+**The 56 commands**, in address order. What each one's offline branch does, and the merge rule
+that carries it, is `merge_orders.COMMANDS`.
 
 `RQTM` `RSMA` `RQTN` `RQSV` **`STCO`** set course · `SLFC` `TGSD` `MOSD` `NWTR` `MDTR` `SEEN` `DISS`
 `DLTR` `STCL` `HRPR` `NWGV` `DLGV` `MDGV` `STGV` `NWAD` `DLAD` `MDAD` `STAD` `NWSQ` `MDSQ` `DLSQ`
-`STSQ` `RNGV` **`CUHW`** and **`CUCV`** the two customisation prompts · `SVUS` `PLRR` `STEL` `CNWH`
+`STSQ` `RNGV` **`CUHW`** and **`CUCV`** the two customisation prompts · **`SVUS`** the civ's `USSE`, the end-galaxy vote among it · `PLRR` `STEL` `CNWH`
 `RNFL` `SONA` `RNSD` `STPR` `STTP` `STRS` `ALIV` **`CHCZ`** `ChangeCitizenJobs` (§13) · `RTMI`
 `CHNW` `TGST` `TGSS` `CRAS` `DLSD` `DLSC` **`SDNW`** a message or note · `TRRS` `CRSD` `DOSC`
 `MCFL` `EDNW` **`CNCA`** the civ name, its checkbox and the arms id
@@ -591,9 +604,20 @@ Two things follow:
   arrive between ticks" needs. A connected client sends every command online and waits for the
   answer, so such a server has to answer all 56, not only `SDNW`.
 
-- [ ] **Each merge rule names the command it stands for.** Done when every rule in `merge_orders.py`
-  cites its command, and every command either has a rule or is noted as refused or cosmetic. Next
-  step: read each routine's offline branch, starting with the 50 not named above.
+- [x] **Each merge rule names the command it stands for.** Every rule in `merge_orders.py` cites
+  its commands, and `merge_orders.COMMANDS` gives all 56 a rule or says why none carries it, read
+  from each routine's offline branch on 14 November 2026 (`test_online_commands.py`). 38 have a
+  rule. `RNGV` runs a governor at once, and the other rules judge what it changes. `SVUS` saves
+  the civ's interface settings (`USSE`, `Owner+0x2cc`), which are not carried. Six are online
+  only: `RQTM`, `RSMA`, `RQTN` and `RQSV` (the replay), `STTP` (the team dialog) and `ALIV`.
+- [ ] **Ten commands a player can make have no rule, and the merge refuses their effect.**
+  `SLFC` sells a facility (`PlanetProperties::SellFacility`), `RTMI` retires stationed military,
+  which the people rule refuses as fewer soldiers, `STEL` sets a planet's hyperspace energy link
+  (`ENLI`), `CNWH` connects two wormholes, `DOSC` carries out scans (factory `0x0054E030`),
+  `DLSC` deletes an entry of the list at `Owner+0x168`, `MOSD`, `RNSD` and `DLSD` edit, rename
+  and delete a design, and `EDNW` edits a note. A note sent with `SDNW` is refused as well. Next
+  step: for each, write the rule from its offline branch or have the client say up front that
+  it is not carried. Done when none of the ten is lost silently.
 
 #### The engine is deterministic (September 2026)
 
@@ -688,8 +712,17 @@ and a Colony Module, which fills the Shuttle's 120 space exactly; `b1` lists wea
 Bomb; the hand-made `e1x2` and `e1x4` list engine 1 twice and four times. `inject_design.read_design`
 and `sim/load.py` read them.
 
-[ ] The sixth list is taken to be shields, the one category left, but it is empty in all 1,081
-designs on disk. Confirm by capturing a design with a shield fitted.
+[x] The sixth list is taken to be shields, the one category left, but it is empty in all 1,081
+designs on disk. Confirm by capturing a design with a shield fitted. **Confirmed from the binary**
+(November 2026): the `SDPR` writer `0x547320` writes six vectors, the last the one whose begin is
+`ShipDesign:248`, and the shield-strength getter `0x547A50` sums each shield record's strength
+(`+0x14`, picked by `0x560240`) over that vector into `ShipDesign:72`, then adds that sum times the
+civ's researched trait-10 grants over 100, rounded.
+
+[ ] `sim/combat.hitpoints` adds trait 10 to the design's shield strength. The client multiplies
+the fitted strength by the researched trait-10 grants instead (`0x547A50`), so an unshielded ship
+gains nothing. Find where `ShipDesign:72` enters hitpoints and where the base trait 10 applies,
+then match it.
 
 **The trailing byte is uniform.** Surveyed across every blob on disk in September 2026, 327 blobs
 and 1015 `DSGN` records: every record is v4 with an `SDPR` v0 child, in all 1015 the byte after the
@@ -929,15 +962,37 @@ the rest of the record misread. An id is not checked to name a civ.
   command and waits for `SUCC`, and the server pushes a `NEWS` section (the record and a `u8`) to
   each connected recipient, whose handler at `0x00573940` adds it with `Owner::AddNews` and
   refreshes the news view with no tick. A `.dat` client takes the standalone branch and never
-  connects, so the launcher's client sends nothing. A TestBed started on a galaxy pass
-  (`SAND 127.0.0.1 47110 ...`, 14 November 2026) shows the connection dialog with
-  `Changing connection settings...` and opens no socket in 45 seconds. That text is one state of
-  the connection state machine on `[0x0086F1AC]` (around `0x00579B3D`); the only `connect` call
-  is at `0x005F20EB`. Next step: decode which state reaches `0x005F20EB` and what the dialog
-  waits for before it, then record the opening exchange against a local listener. Done when a
-  message sent in the client reaches a recipient whose launcher is open within a minute, shows in
-  the recipient's news without waiting for the tick, and is still in the turn the referee
-  publishes.
+  connects, so the launcher's client sends nothing.
+
+  **The connection state machine** is `0x00579870`, a switch on `[0x0086F1AC]` read on
+  14 November 2026 and watched live in TestBed the same day. The pass parser starts it at 5 for
+  a `.dat` and at 1 for a pass.
+
+  | state | does | next |
+  |---|---|---|
+  | 1 | skips the update check when the host parses as a private address (`0x00562E50`) | 5, or 4 with the Tutorial on |
+  | 2 | runs the updater and waits for it | 4 or 5 when it updated, else 3 |
+  | 3 | `Please change your connection settings.`, 2 seconds | 13, resuming at 1 |
+  | 4 | connects to the Tutorial Galaxy | 5, or 3 on failure |
+  | 5, 6 | analyses the system | 7 |
+  | 7, 8 | windows and renderer | 9, or 11 standalone |
+  | 9 | `Logging in...`: starts the `Login` thread (`0x0057A6B0`), which connects (`0x00563310`, `connect` at `0x005F20EB`) | 10 |
+  | 10 | waits for the thread, loads the `SAVE` it answered with | 11, or 13 resuming at 9 |
+  | 11, 12 | the game runs | 15 quits |
+  | 13 | `Changing connection settings...`, opens the dialog's socket settings | 14 |
+  | 14 | waits until the settings button clears `[0x0086F1A3]` | the resume state |
+
+  The stall was the pass. `SAND 127.0.0.1 47110 ...` makes `SAND` the host and 127 the port;
+  `SAND` is no private address, so the client ran the updater, which failed after 5 seconds, and
+  went 2, 3, 13, 14. A pass beginning `127.0.0.1 47110` went 6, 7, 8, 10 in 5 seconds and
+  connected. Its first command, before any login, is `RQLG` v1 holding the CRC-32 of the
+  client's own exe (`0x0056B880`), in a `CMND` of 32 bytes. The thread then waits for the
+  answer: `FAIL` ends the login, and anything else is followed by `LGIN`, which must be
+  answered `SUCC`, and then the galaxy as `SAVE`. Next step: a
+  listener that answers `RQLG` and `LGIN` and sends a served view as `SAVE`, then the client's
+  `SDNW` and a pushed `NEWS`. Done when a message sent in the client reaches a recipient whose
+  launcher is open within a minute, shows in the recipient's news without waiting for the tick,
+  and is still in the turn the referee publishes.
 - [x] **Each civ is served only its own news.** `fog.project` empties every other civ's news list
   and keeps only the strings its own list names, with the next id unchanged (`news.own_view`),
   and `fog.restore` puts them back ahead of anything the submission added, so a restored view is
@@ -1161,11 +1216,27 @@ screen covers only planets the player owns (`test_fog.py`).
 queue, soldiers and facilities included, and so is every other civ's `OWNR`:
 treasury, research, designs and its own `KNPL`. Whether the original server
 sent another civ's running state at all is not known; the client's screens
-show it only after a scan.
+show it only after a scan. What the stock client needs of it: a scan's result
+is kept in the scanning civ's own reports (`Owner:320`), the diplomacy box
+reads only the viewer's `KNPL` (`0x442DD0`, Memory report, "Known players"),
+and the map names a rival ship's class on hover. **Next step**, a decision for
+Robert: serve such a planet as a remembered one is served (owner and
+population kept, the rest taken out, `restore` before the merge), and another
+civ's treasury, research and `KNPL` zeroed, with its designs kept for the
+class. Then load the view and check the planet tooltip, the scanning screen
+and the diplomacy page show what they showed before.
 
-[ ] **A remembered planet keeps four live bytes**: the byte between its soldiers
+[x] **A remembered planet keeps four live bytes**: the byte between its soldiers
 and its facility list, the word after the facility list, and the governor id in
-the `PLNT`'s last `u32`. None is decoded.
+the `PLNT`'s last `u32`. None is decoded. **Fixed** (14 November 2026): all
+three read 0 in a view. Planet's loader (`0x4EF2B1`) reads `PLPR` into the
+`PlanetProperties` at `Planet+0x60` (`0x4F7D80`) and then, from `PLNT` v5, the
+governor reference into `Planet:496`. The byte is `PlanetProperties+0x10`, read
+from v19 and 0 on all 20,555 tracked planets. The `u32` is
+`PlanetProperties+0x7C`, from v17: a pool an attack fills (`0x4F86E0`) and
+the planet spends on destroying facilities (`0x4F5710`); planet 384 reads 0 in
+`d7` and 120 in `d8`, the tick it is attacked. The governor is 0 on every
+tracked planet, which is no governor (`test_fog.py`).
 
 [x] **A caller without a seat is served the whole turn.** Under `first-use`
 that is every player before their first submission, and any signed-in user who
@@ -1239,14 +1310,40 @@ with them (149 in `d8`), a `u16` and a `u8` that read 0 everywhere, then the thr
 and the colour. First contact (`0x534F90`) passes the current turn and the opening stance: war
 under `waronly`, by team in a team game, else neutral.
 
-[ ] **Name the four war fields** at `+17`, `+19`, `+20` and `+24`. The captures place them on the
+[x] **Name the four war fields** at `+17`, `+19`, `+20` and `+24`. The captures place them on the
 declarer's side and the war's first tick, which fits the manual's "declared the war and attacked
-first" reputation rule; the code that reads them is not found.
+first" reputation rule; the code that reads them is not found. **Named** (14 November 2026) from
+the client, with `+26` and `+28` beside them; `knpl.py` keys and documents each. The relation getter
+`0x534340` returns the record from `met` on, and every reader goes through it:
 
-[ ] **`canonical.py` masks only the last record's colour.** Every record's colour is unset until
+- `+19` `battled`: set by `0x534D10` when an attack is scored. The reputation tooltip
+  (`0x4430F0`) then says no reputation is gained or lost "since the significant battle has already
+  happened". Any treaty but war or cease-fire clears it on both sides.
+- `+20` `inactivity`: accepting a war (`0x55BD40`) records each side's Inactivity percent
+  (`0x538450`, from the `SERV` baseline). `0x517A40` reduces a reputation loss by the higher of that
+  and the target's Inactivity now. `d7` is turn 180 with both baselines 0, so both read 100.
+- `+24` `cooldown`: `0x534D10` adds 150 for a reputation gain, and the tick (`0x5344B0`) takes 1
+  off, 2 under the galaxy option it reads. `0x5177F0` reduces the next gain by `cooldown / 150`,
+  the tooltip's "gained reputation from this player only recently". `d8` reads 149.
+- `+26` `biobombed`: bio-bombing adds the sets dropped (`0x534D50`, capped at 100); the tick takes it
+  down as `cooldown`. The planet loyalty tooltip lists it per civ as a loyalty penalty in percent.
+- `+28` `leader_known`: set at `0x54EF99`; a second "name of the Empire Leader" message is refused.
+
+[ ] **Find what sets `+17`** (`w17`, record `+0x0A` behind the getter, map node `+0x1E`). Accepting
+a war zeroes it on both sides and the constructor zeroes it; nothing reached through `0x534340`,
+`0x5343A0` or the map's find (`0x533C70`) writes it, yet `d8` reads 1 on the declarer's side.
+**Next step**: a write watchpoint on that word in a live client across a war's first tick.
+
+[x] **`canonical.py` masks only the last record's colour.** Every record's colour is unset until
 a player picks one, so a civ that meets its second rival in a tick carries unset bytes in a record
 that is not the last, and a recomputed turn can differ there. Masking every record's colour changes
-the stored hash of every galaxy with three or more civs, so it waits for a hash version.
+the stored hash of every galaxy with three or more civs, so it waits for a hash version. **Fixed**
+(14 November 2026): hash version 2 masks every record's colour, and the referee records
+`hash_version` beside its hashes. `verify_turn` and `level_store_turn.py` hash with a record's own
+version, 1 when it has none, so archived turns still verify. The colour getter (`0x534E40`) reads
+the colour only for a civ coloured by choice. Versions 1 and 2 agree on every tracked fixture,
+which hold at most one record per table; a two-record table differs only under version 1
+(`test_knpl.py`).
 
 [x] **NOT A DATA-LOSS BUG. It is an unbounded re-grant exploit (measured September 2026).** This
 item previously read "BUG, DATA LOSS, confirming the customisation popup overwrites server-restored
@@ -1350,8 +1447,10 @@ planetspersystem (4, 6)   colonyships 2           startcredits 200
 tech_multiplier 800       corruption_multiplier 100   reputation_multiplier 100
 colonymodule_multiplier 100   hse_multiplier 100
 homeworld_changes 30      civilization_changes 5  score_breakeven 20
-premium 1   waronly 1     autoattack 1
+premium 1   waronly 0     autoattack 0
 ```
+
+**Every entry is its name, a `u32` type, a flag byte, then the value** (reader `0x4D4990`): type 0 an `i32`, 1 two `i32`s, 2 a bool byte, 3 a string, 4 a `u32` count and that many `u32`s. The flag is the third argument the client registers the setting with (`waronly` at `0x4D5FF3` registers as a bool, default 0, flag 1; `sandbox` default 0, flag 0). The loader `0x4D4C20` matches each entry by name and copies its value, not its flag, so a save always carries the client's own flags. `save_parser.parse_gset` reads this layout and `save_parser.set_gset` rewrites a whole-number or bool value in place; `set_turnlength.py --set` and the tests use it (`server/tests/test_gset.py`). A bool's two bytes were once read as one `int16`, which made `waronly` and `autoattack` (bytes `01 00`, flag 1, value 0) look like 1.
 
 **Turn length was a per-galaxy choice, not a constant.** Galaxies ran anywhere from minutes to hours per turn, which is what made the game playable across time zones, the design the README describes as "long turn based play (hours between ticks)". `turnlength` is that choice in seconds.
 
@@ -1370,13 +1469,17 @@ premium 1   waronly 1     autoattack 1
 
 Our galaxies carry `speed` 0, `density` 0, `rank` (0, 999), no `startticks`, `premium` 1, `score_breakeven` 20 and both multipliers at 100.
 
-[ ] **The `GLOB` loader also writes settings.** `0x52DA20` sets the content version and settings 0, 1, 2, 4, 5, 7 and 8 (`name`, `speed`, `team`, `sandbox`, `2d`, `maxusers`, `turnlength`) from values it reads, some only past a `GLOB` version. Which versions carry them, and whether `GSET` or `GLOB` wins at load, is not traced. `set_turnlength.py` writes `GSET` alone and is honoured, so for `turnlength` `GSET` wins or `GLOB` agrees. A tool that changes any of the others writes both until this is settled.
+[x] **The `GLOB` loader also writes settings.** `0x52DA20` sets the content version and settings 0, 1, 2, 4, 5, 7 and 8 (`name`, `speed`, `team`, `sandbox`, `2d`, `maxusers`, `turnlength`) from values it reads, some only past a `GLOB` version. Which versions carry them, and whether `GSET` or `GLOB` wins at load, is not traced. `set_turnlength.py` writes `GSET` alone and is honoured, so for `turnlength` `GSET` wins or `GLOB` agrees. A tool that changes any of the others writes both until this is settled. **Settled** (14 November 2026): only a `GLOB` below version 16 carries settings. From 16 the loader reads the turn, `0x80AA04`, `0x857900`, the score list and the content version (`0x80AA00`) and touches no setting; below 16 it converts the old fields into settings 8, 0, 7, 1, 4, 5 and, from version 10, 2. Every blob this project holds carries `GLOB` v17, so `GSET` alone decides the settings, and a tool writes `GSET` only. A tick on a local copy kept a `waronly` written into `GSET` either way.
 
 **`civilization_changes` is the civ-trait dialog's budget**, confirmed October 2026. Settings live in a vector in registration order, read by `get_setting(index)` at `0x004D4320`; `civilization_changes` is index 25. Its two readers are `0x00498F30`, which returns the budget less the clicks spent and feeds both the dialog's "You have N changes available" line and its OK handler, and `0x00537D00`, which marks a new civ's traits as already chosen (`Owner:360` = 1) when the value is negative. A turn-0 save with the value raised from 5 to 7 opened the dialog reading "You have 7 changes available".
 
 [x] **`corruption_multiplier = 100` is the first handle on corruption we have.** Corruption has resisted location in memory entirely, see the memory report, and here is a galaxy-level knob for it. Changing it and watching what moves is a far cheaper search than diffing planets, and it is the same trick that finally located `Planet:368`: make the thing vary. **Answered:** the corruption function `0x0053A0D0` scales its result by `corruption_multiplier` / 100 (`docs/Fast_Sim_Plan.md` §5b).
 
-- [ ] **The sandbox turns `waronly` off** (Robert, 14 November 2026: the sandbox will not be war-only). `waronly = 1` allows no alliances. Neither `galaxy_tool.py` nor `make_multiplayer_galaxy.py` writes `GSET`, so a new galaxy keeps whatever its generated blob carries. Decide `sandbox` at the same time: it is the fifth `GSET` entry, and `GetGameOption(4)` gates the client's build-up protection in the declare-war validator at `0x004BDE50`, 300 turns from `0x0076F378`. The original Newbie Sandbox Galaxy ran 10-minute turns, so 300 turns was about two days; at 4-hour turns it is 50 days. The client enforces protection only in its UI, and `merge_orders.py` refuses diplomacy outright, with a note naming each treaty and stance it dropped. Done when the sandbox runs with `waronly = 0`, an alliance between two civs survives a tick, and its `sandbox` value is chosen on purpose.
+- [x] **`waronly` is understood and carried** (this checks the setting is reconstructed). The sandbox stays at `waronly = 0` (Robert, 14 November 2026): turned on mid-game it would stop proposals at once but leave every stance and treaty already in force, so a war-only galaxy starts that way. `waronly = 1` opens first contact at War and allows no treaty proposal. Neither `galaxy_tool.py` nor `make_multiplayer_galaxy.py` writes `GSET`, so a new galaxy keeps whatever its generated blob carries. Document `sandbox` at the same time: it is the fifth `GSET` entry, and `GetGameOption(4)` gates the client's build-up protection in the declare-war validator at `0x004BDE50`, 300 turns from `0x0076F378`. The original Newbie Sandbox Galaxy ran 10-minute turns, so 300 turns was about two days; at 4-hour turns it is 50 days. The client enforces protection only in its UI, and `merge_orders.py` refuses diplomacy outright, with a note naming each treaty and stance it dropped. Done when what the client refuses under `waronly = 1` is located in the binary, `merge_orders.py` refuses the same, an alliance proposal is refused in a local test, nothing the referee or galaxy tools write changes the setting, and what `sandbox` does is written down.
+  **Done** (14 November 2026). **The live `sandbox` galaxy is not war-only today: it reads `waronly = 0`** at turns 0, 1 and 173 (read from Firebase, nothing written), as does every blob on disk. The `1` recorded here before was the bool's flag byte (see the entry layout above). Nothing in this work changes the live value; setting it to 1 is a `GSET` write on the live galaxy and is Robert's call.
+  What the client does under `waronly = 1`, from its four readers: first contact (`0x534F90`, read at `0x534FF5`) opens every stance at War, where it would be Neutral, or by team in a team game; the diplomacy menu (`0x442510`) adds "Propose New Treaty" (command `0xB798`) disabled, the only way the client proposes any treaty, so no trade, cease-fire, peace or alliance can be proposed; and the reputation forecast (`0x443160`) and battle (`0x51EE1A`) treat every war as one this civ declared, where otherwise only a war it declared (`0x535100`, the `KNPL` `declared` byte) counts. "Declare War" (`0xB79D`) and answering a treaty already made are not gated. The engine ends no treaty for it: an alliance accepted through the merge on `fixtures/diplomacy/d1.b64` survives a real tick with `waronly` 0 and 1 alike (`server/dev_tools/alliance_acceptance.py run --waronly 1`).
+  `merge_orders.py` carries diplomacy step by step (the note above that it refuses diplomacy is out of date) and, when the served galaxy holds `waronly = 1`, refuses every new treaty but a declaration of war, naming it; declaring war, accepting, declining, withdrawing and deleting are taken as before (`test_admirals_diplomacy_merge.py`, an alliance, a trade and a cease-fire proposal refused). Nothing the referee writes changes the setting: the merge builds on the served blob, so a submission's `GSET` is never taken (tested both ways); fog, joins, `inject_civ`, `make_multiplayer_galaxy`, `galaxy_tool.py` and the turn tools write no `GSET`; the `GLOB` loader writes settings only below `GLOB` v16 (item above); and the engine saves the `waronly` it loaded, which the acceptance run checks after its tick. `save_parser.set_gset` writes a setting for tests and `set_turnlength.py --set`; no galaxy tool calls it.
+  **What `sandbox` does** (index 4; it reads 0 on the live galaxy and stays so). Set to 1 it turns on: the 300-turn build-up protection in the declare-war validator, counted from the civ's join turn (`0x52AC40`); a cap of 30 colonised planets (`0x53A640`, `0x76F380`) and 50 conquered (`0x53A5F0`, `0x76F37C`), each sticky once reached; a warning at 900 turns played that the civ's term is ending (`0x52F230`); the Sandbox welcome text (`0x546430`); and at `0x52F640` it clears `0x857900` and sets `0x80AA04` to -1, two `GLOB` fields, in place of a check the function otherwise runs (not traced). The protection is enforced only in the client's UI, and the merge does not reproduce it.
 
 **`turnlength` drives the game's clock, and the engine re-applies it AT EVERY TURN BOUNDARY.** A galaxy set to 75 was observed writing 75 back over a driven 15 at each boundary, so a galaxy configured above the floor runs at its configured rate with nothing driving it, `ai.py --drive` is only needed to go faster than the game wants to.
 
@@ -2338,17 +2441,26 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   panel holds the note and `site/overrides/scripts/galaxies.js` replaces it with the titles.
   `test_public_listing.py` checks the rule on the emulators, and the script was seen filling
   the panel from a local stand-in. Left before it shows live:
-  - [ ] Deploy the storage rules: `firebase deploy --only storage`.
-  - [ ] Set the bucket's CORS: `gcloud storage buckets update
-    gs://cs-resurgence.firebasestorage.app --cors-file=server/beta_storage_cors.json`.
+  - [x] Publish the storage rules (Robert, from the console, 14 November 2026).
+  - [x] Set the bucket's CORS from `server/beta_storage_cors.json` (Robert, 14 November 2026).
   - [ ] Restage the referee (release step 10), so it publishes the file.
   - [ ] Deploy the site, then confirm the panel lists the sandbox.
 
-- [ ] **The operator page shows when players have voted to end a galaxy** (Robert, 14 November
+- [ ] **A message sent each way on the sandbox arrives with the next turn**, once the referee
+  is restaged from the release that carries it. Seen in the client on 9 November 2026 before
+  the v0.6 restage; checked again at each release that changes the merge.
+
+- [x] **The operator page shows when players have voted to end a galaxy** (Robert, 14 November
   2026). Players may vote to restart the sandbox; the operator decides, so the page only shows
   the count. Done when a vote cast with the client's "vote to end galaxy" button reaches the
   referee through a submission, and `operator_view` shows each galaxy's votes against its
-  seated civs. Depends on decoding the button (Memory report, **"vote to end galaxy"**).
+  seated civs. The vote is the last byte of the civ's `USSE` (Memory report, **"vote to end
+  galaxy"**). `merge_orders` carries the submitter's own vote, 0 or 1; the referee archives the
+  civs whose vote stands in the published turn as `end_votes`; the operator page shows "1 of 3
+  civs (Neighbor), as of turn 10" from the newest record that has them, counted against the
+  roster, and marks a majority. Nothing acts on the votes (`server/tests/test_end_vote.py`).
+  A vote cast with the client's own handler and saved merges and survives the client's tick,
+  the local civ's and another civ's alike (turn 37 of a five-civ galaxy, 14 November 2026).
 
 - [x] **The home page carries news items.** The home page is `site/overrides/game_news.php.html`,
   served at `/`, and holds one post, "Welcome to Resurgence" (13 September 2026). Done when a
@@ -2410,9 +2522,16 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   ship's. `merge_orders.read_ship` refuses such a ship as unreadable, which leaves it out of the
   fleet merge; `sim/load.py` reads it by the header.
 
-[ ] Decide whether `merge_orders.read_ship` should accept a ship whose tail names its donor. As it
+[x] Decide whether `merge_orders.read_ship` should accept a ship whose tail names its donor. As it
 stands a player in an older galaxy cannot put such a ship in a fleet. Check first whether any live
-galaxy holds one.
+galaxy holds one. **Decided** (14 November 2026): it keeps refusing, and the referee repairs the
+ship instead. Inside a fleet a member's `SHPR` tail is the ship's only id, so a ship accepted as it
+is would enter a fleet as its donor and come out as a second object with the donor's id.
+`merge_orders.repair_donor_tails` rewrites the tail to the header's id, which `inject_ship.py` has
+written since `f4fb9f7`, and `referee.tick` runs it before the engine loads the galaxy, so the
+ship reads from the next served turn on and the log names each one
+(`server/tests/test_donor_tail.py`). Whether the live `sandbox` holds one is not checked: the
+referee's log after the next restage says.
 - **Individual ships cannot be renamed**; only fleets can.
 
 **Measured in one Single Player session at turn 0 (23 October 2026,
@@ -2548,9 +2667,11 @@ treaty list), so each layout below is the writer's and reader's, checked only fo
   `server/dev_tools/knpl.py`.
 - **`waronly`** (GSET index 29) reads in the client as two things: first contact sets the stance
   to war (`0x534FF3`), and the diplomacy screen's context menu adds "Propose New Treaty" greyed
-  out (`0x4425BF`). The second does not hold in the UI: on `control_fork_played.dat`, `waronly
-  = 1`, "Propose New Treaty" and "Declare War" are both available and every treaty kind can be
-  chosen (28 October 2026). Sandbox players can propose treaties and declare war.
+  out (`0x4425BF`). `control_fork_played.dat` holds `waronly = 0`, so on it "Propose New
+  Treaty" and "Declare War" are both available and every treaty kind can be chosen (28 October
+  2026). Under `waronly = 1` the item is added disabled, which has not been seen on screen, and
+  the merge refuses a new treaty other than war (§2a). The live sandbox reads `waronly = 0`, so
+  its players can propose treaties today.
 
 **Measured in one Single Player session on 27 October 2026 (`server/tests/fixtures/admirals`):**
 admirals on `clean.dat` as GoodGuy, turns 110 to 112, with the turn length set to 30 days.
@@ -2581,8 +2702,8 @@ layout read off the client above held.
 **Measured in one Single Player session on 27 and 28 October 2026
 (`server/tests/fixtures/diplomacy`):** diplomacy on `control_fork_played.dat` written with
 `waronly = 0` and 30-day turns, at peace, turns 180 and 181, switching between GoodGuy and BadGuy
-with `set_blob_player.py` to answer. Every capture's GSET reads `waronly = 1`, so the client
-either ignores the setting on load or the capture rewrites it.
+with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00`, flag 1 and value
+0: the tool wrote `00 00`, the value was already 0, and the client saves its own flag.
 
 - **`TRDT`** is the proposer's and recipient's civ ids, the kind (0 trade, 1 war, 2 cease-fire,
   3 peace, 4 alliance, read from the client's tables), the status (0 pending, 1 binding, 2
