@@ -647,7 +647,8 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       simulator and the client use the same released tables. A server task, not the
       simulator's: the shipped `SinglePlayerGalaxy.dat` reads 565 and every client capture in
       `sim/corpus` reads 565, but the 29 pairs archived from served multiplayer turns in
-      September read 99999, and nothing in `server/` or `release/` stamps a blob
+      September read 99999, and nothing in `server/` or `release/` stamps a blob. Handed to
+      the v0.7 release work on 14 November 2026; not the simulator's to fix
 - [x] Settle the research cost model: the probes confirmed `round(800 x factor) x done`
       for every one of 31 technologies, so the AI player's table holds at 565
 - [x] Add ground strength to D (§5b, "Ground strength in D")
@@ -685,9 +686,11 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       tenth of each completed technology's cost. A civ whose `Owner:4` is 0 is skipped.
       The decoded terms give 1,326 of 1,471 civ-turns in the corpus exactly, and the
       simulator's tick 92% of score fields, the rest battles and the next item
-- [ ] 54 civ-turns of the archived multiplayer galaxy, re-ticked at content version 565, gain
+- [x] 54 civ-turns of the archived multiplayer galaxy, re-ticked at content version 565, gain
       20 more than the decoded terms, while the same turns served at 99999 do not: the
-      other two stored accumulators (`Owner+0x44`, `+0x48`) have writers not yet traced
+      other two stored accumulators (`Owner+0x44`, `+0x48`) have writers not yet traced.
+      Not pursued (Robert, 14 November 2026): one galaxy's captures, and score feeds only
+      the battle-reputation ratio
 - [x] Build the oracle harness and scoreboard (§5)
 - [x] Capture clean pairs on the client: 214 pairs, from the 35 distinct referee inputs, an
       80-turn chain, four war blobs and the Single Player start, none failed
@@ -700,15 +703,17 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       production and mining, 0.7 for income, the whole of it for recruitment, keep the percent
       and its share of the amount as 32-bit floats, and round half away from zero, after
       corruption taken the same way. `economy.percent_cut` does so
-- [ ] The idle recruiting planets still 1 food short come from corruption, not the idle step:
+- [x] The idle recruiting planets still 1 food short come from corruption, not the idle step:
       in two worked cases the engine's corruption must be under 1.69% and 1.16% where the
       simulator has 1.70% and 1.18%, on idle civs. The rest of the 42 food misses are the
-      conquered planet's store size (population history) and doctrine captures
+      conquered planet's store size (population history) and doctrine captures. Not pursued
+      (Robert, 14 November 2026): accurate enough, and a played civ is never idle
 - [x] Food, corruption, inactivity, births, the store size and recruitment (§5b)
 - [x] Production, mining, income and upkeep (§5b)
 - [x] Science, ship completion and hurrying (§5b)
 - [x] Scans (§5b), with the scan ids beyond route and fleet inferred
-- [ ] Queues past their first item: skipped, the agent sets builds each turn
+- [x] Queues past their first item: not modelled (Robert, 14 November 2026). The agent sets
+      builds each turn in the simulator and will on the client too
 - [x] Doctrine and golden-age effects on science (§5b, "Traits")
 - [x] Probe every doctrine (§5b, "Doctrine probes")
 - [ ] Probe the doctrine traits a quiet galaxy does not exercise: battles for firepower,
@@ -767,7 +772,8 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       none. The engine's rule for which go, and whether battle-lost space does the same, is not
       read; nor does `orders.free_space` count blight against a new building
 - [x] Observation and action interface on the simulator (`sim/env.py`, `sim/orders.py`)
-- [ ] The client backend of the same interface: actions to `merge_orders` submissions
+- [ ] The client backend of the same interface: actions to `merge_orders` submissions.
+      Deferred until training is done and proven (Robert, 14 November 2026)
 - [x] Viewer page for checking a run by eye (`sim/viewer.py`)
 - [x] Recruitment cap: 20% plus 20% for each Military Camp, the client's tooltip
 - [x] Retiring soldiers and cease-fire and peace treaties (`orders.retire`, `propose`,
