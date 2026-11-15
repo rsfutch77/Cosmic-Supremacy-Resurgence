@@ -720,13 +720,28 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
       builds each turn in the simulator and will on the client too
 - [x] Doctrine and golden-age effects on science (§5b, "Traits")
 - [x] Probe every doctrine (§5b, "Doctrine probes")
-- [ ] Probe the doctrine traits a quiet galaxy does not exercise: battles for firepower,
+- [x] Probe the doctrine traits a quiet galaxy does not exercise: battles for firepower,
       hitpoints, shields and cloaking, builds for the cost modifiers, a conquest for loyalty.
-      Ready to run: `python -m sim.probes sim/corpus --traits --run-game` ticks five probes
-      (dreadnought, stealth, lightweight, invasion, costs), the staged battle, invasion and
-      rollout captures with doctrine paths written in as completed (`probes.grant`). It
-      needs the client lease and `server/cs_server.py` on 8888; the first try on 14 November
-      2026 stopped before any tick, as another session's client was running
+      `python -m sim.probes sim/corpus --traits --run-game` ticked five probes on 14 November
+      2026 (11 pairs, `capture_traits_*`): the staged battle, invasion and rollout captures
+      with doctrine paths written in as completed (`probes.grant`). A referee tick runs these
+      galaxies two turns; `sim/trait_check.py` scores them, 97 to 99.8% of fields matching.
+      - **Battle traits agree within the engine's random targeting.** The undoctrined battle
+        already misses a ship's condition by 0.024. Against it, Stealth (+40% fire, -15%
+        heavy, +10% hitpoints) moved the engine's damaged ship by -0.325 and the simulator's
+        by -0.318, Lightweight (-25% units, +25% hitpoints, +25% fire) -0.225 and -0.214;
+        Dreadnought +0.047 and +0.017, which one random battle cannot attribute
+      - **Colonization halves the colony surcharge, not the module.** The cost function
+        (`0x00548245`) applies trait 14 to the parts, and `0x00516470` applies trait 23 to the
+        stored surcharge alone; `economy.ship_cost` now does both, and both colony builds
+        land to the point (76 and 115 carried)
+      - Score misses are the probe's own: writing techs in leaves the saved score stale
+  - [ ] Ground strength: with Elite (+20) and Stronghold (-5) the engine kept 6 of 6 landed
+        troops against 3 soldiers and the simulator 5. The engine applies trait 9 as the
+        simulator does (`0x00530DB0`), so the likelier cause is the engine's random fire in
+        ground rounds where the simulator strikes the weakest first; one sample
+  - [ ] Crew experience in a battle's second tick runs about twice the engine's, with no
+        doctrine too (`capture_battle_heavy_t0124`)
 - [x] Find what trait 9 does: ground-combat strength, from the client's trait list
 - [x] Apply every doctrine trait (§5b, "Every doctrine trait is applied")
 - [x] Colony ship surcharge: the manual gives the fitted formula,

@@ -608,19 +608,21 @@ def ship_cost(g, owner, design):
     civ = g.civs.get(owner)
     cost = design.cost
     modules = design.parts.get('modules') or ()
-    for m, t in ((COLONY_MODULE, 23), (CLOAKING_DEVICE, 24)):
-        if m in modules and civ is not None:
-            part = tb.MODULES[m].cost * modules.count(m)
-            cost += R(traits.pct(civ, t, part)) - part
+    if CLOAKING_DEVICE in modules and civ is not None:
+        part = tb.MODULES[CLOAKING_DEVICE].cost * modules.count(CLOAKING_DEVICE)
+        cost += R(traits.pct(civ, 24, part)) - part
     if civ is not None:
         cost = R(traits.pct(civ, 14, cost))
         if design.chassis == BATTLESHIP:
             cost = R(traits.pct(civ, 21, cost))
     if COLONY_MODULE in modules:
+        # The surcharge alone takes trait 23 (0x00516470); the module's own
+        # cost is among the parts. Measured on two trait probes.
         planets = sum(1 for q in g.planets.values() if q.owner == owner)
         colony = sum(1 for s in g.ships.values() if s.owner == owner and s.design in g.designs
                      and COLONY_MODULE in (g.designs[s.design].parts.get('modules') or ()))
-        cost += COLONY_SURCHARGE * max(0, planets + colony - 1)
+        surcharge = COLONY_SURCHARGE * max(0, planets + colony - 1)
+        cost += surcharge + (R(traits.value(civ, 23) * surcharge / 100) if civ is not None else 0)
     return cost
 
 
