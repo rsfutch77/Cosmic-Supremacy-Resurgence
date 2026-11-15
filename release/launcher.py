@@ -982,6 +982,13 @@ UNSTAMPED_MARK = "unstamped"    # packaged, but the stamp did not reach the bund
 # Where a launcher that is too old is told to go.
 UPDATE_URL = "https://cosmicresurgence.com/download_client.php.html"
 
+# The line the Play page shows below Multiplayer, edited with the website.
+NEWS_URL = "https://cosmicresurgence.com/launcher_news.json"
+NEWS_URL_ENV = "CS_LAUNCHER_NEWS"   # a checkout may name a stand-in
+NEWS_CHECK_FIRST_MS = 2_000
+NEWS_CHECK_EVERY_MS = 3600 * 1000
+NEWS_LIMIT = 200                    # characters; a longer line is cut
+
 # How often a running launcher looks for a newer release, after the first look
 # shortly after it starts.
 UPDATE_CHECK_FIRST_MS = 15_000
@@ -1679,12 +1686,12 @@ GUEST_KEPT_TEXT = ("{galaxy} stays with this install's guest, because {why}. "
 # relay's GUEST_ROUTE, on both sign-ins' tokens.
 GUEST_ROUTE = "_guest"
 
-# A guest is warned before it joins or plays a galaxy behind the relay, again
-# after GUEST_WARN_EVERY seconds, until galaxies refuse guests.
+# A guest is warned that galaxies are played by account only before it joins
+# or plays one behind the relay, and again after GUEST_WARN_EVERY seconds.
 GUEST_ONLY_TITLE = "Playing as a guest"
 GUEST_ONLY_TEXT = ("You are playing as this install's guest.\n\nGalaxies "
-                   "will soon be played by account only, and a guest will not "
-                   "be let in. Log in, or create an account, to keep playing. "
+                   "are played by account only, and a guest is not let in. "
+                   "Log in, or create an account, to keep playing. "
                    "The galaxies this install joined as a guest come with you "
                    "when you log in.")
 GUEST_WARN_EVERY = 24 * 3600
@@ -1705,6 +1712,27 @@ def guest_relays(records, uid) -> list:
         if base not in out:
             out.append(base)
     return out
+
+
+def news_url() -> str:
+    return os.environ.get(NEWS_URL_ENV) or NEWS_URL
+
+
+def news_line(doc) -> str:
+    """The banner's text from the news file, as one plain line, or "" for none."""
+    text = doc.get("text") if isinstance(doc, dict) else None
+    if not isinstance(text, str):
+        return ""
+    line = " ".join(text.split())
+    return line if len(line) <= NEWS_LIMIT else line[:NEWS_LIMIT - 3] + "..."
+
+
+def fetch_news(url: str, timeout: float = 10.0) -> str:
+    """The banner's text, read from `url`. Raises on a network or format error."""
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "CS-Launcher"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return news_line(json.loads(resp.read(64 * 1024) or b"{}"))
 
 
 def move_guest_seats(base: str, account_token: str, guest_token: str,
@@ -1736,6 +1764,15 @@ def adopt_moved_seats(data_dir: str, guest_uid: str, account_uid: str,
         write_joined(data_dir, records)
 DROPPED_TEXT = ("You have been logged out.")
 LOG_OUT_TEXT = ("Log out?")
+# Log in or out while a galaxy is followed.
+ACCOUNT_STOP_TEXT = ("You are following {galaxy}, which knows you by the "
+                     "sign-in you joined it with.\n\nStop following {galaxy} "
+                     "to log in or out? Orders already sent stay sent, and "
+                     "Play follows it again.")
+ACCOUNT_BUSY_TEXT = ("You are playing {galaxy} right now.\n\nClose the game "
+                     "and let your turn finish sending, then log in or out.")
+ACCOUNT_FINISHING_TEXT = ("{galaxy} is still finishing a turn.\n\nLog in or "
+                          "out again in a moment.")
 GOOGLE_WAIT_TEXT = ("A login window should be open in your browser now.")
 GOOGLE_LINKED_TEXT = ("You are logged in with Google.")
 
@@ -3210,6 +3247,7 @@ class Launcher:
         self._boot()
         self._update_boot()
         view.after(UPDATE_CHECK_FIRST_MS, self._update_tick)
+        view.after(NEWS_CHECK_FIRST_MS, self._news_tick)
         view.after(120, self._drain)
         view.after(1000, self._watch_game)
 
@@ -3472,24 +3510,35 @@ class Launcher:
         submissions to the roster by exact name.
         """
         if self.mp_thread is not None and self.mp_thread.is_alive():
-            self.warn("You are playing a galaxy right now.\n\nYour name "
-                      "is the name of your civilisation in it, and a "
-                      "galaxy's "
-                      f"roster cannot be renamed from here. Close {self.cfg['product']} "
-                      "to leave the galaxy, then change it.")
+            self.warn("You are playing a galaxy right now. Close before any changes.")
             return
         self.ask_player_name()
 
     def _account_locked(self) -> bool:
-        """Refuse to log in or out under a live galaxy, which knows this
-        player by the sign-in it was joined with."""
+        """Whether a followed galaxy keeps the sign-in it was joined with.
+
+        With the game open or a turn still sending, it does. Otherwise the
+        player may stop following and go on.
+        """
         if self.mp_thread is None or not self.mp_thread.is_alive():
             return False
-        self.warn("You are playing a galaxy right now.\n\nThe launcher "
-                  "follows it until the launcher closes, even with the game "
-                  f"closed. Close {self.cfg['product']} to leave the galaxy, "
-                  "then log in or out.")
-        return True
+        here = (self.mp_playing or {}).get("name") or "this galaxy"
+        if not running_clients(self.client_exes):
+            # The game may have closed since the last status tick.
+            self._watch_mp_client(False)
+        if running_clients(self.client_exes) or self.mp_sending:
+            self.warn(ACCOUNT_BUSY_TEXT.format(galaxy=here))
+            return True
+        if not self.view.ask_yes_no(ACCOUNT_STOP_TEXT.format(galaxy=here)):
+            self.say(f"account: still following {here}, not logging in or out")
+            return True
+        # stop_multiplayer clears the handle whether or not the loop finished.
+        thread = self.mp_thread
+        self.stop_multiplayer("logging in or out")
+        if thread.is_alive():
+            self.warn(ACCOUNT_FINISHING_TEXT.format(galaxy=here))
+            return True
+        return False
 
     def on_account(self):
         """Log in, create an account, or show the account that is logged in."""
@@ -3698,7 +3747,7 @@ class Launcher:
 
     def _guest_ready(self) -> bool:
         """Whether a guest goes on to join or play, after it is warned that
-        galaxies are going account only. An account goes on unasked, and so
+        galaxies are played by account only. An account goes on unasked, and so
         does a guest warned within GUEST_WARN_EVERY. A guest that logs in from
         the warning goes on as the account."""
         ident = account_identity(self.data_dir)
@@ -5525,6 +5574,25 @@ class Launcher:
             self.msgs.put(("__update__", found, err, feed if test else None))
         threading.Thread(target=work, daemon=True, name="update").start()
 
+    def _news_tick(self):
+        """Read the news line, off the UI thread."""
+        self.view.after(NEWS_CHECK_EVERY_MS, self._news_tick)
+        url = news_url()
+
+        def work():
+            try:
+                self.msgs.put(("__news__", fetch_news(url), None))
+            except Exception as exc:
+                self.msgs.put(("__news__", None, f"{type(exc).__name__}: {exc}"))
+        threading.Thread(target=work, daemon=True, name="news").start()
+
+    def _on_news(self, line, err):
+        """Show the line, or keep the last one when the site cannot be read."""
+        if err:
+            self.say(f"news: not read ({err})")
+            return
+        self.view.show_news(line)
+
     def _on_update_checked(self, found, err, test_feed):
         self.update_busy = False
         where = f" (test feed {test_feed})" if test_feed else ""
@@ -5782,6 +5850,8 @@ class Launcher:
                     self._on_mp_played(gid, turn)
                 elif isinstance(msg, tuple) and msg and msg[0] == "__update__":
                     self._on_update_checked(*msg[1:])
+                elif isinstance(msg, tuple) and msg and msg[0] == "__news__":
+                    self._on_news(*msg[1:])
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_refused__":
                     self.warn(msg[1])
                 elif isinstance(msg, tuple) and msg and msg[0] == "__log_offer__":

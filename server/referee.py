@@ -116,9 +116,26 @@ def _unfogged(blob: bytes, civ: str, sub: bytes, log=print) -> bytes:
 
 def views(blob: bytes, civs, log=print) -> dict:
     """{civ: the blob as that civ is served it}, for each named civ the
-    blob holds."""
+    blob holds, and under `turn_store.PUBLIC_VIEW` the blob with every civ's
+    news withheld, for a caller served no view of its own."""
+    import news
+    import turn_store
     held = {o['name'] for o in icv.owner_records(blob)}
-    return {civ: fog.project(blob, civ, log=log) for civ in civs if civ in held}
+    out = {civ: fog.project(blob, civ, log=log) for civ in civs if civ in held}
+    out[turn_store.PUBLIC_VIEW] = news.own_view(blob, None)
+    return out
+
+
+def published_views(blob: bytes, held: dict) -> dict:
+    """The views `publish` is given: each civ's that differs from the turn,
+    and with any of them the view without news, so a caller with no seat is
+    never refused (`turn_store.served_copy`). A civ left out is served the
+    turn."""
+    import turn_store
+    out = {c: v for c, v in held.items() if v != blob}
+    if out and turn_store.PUBLIC_VIEW in held:
+        out[turn_store.PUBLIC_VIEW] = held[turn_store.PUBLIC_VIEW]
+    return out
 
 
 def galaxy_id(blob: bytes):
@@ -247,6 +264,18 @@ def stamp_for_a_holder(blob: bytes, log=print) -> bytes:
     return set_blob_player.set_player(blob, holder["name"], log=log)
 
 
+def simulate_every_civ(blob: bytes, log=print) -> bytes:
+    """The blob with every civ's `Owner:4` non-zero.
+
+    The engine skips a civ holding 0 in the empire tick and in
+    `Owner::AddNews` (0x543720), so that civ gains no research or score and is
+    told nothing, its battle reports included. A civ holding 0 takes the
+    lowest unused id from 20 up; any other blob is returned unchanged.
+    """
+    import make_multiplayer_galaxy as mmg
+    return mmg.fix_owner_ids(blob, log=lambda m: log(f"  referee:{m}"))
+
+
 def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
          save_dir=None, log=print, check_save_path=True) -> bytes:
     """Advance the galaxy by `turns` turns and return the resulting blob.
@@ -263,6 +292,7 @@ def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
         if not ok:
             raise SystemExit(f'refusing to tick: {why}')
 
+    blob = simulate_every_civ(blob, log=log)
     blob = stamp_for_a_holder(blob, log=log)
     work_dir = work_dir or os.path.join(HERE, "referee_work")
     os.makedirs(work_dir, exist_ok=True)
@@ -373,10 +403,8 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     else:
         joined = early
 
-    # Only a civ whose view differs from the turn is given one.
     held = views(nxt, [o['name'] for o in icv.owner_records(nxt)], log=log)
-    store.publish(new_turn, nxt,
-                  views={c: v for c, v in held.items() if v != nxt})
+    store.publish(new_turn, nxt, views=published_views(nxt, held))
     joins.commit(store, turn, new_turn, joined, log=log)
     store.archive(turn, {
         "turn": turn,

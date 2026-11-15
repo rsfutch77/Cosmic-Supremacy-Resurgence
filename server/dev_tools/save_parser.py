@@ -35,6 +35,7 @@ import struct
 import sys
 import zlib
 from collections import Counter
+from functools import lru_cache
 
 # Known tags, used to decide whether a payload contains sub-sections.
 KNOWN_TAGS = {
@@ -114,7 +115,8 @@ def read_header(blob: bytes, off: int):
 # walker searches the whole payload for where a run of sections begins and
 # records skipped bytes on the parent as `prologue`/`epilogue`.
 
-GAP_WINDOW = 64       # bytes past one run's end to search for the next
+GAP_WINDOW = 256      # bytes past one run's end to search for the next; a taken planet's
+                      # `PLPR` holds 35 + 16 a ruler between `PROD` and `ENLI`
 MIN_COVERAGE = 0.5    # fraction of a payload a run must tile, so float data that spells a tag is rejected
 
 
@@ -228,8 +230,23 @@ def parse_sections(blob: bytes, start: int, end: int, depth: int = 0) -> list:
     return run
 
 
+PARSE_CACHE = 16  # blobs whose trees are kept; a merge holds a handful at once
+
+
+@lru_cache(maxsize=PARSE_CACHE)
+def _parse_cached(blob: bytes) -> tuple:
+    return tuple(parse_sections(blob, 0, len(blob)))
+
+
 def parse_blob(blob: bytes) -> list:
-    """Parse a whole decompressed blob into a list of top-level sections."""
+    """Parse a whole decompressed blob into a list of top-level sections.
+
+    A `bytes` blob's tree is cached by its content, so repeated reads of the
+    same blob parse it once. The `Section` objects are shared between callers
+    and must not be changed; the list is the caller's own.
+    """
+    if type(blob) is bytes:
+        return list(_parse_cached(blob))
     return parse_sections(blob, 0, len(blob))
 
 

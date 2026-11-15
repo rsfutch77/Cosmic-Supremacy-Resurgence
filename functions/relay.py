@@ -1198,11 +1198,16 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                 doc = galaxy_doc(store)
                 if turn != doc.get('turn') and not store.has_turn(turn):
                     raise Refused(404, f'no turn {turn}')
-            # A seat named in the turn's views is served its own; see `fog`.
-            civ = seat_of(doc, uid)
-            if civ is not None and civ in (
-                    doc.get(turn_store.VIEWS_KEY) or {}).get(str(turn), ()):
-                return _redirect(signed_url(store, store.view_object(civ, turn),
+            # Which copy is `turn_store.served_copy`'s answer for this seat:
+            # its own view, the turn when the views do not name a roster civ,
+            # or the view with every civ's news withheld.
+            try:
+                copy = turn_store.served_copy(doc, turn, seat_of(doc, uid))
+            except turn_store.NotServed:
+                raise Refused(403, f'turn {turn} is not served to this sign-in; '
+                                   f'the current turn is {doc.get("turn")}')
+            if copy is not None:
+                return _redirect(signed_url(store, store.view_object(copy, turn),
                                             'GET'))
             return _redirect(signed_url(store, store.turn_object(turn), 'GET'))
         if len(parts) == 2 and parts[0] == 'submissions':

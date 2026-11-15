@@ -366,7 +366,7 @@ PLNT payload:  u32 objectId ; f32 x, z, y ; u32 ownerObjectId ; f32 ;
 
 **An injected civ was present in the diplomacy list but absent from the overview score list, because a clone inherited its donor's `Owner:4`.** `Owner:4` is the `u32` that ends the `OWNR` payload (see the layout above). `add_civ`'s blanket `replace_u32` rewrites the donor's *object id*, which this is not, so the clone kept it. **`inject_civ.py` now assigns `max(existing) + 1`**, and `--userid` forces a value, pass one another civ already holds and the bug comes back, which is how the control below was built.
 
-*How it was found, before anything was run.* Ruled out the server (no score-related `action=` has ever reached the stub, the log carries only `savegame`, `testconnection`, `listcivnames`, `listcoa`, `getcoa`, so the list is client-side); ruled out a missing per-civ section (`OWPR`, `CVTR`, `SERV`, `GOVS`, `ADMS`, `SPQS`, `USSE` are byte-identical across all three civs in a turn-5 capture, and score itself lives on the object at `Owner:28`); ruled out `KNPL` (at turn 185 every civ knows every other, the injected one included, 36-byte records keyed by the other civ's object id, second word the turn contact was made). What was left was the one per-civ field a clone duplicates: across three separately generated galaxies it reads **20 for `GoodGuy` and 21 for `BadGuy`, always**, and every injected civ carried its donor's value.
+*How it was found, before anything was run.* Ruled out the server (no score-related `action=` has ever reached the stub, the log carries only `savegame`, `testconnection`, `listcivnames`, `listcoa`, `getcoa`, so the list is client-side); ruled out a missing per-civ section (`OWPR`, `CVTR`, `SERV`, `GOVS`, `ADMS`, `SPQS`, `USSE` are byte-identical across all three civs in a turn-5 capture, and score itself lives on the object at `Owner:28`); ruled out `KNPL` (at turn 185 every civ knows every other, the injected one included, 36-byte records keyed by the other civ's object id, third word the turn contact was made). What was left was the one per-civ field a clone duplicates: across three separately generated galaxies it reads **20 for `GoodGuy` and 21 for `BadGuy`, always**, and every injected civ carried its donor's value.
 
 *The A/B that confirmed it.* Two `.dat`s built from the same turn-185 capture, **differing in four bytes**, `Ceti`'s `Owner:4`, 20 (colliding with `GoodGuy`) versus 22. Same galaxy, same scores, same contact state, loaded one after the other:
 
@@ -383,19 +383,21 @@ So the score list holds one row per distinct `Owner:4`, and the collision, not t
 
 **The score list is saved in `GLOB` and only a turn boundary rebuilds it.** The GLOB v17 payload is `u32 turn, i32, u8, u32 rowCount`, then one row per `Owner:4`: `u32 Owner:4, u32 nameLen, name, u32 Owner:28, f32 Owner:32, u8 flag` (writers `0x52BFD0`/`0x52BE30`, reader `0x52DA20`). Load (`0x56D700`) reads the rows back as saved; the rebuild `0x52DFE0`, called from the tick at `0x56D240`, runs `Owner::ComputeScore`, which also adds to `Owner:24` and `Owner:32`, so it cannot simply be called at load. **`inject_civ.add_civ` now writes the newcomer's row**, carrying the donor's tail as the clone's `OWNR` does, and leaves a list with no rows (turn 0) for the first boundary; `server/tests/test_score_row.py` covers it.
 
-[ ] **Confirm the injected score row live.** Load a turn-9 or later galaxy with a civ injected by the new `add_civ`: the Overview list shows every civ before any boundary, and still does after one, with the newcomer's score recomputed. Then a turn-0 injection: the list is empty for everyone until the first boundary.
+[x] **Confirm the injected score row live.** Load a turn-9 or later galaxy with a civ injected by the new `add_civ`: the Overview list shows every civ before any boundary, and still does after one, with the newcomer's score recomputed. Then a turn-0 injection: the list is empty for everyone until the first boundary. **Confirmed** (14 November 2026, the client's map at `0x857940` read after each load): turn 9 of `galaxy_demo` with `Newcomer` injected loads with its three rows, the newcomer's among them, and after one boundary still has three, with scores recomputed (the newcomer 0 to 1526). `SinglePlayerGalaxy.dat` with `Newcomer` injected loads with no rows, and the first boundary lists all three civs. A civ whose user id is 0, `DemoPlayer` in `galaxy_demo`, has no row before or after a boundary, injected galaxy or not. At load, `0x56D6C0` rebuilds a list that is empty past turn 0, so a blob that drops `GLOB`'s rows comes back listed.
 
-[ ] **The score list also feeds battle scoring.** `0x4430F0` reads it for the score ratio and skips a civ with no row, so a missing row changed battle scoring too, not only the display. Check whether any other caller reads the map at `0x857940`.
+[x] **The score list also feeds battle scoring.** `0x4430F0` reads it for the score ratio and skips a civ with no row, so a missing row changed battle scoring too, not only the display. Check whether any other caller reads the map at `0x857940`. **It does not feed battle scoring.** `0x4430F0` is the reputation forecast that the diplomacy screen (`0x444470`) and the declare-war dialog (`0x4BDE50`) show, and nothing in the battle code reaches the map: battle reputation (`0x518480`, from `0x51EEE5`) takes the scores it is given. The map's other users are the Overview screen, which copies it (`0x419700`) and walks it from the reputation panel (`0x57BE20`, called from `0x413E20`), the save's writer (`0x52BFD0`), the load (`0x52DA20`, `0x56D6C0`), the tick's rebuild (`0x52DFE0`) and its clears. A missing row hid a civ from the Overview and the forecast, nothing more.
 
-[ ] **A clone inherits its donor's display name and score.** The `OWPR` display-name override (`civ+0x1A0`) and `Owner:28`/`Owner:32` are copied, so from the first boundary an injected clone of a renamed donor shows under the donor's display name, and a joiner starts with the donor's score. Same kind of inheritance as `EXSY` below.
+[x] **A clone inherits its donor's display name and score.** The `OWPR` display-name override (`civ+0x1A0`) and `Owner:28`/`Owner:32` are copied, so from the first boundary an injected clone of a renamed donor shows under the donor's display name, and a joiner starts with the donor's score. Same kind of inheritance as `EXSY` below. **Fixed for joins** (`joins.fresh_start`, `test_fair_start.py`, 13 November 2026): a joiner's score is set to zero in its score row and in `OWPR`, where `Owner:28` sits 78 bytes before the length field of the civ name dialog 225 chose (measured against every civ's score row on the sandbox at turn 163), and the civ name and arms are cleared, so the client offers dialog 225 and the merge takes the joiner's own choice.
 
-[ ] **`EXSY` is cloned, not reset, and that is a cheat rather than a cosmetic defect.** An injected civ inherits the donor's explored-systems map, so cloning a developed donor tells the newcomer where the home planets are. Two things keep it from mattering yet and neither is a fix: the AI player does not read `EXSY` (it keeps its own discovery set, persisted per civ name), and cloning from a turn-1 capture inherits an empty map, so only the developed-donor fixture leaks. The fix needs the record layout, which is not decoded, the leading `u32` reads 63 on a civ that had explored 105 systems, so it is not a plain count and the obvious guess is already falsified. **That `EXSY` is the explored-systems map is itself inferred** from the tag and from its size tracking exploration across two civs; confirm it while decoding it.
+[x] **`EXSY` is cloned, not reset, and that is a cheat rather than a cosmetic defect.** An injected civ inherits the donor's explored-systems map, so cloning a developed donor tells the newcomer where the home planets are. Two things keep it from mattering yet and neither is a fix: the AI player does not read `EXSY` (it keeps its own discovery set, persisted per civ name), and cloning from a turn-1 capture inherits an empty map, so only the developed-donor fixture leaks. The fix needs the record layout, which is not decoded, the leading `u32` reads 63 on a civ that had explored 105 systems, so it is not a plain count and the obvious guess is already falsified. **That `EXSY` is the explored-systems map is itself inferred** from the tag and from its size tracking exploration across two civs; confirm it while decoding it. **Fixed for joins:** `joins.forget_inherited_map` empties the joiner's `EXSY`.
 
-[ ] **A joiner inherits the donor's civ traits, bonuses included.** Seen on screen 28 September 2026: a civ that joined at turn 11 carried the donor's food-output trait bonus. `add_civ` clones the donor's `OWNR` whole and the traits are inside it, so this is the same mechanism as `EXSY` and the food stores rather than a separate defect. Accepted for the beta, where everybody starts with the same extra anyway, and wrong afterwards: a new civ should get the homeworld button back and choose its own traits. Everything the fix needs is now located: the trait values are `OWNR > CVTR`, (index, value) pairs after a 20-byte header (`merge_orders.TRAIT_RULES`), and the two prompts are offered while `Owner:359` (homeworld) and `Owner:360` (traits) are clear, both one-byte flags in `OWPR` (see "The three one-time setup prompts"). So `add_civ` should give the joiner the untouched trait values and clear both flags, and the referee then takes the joiner's confirm like anyone else's.
+[x] **A joiner inherits the donor's civ traits, bonuses included.** Seen on screen 28 September 2026: a civ that joined at turn 11 carried the donor's food-output trait bonus. `add_civ` clones the donor's `OWNR` whole and the traits are inside it, so this is the same mechanism as `EXSY` and the food stores rather than a separate defect. Accepted for the beta, where everybody starts with the same extra anyway, and wrong afterwards: a new civ should get the homeworld button back and choose its own traits. Everything the fix needs is now located: the trait values are `OWNR > CVTR`, (index, value) pairs after a 20-byte header (`merge_orders.TRAIT_RULES`), and the two prompts are offered while `Owner:359` (homeworld) and `Owner:360` (traits) are clear, both one-byte flags in `OWPR` (see "The three one-time setup prompts"). So `add_civ` should give the joiner the untouched trait values and clear both flags, and the referee then takes the joiner's confirm like anyone else's. **Fixed for joins** (`joins.fresh_start`, 13 November 2026): every trait is set to 0, the value a civ holds before its first confirm, and `Owner:360` is cleared. Given the galaxy's turn 0, the joiner's homeworld takes the dialog fields of a homeworld whose prompt was never confirmed there, and `Owner:359` is cleared; without turn 0 the homeworld stays as cloned and the join log says so.
 
-[ ] **Does a joiner inherit the donor's corruption?** Unknown, and it matters more than it looks. A civ joining a galaxy whose seat one is failing late would take on that civ's corruption along with its warehouses, which could cripple a newcomer at the moment they arrive. Corruption has **resisted location in memory entirely** (see the memory report) and is plausibly derived at display time from population, buildings and military rather than stored, in which case copying the planet copies the corruption and there is no field to clear. `GSET.corruption_multiplier = 100` is a galaxy-level knob and the cheapest way to make it vary. Settle whether it is stored or derived first: the two answers need completely different fixes, and only one of them has a field to blank. Observed at −0.5% on a turn-11 joiner, which is unremarkable on its own and says nothing about a late-game donor.
+[x] **Does a joiner inherit the donor's corruption?** Unknown, and it matters more than it looks. A civ joining a galaxy whose seat one is failing late would take on that civ's corruption along with its warehouses, which could cripple a newcomer at the moment they arrive. Corruption has **resisted location in memory entirely** (see the memory report) and is plausibly derived at display time from population, buildings and military rather than stored, in which case copying the planet copies the corruption and there is no field to clear. `GSET.corruption_multiplier = 100` is a galaxy-level knob and the cheapest way to make it vary. Settle whether it is stored or derived first: the two answers need completely different fixes, and only one of them has a field to blank. Observed at −0.5% on a turn-11 joiner, which is unremarkable on its own and says nothing about a late-game donor. Corruption is derived, from the civ's planet count and its reputation (`docs/Fast_Sim_Plan.md` §5b), so the field to blank is reputation: see the next item. **Answered:** a joiner holds its own planets, and `joins.fresh_start` zeroes its reputation, so it starts with a new civ's corruption. Not yet seen on screen.
 
-[ ] **An injected civ gets no ships.** `SHIP`/`DYNO` records are galaxy-level rather than per-civ, so a starting colony ship is a separate job. Against civs that start with two, that is a real handicap at turn 1, the civ can build its own only if the donor's homeworld had a shipyard.
+[x] **A joiner may keep the donor's reputation.** `Owner:32` is the empire reputation float that the corruption function reads (`fast-sim`, `docs/Fast_Sim_Plan.md` §5b), not a second score field, and `Owner:36` holds reputation gained this tick. `joins.fresh_start` zeroes the f32 in the joiner's `GLOB` score row through `set_score`, but in `OWPR` it zeroes only `Owner:28`, so the `OWPR` copy of `Owner:32` and `Owner:36` stay as cloned. Find which copy the client loads, then join a civ cloned from a donor with nonzero reputation and read its corruption against a fresh civ's. **Fixed for joins** (`joins.fresh_start`, `test_fair_start.py`, 14 November 2026): the joiner's `Owner:32` is zeroed in `OWPR`, `inject_civ.REPUTATION_BACK` bytes before the civ name's length field and four words after the score, which is where `sim/load.py` reads it. A reload reads `Owner:32` back from `OWPR` (`docs/Fast_Sim_Plan.md` §5b), and `set_score` zeroes the score row's own copy, which the next boundary rebuilds. `Owner:36` has no located place in the save.
+
+[x] **An injected civ gets no ships.** `SHIP`/`DYNO` records are galaxy-level rather than per-civ, so a starting colony ship is a separate job. Against civs that start with two, that is a real handicap at turn 1, the civ can build its own only if the donor's homeworld had a shipyard. **Fixed:** `starting_kit` adds `STARTING_SHIPS` hulls, two, as a generated civ starts with.
 
 [ ] **Homeworld placement is one hardcoded policy.** New civs are placed as far from every claimed planet as possible, which is the right default for testing an AI (contact becomes something it has to earn) but not the only one worth having, random placement is what a real generator does and is the only way to test a hostile neighbour two systems away, and clustered or per-team placement follow from it. Wants a `--placement` option rather than a second function.
 
@@ -438,16 +440,14 @@ The general shape still matters more than this instance: **game state living in 
 
 #### The caveat: the client never uploads state on its own
 
-`SaveGame` at `0x0048B350` has exactly one caller in the binary, the Save/Load dialog at `0x0048B950`, which is reached through a message map, and the normal game has no such dialog. So a server cannot ask a client to submit its state; `client/dev_tools/trigger_save.py` gets a blob out by calling `SaveGame` in a remote thread. That is not memory *editing*, it invokes the engine's own routine and writes no game state, but it is still process injection, so the read direction is not yet a clean protocol operation.
+`SaveGame` at `0x0048B350` has exactly one caller in the binary, the Save/Load dialog at `0x0048B950`, which is reached through a message map, and the normal game has no such dialog. So a server cannot ask a client to submit its state; `client/dev_tools/trigger_save.py` gets a blob out by calling `SaveGame` in a remote thread. That is not memory *editing*, it invokes the engine's own routine and writes no game state, but it is still process injection. `patch_save_message.py` gives every shipped client a handler that saves on a window message instead (see "A save without a remote thread").
 
-There is a much better candidate for what the original did. `0x0056EBC0` writes an **`STCO`** section that includes ship routes via the same `Route::Write` used by `ROUT`, gated on `[0x0086F4F8]` and `[0x0086F1A2]`, and reached from `0x00574E10` inside the testbed init path at `0x00577160`. That looks like per-turn order submission, far lighter than uploading a whole galaxy.
+`STCO` was the candidate for a per-turn order upload. **It is not one.** It is one of the original client's 56 server commands, sent the moment a player sets a ship's course, and the original had no per-turn upload at all: see "The original client's online path" below.
 
-[ ] decode the **`STCO` section and the path that uploads it** (`0x0056EBC0`, gated on `0x0086F4F8` /
-`0x0086F1A2`, reached via `0x00574E10` from `0x00577160`). It serialises ship routes with the same
-`Route::Write` as `ROUT`, which makes it the strongest candidate for the original per-turn
-order-submission format, the missing half of the multiplayer loop. If it is what it looks like, the
-server learns player intent from a small `STCO` upload instead of a full save, and the remote-thread
-`SaveGame` call in `trigger_save.py` becomes a dev convenience rather than the mechanism.
+- [x] decode the **`STCO` section and the path that uploads it** (`0x0056EBC0`). Decoded statically
+  on 14 November 2026: `STCO` v0 is the "set course" command, sent when a player orders a ship, and
+  the server's answer sets the order. It is not a per-turn submission, and the referee and the merge
+  keep the save capture. What it changes for them is below.
 
 [x] find the rest of the **state the blob cannot carry**. The played-vs-loaded comparison was run in
 September 2026, and paired with a **functional** test, because a structural diff on its own cannot
@@ -506,10 +506,94 @@ client session with actuator writes between them, which is precisely the played 
 experiment. Such a galaxy cannot be captured, reloaded and continued as the same galaxy, and
 per-turn measurements taken across such a run are not reproducible from the blob.
 
-[ ] **What those 30 bytes are is not established.** The `NWDB` pair reads `1` against `2` in ASCII,
-which would be a count rendered into news text, and a count rendered at generation time is carried by
-the blob while one recomputed at read time is not. That distinction is this section's own standard
-and is the thread to pull first.
+[ ] **Three of the 30 bytes are still unnamed.** The `NWDB` digits are the planetary-defense damage
+percent in the two battle reports (strings 9 and 11): the loaded branch reads `12% (1 Citizen
+Killed)` and the played branch `11%`. A rerun of the loaded arm on 14 November 2026 (war_fork.dat,
+turn 110 to 180, the current `referee.tick`) reproduces it. The client formats that percent at
+`0x00522EF0` from a double, truncated with `_ftol`, clamped to 0..100 and printed into the `planetary-defense damage:` line at `0x0076D63C` when
+it writes the report, so the blob carries the text and nothing recomputes it on read. The same one
+citizen killed is a smaller share in the played branch, which matches its `PLPR` growth series
+sitting one step ahead before the battle. So the digit is a symptom: the divergence is in the
+battle planet's population growth before the fight. The two dwords and the `OWPR+0` byte are not
+yet named. Next step: diff `war_fork_L` against `war_fork_played.dat` by section, give the two
+`NWDB` dwords and `OWPR+0` their field names, and find the earliest turn the planet's `PLPR` differs
+between the arms.
+
+#### The original client's online path (November 2026)
+
+Read from the disassembly on 14 November 2026; nothing here has run against a server. The four
+clients share every address. `client/dev_tools/online_commands.py` lists the commands from an
+exe, and `server/tests/test_online_commands.py` pins the table.
+
+**The original client is a socket client, and every player action is a command.** A galaxy pass
+is base64 of `<KIND> <host> <port> <passhash> <player>`, and the client opens a TCP connection to
+that host and port (`Socket.cpp`, `ws2_32`). Each action's routine follows one shape:
+
+1. Online when the channel at `[0x0086F198]` belongs to the connection at `[0x0086F194]`, the
+   connection is up (`0x00562CC0`) and `[0x0086F1A2]` is not 1: it opens a message (`0x00562030`),
+   writes one section named for the command, sends it (`0x00561950`), blocks for the answer
+   (`0x0056E930(1)`), and applies the answer only if it reads `SUCC` (`0x005612A0`). Nothing
+   changes locally before the server answers.
+2. Otherwise, when `[0x0086F1A0]` is set, it applies the action locally. This is the path every
+   client in this project takes: a `.dat` argument sets the flag (`0x0056E7F0`), and so do the
+   `standalone` option, a `TUTO`, `DEMO` or `TEBE` pass, and T4a in the Resurgence build.
+3. Neither: nothing happens.
+
+`[0x0086F1A2]` is set when a pass names port 4710 (`0x00577EF4`). `[0x0086F4F8]` is the Tutorial
+being on; `STCO` calls the Tutorial's order check (`0x0057E670`) before anything else, and raises
+Tutorial event 14 after a local Colonize order.
+
+**`STCO` v0, set course** (`0x0056EBC0`, called from `0x00475A8B`, `0x0047C347` and `0x00575232`): a
+`u32` ship id, the command record (`0x004E9CE0`), and the route when there is one (`Route::Write`,
+`0x004E5310`; the table in §2 calls this call site "the ship writer"). The answer carries a `ROUT`
+that the client reads (`0x004E6E90`) and sets on the ship (`0x004DA450`), then applies the command
+(`0x004D9DC0`). Offline it sets the route it was given and applies the command directly.
+
+**The wire is the save's own section format**: a tag, then a `u32` with the version in its top 6
+bits and the length in the low 26. The client wraps each outgoing command in `CMND` v0, a `u32` and
+the command's section compressed with zlib (`0x00561710`); whether that `u32` is the compressed or
+the original length is not settled. A frame is accepted with a version up to 100 and a length up to
+10,000,000 (`0x00561350`).
+
+**What the server sends** is read by the dispatcher at `0x00573EA0`, polled from the main loop,
+which sends `ALIV` when it has been idle:
+
+| tag | handler | what it does |
+|---|---|---|
+| `TICK` | `0x0056DD10` | clears `[0x0086F1A1]`, the galaxy-is-current flag |
+| `SAVE`, `UPDT` | `0x0056DDA0` | loads the galaxy with the loader a `.dat` uses (`0x0056D700`), sets `[0x0086F1A1]` and sends `RQTM` |
+| `NEWS` | `0x00573940` | while `[0x0086F1A1]` is set, one `NEWS` record and a byte, added to the local civ's list (`Owner::AddNews`, `0x00543720`) and shown at once |
+| `ALIV`, `RSMA`, `TIME`, `TRKP` | `0x0056E400`, `0x0056DCE0`, `0x0056E460`, `0x0056E620` | not read further |
+
+**The 56 commands**, in address order. Those named were read or are named elsewhere in this report;
+the rest are tags only.
+
+`RQTM` `RSMA` `RQTN` `RQSV` **`STCO`** set course · `SLFC` `TGSD` `MOSD` `NWTR` `MDTR` `SEEN` `DISS`
+`DLTR` `STCL` `HRPR` `NWGV` `DLGV` `MDGV` `STGV` `NWAD` `DLAD` `MDAD` `STAD` `NWSQ` `MDSQ` `DLSQ`
+`STSQ` `RNGV` **`CUHW`** and **`CUCV`** the two customisation prompts · `SVUS` `PLRR` `STEL` `CNWH`
+`RNFL` `SONA` `RNSD` `STPR` `STTP` `STRS` `ALIV` **`CHCZ`** `ChangeCitizenJobs` (§13) · `RTMI`
+`CHNW` `TGST` `TGSS` `CRAS` `DLSD` `DLSC` **`SDNW`** a message or note · `TRRS` `CRSD` `DOSC`
+`MCFL` `EDNW` **`CNCA`** the civ name, its checkbox and the arms id
+
+**What this changes for the referee and the merge.** The original server was authoritative per
+action: it saw each command as it was made, decided it, and the client showed only what came back.
+There was no per-turn upload to recover. The other direction is the one this project already
+uses: a server could push a whole galaxy as `SAVE`, which the client loads with the same routine a
+`.dat` reaches. The project's loop, a client applying actions locally, a
+capture at the end of the turn and a merge that reads the actions out of the difference, is the same
+authority moved to the turn boundary, and nothing in the referee or the merge depends on `STCO`.
+Two things follow:
+
+- The 56 commands are the whole list of what a player can do. Every change the merge accepts
+  should be the effect of one of them, and each command's offline branch, which is what produced
+  the submission, is the rule to encode. A change no command can make is refused.
+- A server that spoke this protocol would see each action as it happens, which is what "Messages
+  arrive between ticks" needs. A connected client sends every command online and waits for the
+  answer, so such a server has to answer all 56, not only `SDNW`.
+
+- [ ] **Each merge rule names the command it stands for.** Done when every rule in `merge_orders.py`
+  cites its command, and every command either has a rule or is noted as refused or cosmetic. Next
+  step: read each routine's offline branch, starting with the 50 not named above.
 
 #### The engine is deterministic (September 2026)
 
@@ -714,12 +798,11 @@ often `+24` minus one, so they read more like a chain than like a category and a
 that `+20` was a category with fixed meanings did not survive a second galaxy: the value that carried
 no position in one carried one in the other. Do not read meaning into them.
 
-How many items an engagement raises is also unsettled. The `cycle.dat` battle raised two on one turn
-at one position, one in each civ's `OWNR`, which looked like each side's own view of it. The
-two-player battle raised one, for the defender only. One of those is a special case and it is not yet
-known which.
+An engagement raises one item for each civ at it, each written from that civ's side. The `cycle.dat`
+battle raised two on one turn at one position, one in each civ's `OWNR`. The two-player battle raised
+one, for the defender only, and that was the special case: see the next item.
 
-[ ] **A losing attacker can be told nothing at all, and why is unexplained.** In the two-player
+[x] **A losing attacker can be told nothing at all, and why is unexplained.** In the two-player
 battle the attacker lost two warships at the defender's homeworld and received **no `NEWS` record of
 any kind**, while the defender received one per engagement. Measured by counting raw `NEWS` sections
 against the `OWNR` byte ranges rather than by trusting an attribution helper: two sections in the
@@ -734,17 +817,135 @@ was destroyed there and its owner still received nothing. **Not discovery**, sin
 about where is a bad enough experience to be worth knowing whether it is the engine's rule or an
 artefact of how these galaxies are made.
 
-[ ] **Does a joined civ inherit its donor's `NEWS`?** `inject_civ.add_civ` clones a donor's `OWNR`
+**It was the attacker's `Owner:4`, which was 0** (November 2026). `Owner::AddNews` (`0x543720`)
+returns at once when `Owner:4` is 0, the sentinel that also stops the empire tick. Until 19 October
+`make_multiplayer_galaxy` left seat one at 0 (`fix_owner_ids` now replaces it), and seat one,
+`GoodGuy`, was the attacker. Otherwise the engine tells every side: the battle pass (`0x523AC0`)
+groups objects by position and fights where two or more civs meet, and the report builder
+(`0x5218E0`) registers the owner of every group there, its losses included, and gives each a type 2
+item written from its side.
+
+- **Corpus:** in all 37 battles in `sim/corpus`, every civ at the battle got an item, and every civ
+  there holds a non-zero `Owner:4`.
+- **A/B in the client:** `capture_live_attack_ship_t0123`, ticked once as captured and once with
+  `GoodGuy`'s `Owner:4` set to 0. At 20 `GoodGuy` got its battle report; at 0 it got no item at
+  all, not even its failed-build notice. `BadGuy` got its report both times.
+
+**The original game told the attacker.** The manual's battle-report page explains a report as read
+from one participant's side, listed first, with allies next and enemies last. The shipped TestBed
+galaxies give the human seat `Owner:4` 0, a civ the client does not simulate, so for that seat the
+original server, not the client, must have written the report. That last step is inferred: no
+original server traffic carrying `NEWS` is captured.
+
+**The referee sends nothing extra.** The engine writes every civ's report, and the served view keeps
+each civ's own list (`news.own_view`). What the referee must guarantee is that no civ holds 0:
+`referee.simulate_every_civ` gives such a civ the lowest unused id from 20 up before every tick,
+which also restores its research and score (`server/tests/test_tick_owner_ids.py`).
+
+[x] **Does a joined civ inherit its donor's `NEWS`?** `inject_civ.add_civ` clones a donor's `OWNR`
 whole, and `NEWS` lives inside that `OWNR`'s `DATA` block, so the same reasoning that made a joiner
 inherit the donor's `EXSY` applies here and nothing empties `NEWS` the way `joins` now empties
 `EXSY`. Observed on 28 September in a real client: a civ joined at turn 11 of `galaxy_demo` and its
 news tab was **empty**, which is consistent with the donor having no news to inherit rather than with
-the field being cleared. The donor in that galaxy is seat one at turn 11 and has fought nothing.
+the field being cleared. The donor in that galaxy is seat one at turn 11 and has fought nothing. **It does, and joins now empty it** (`joins.forget_inherited_news`, `test_messages_merge.py`, 13 November 2026): the clone holds the donor's list, messages included, and the join empties it and clears the new-news flag. The strings stay in `NWDB`; no item names them, and the served view drops them.
 
 The test is a donor that **does** have news: take a galaxy where a civ holds `NEWS` records, inject
 against that civ, and read the newcomer's tab. If the items come across, a player joins knowing where
 somebody else's battles happened, which is a smaller version of the `EXSY` map leak and the same
 class of bug. If they do not, something clears it and that something is worth naming.
+
+#### The `NEWS` record and player messages (November 2026)
+
+Read from the `NEWS` v3 writer (`0x5355B0`) and reader (`0x535E70`), and measured in one Single
+Player session on 9 November 2026 (`server/tests/fixtures/messages`).
+
+| Offset, with empty strings | Type | Field |
+|---|---|---|
+| `+0` | `u32` | type: 1 a received message, 6 the sender's copy, 8 a player's note |
+| `+4` | `u32` | flags, bit 0 "Mark As Important" |
+| `+8` | `u32` | turn |
+| `+12` | `u32` length, then bytes | title, empty when the title id names a string |
+| `+16` | `u32` length, then bytes | body, the same |
+| `+20` | `u32` | title id in `NWDB` |
+| `+24` | `u32` | body id in `NWDB` |
+| `+28` | `u32` count, then `u32` ids | the civs the item names |
+| `+32` | 3 × `f32` | position, zero for a message |
+
+Everything after the title moves by the title's length, and everything after the body by the
+body's. Every item measured names its title and body by id and writes both strings empty, so the
+unsettled `+20` and `+24` above are the two string ids. The reader turns a type 7 into a type 1
+marked important, and a type 5 into `0x43`. A civ's list is in its `OWNR > DATA`, a `u32` count and
+one `NEWS` per item, between the designs and `GOVS` (writer `0x539C90`, reader `0x5427B0`).
+
+**`NWDB` v1**, after `GLOB`, holds the strings: a `u32` next id, a `u32` count, then per string a
+`u32` id, a `u32` hash, a `u32` length and the text, Latin-1 with no terminator (writer
+`0x5371C0`, reader `0x536CF0`). The hash is Jenkins' one-at-a-time over the bytes as signed chars,
+with A to Z lowered and `\` read as `/` (`0x5E5230`); it matches all 39 strings in the captures.
+Interning a string (`0x5370A0`) returns the id of an equal string already held, so two items with
+one text share an id. A save holds the strings of every civ's news, not only its own.
+
+**Sending a message** (OK handler `0x4BAB40`) needs a subject, a body and at least one recipient.
+The body is refused above 18 rows, each line counting its length divided by 64, plus one. The
+subject has no limit and neither field is filtered. The client appends a type 1 item titled
+`Message from <sender> - Subject: <subject>` to each recipient's list, naming the sender, and a
+type 6 item titled `Message to <recipients> - Subject: <subject>` to the sender's, naming the
+recipients; both name one body string. `GoodGuy` sending `s1` added strings 9 to 11; `BadGuy`'s
+reply was titled `Re: s1`. The text is stored as typed: `ë` as one Latin-1 byte, line breaks as
+`\r\n`, and `<b>` and `|` raw. The news tab hides `<b>` (Robert, 9 November 2026), and copying
+the text shows it, so the text controls read `<` as markup; the delimiters at `0x750E10` are
+`|`, `>`, `<` and `%`. Marking an item important sets bit 0 of its flags. Online the client sends
+`SDNW` v0 holding one `NEWS` instead.
+
+**The new-news flag** is a byte in `OWPR`, 81 bytes before the civ name's length field. The reply
+set GoodGuy's to 1, and opening the news cleared BadGuy's, along with the byte two after it.
+
+**The reader trusts its input.** A count sizes a vector, and a string length sizes the string,
+before anything is read, so a huge value fails the load. A length past the section's end leaves
+the rest of the record misread. An id is not checked to name a civ.
+
+- [x] **Player messages are carried.** `merge_orders.py` takes a message when the submitter's new
+  type 6 item names civs it has met and each holds a matching type 1 item, renumbers the strings
+  into the merged `NWDB`, stores the text with the markup characters swapped for `(`, `)`, `/`
+  and `pct`, and sets each recipient's new-news flag; its own important marks and its read flag
+  are carried too, and anything else is refused with a note (`test_messages_merge.py`). On
+  9 November 2026 a round trip on `fixtures/messages/m0` went through the referee's path in the
+  client: GoodGuy's message from its served view, merged, read by BadGuy from its view as
+  `(b)hi(/b) from the merge/test 100pct` and `Zoë`, a reply restored and merged with no note, and
+  the reply read by GoodGuy from its view with the news tab marked new (Robert). Done when a
+  message sent each way on the sandbox arrives with the next turn. On the
+  sandbox galaxy, referee staged at `00d7548` (13 November 2026, turns 161 to 163, deadlines
+  brought forward): tmog66 sent `sandbox s1` to guest-test and `sandbox s2` to guest-test and
+  Elder Race, guest-test read both on screen and replied, and the reply reached tmog66; every
+  step was taken with no change dropped, and each civ's served view held only its own news. A
+  message to two recipients is as inferred: each recipient's item names the sender and the
+  other recipients, and the sender's title joins their names with `, ` (an unmet civ shows as
+  `Stranger`). The client titles a message with the sender's chosen civ name (`tmog66-`); the
+  referee at `00d7548` wrote the player name, and the merge keeps the client's title from
+  `ab2e6d3`.
+- [ ] **Messages arrive between ticks, close to instantly.** A message travels inside its
+  sender's submission, so it reaches the recipient with the next tick, up to a whole turn later.
+  Per tick is acceptable for now (Robert, 13 November 2026). The original did it over its socket:
+  the send routine at `0x00575970` writes one `NEWS` (writer `0x005355B0`) into an `SDNW` v0
+  command and waits for `SUCC`, and the server pushes a `NEWS` section (the record and a `u8`) to
+  each connected recipient, whose handler at `0x00573940` adds it with `Owner::AddNews` and
+  refreshes the news view with no tick. A `.dat` client takes the standalone branch and never
+  connects, so the launcher's client sends nothing. A TestBed started on a galaxy pass
+  (`SAND 127.0.0.1 47110 ...`, 14 November 2026) shows the connection dialog with
+  `Changing connection settings...` and opens no socket in 45 seconds. That text is one state of
+  the connection state machine on `[0x0086F1AC]` (around `0x00579B3D`); the only `connect` call
+  is at `0x005F20EB`. Next step: decode which state reaches `0x005F20EB` and what the dialog
+  waits for before it, then record the opening exchange against a local listener. Done when a
+  message sent in the client reaches a recipient whose launcher is open within a minute, shows in
+  the recipient's news without waiting for the tick, and is still in the turn the referee
+  publishes.
+- [x] **Each civ is served only its own news.** `fog.project` empties every other civ's news list
+  and keeps only the strings its own list names, with the next id unchanged (`news.own_view`),
+  and `fog.restore` puts them back ahead of anything the submission added, so a restored view is
+  the authoritative blob (`test_fog.py`, `test_messages_merge.py`). Before, each player's copy of
+  a turn held every civ's news and every string. Both served views in the round trip above
+  loaded in the client and sent a message to a civ whose list they held empty. The privacy page
+  says each message travels only in its sender's and recipients' copies; it is live once the
+  site is deployed.
 
 ### `SERV`, the Inactivity penalty and what keeps it at zero (October 2026)
 
@@ -855,7 +1056,7 @@ the viewer's own remembered map, and only the viewer's explored systems show the
 remembered half. That is visible only from a seat that has explored the system,
 which is itself the confirmation.
 
-[ ] **Clearing another civ's remembered map is not fog-correct, and it is what
+[x] **Clearing another civ's remembered map is not fog-correct, and it is what
 `wipe_civ.forget_civ` currently does.** Strictly, a civ that has not looked again
 should keep remembering what it last saw: this section already records that
 `EXSY` is a cache which goes stale on purpose, and that one civ held a planet as
@@ -865,7 +1066,14 @@ because a planet anybody may now colonise, carrying a dead empire's name and a
 capital marker, misleads a player about the board rather than about history. The
 fog-correct version clears only the wiped civ's own table and lets rivals keep
 theirs until they re-scout. Not attempted, and it needs a rule for what a rival
-sees when they do look again.
+sees when they do look again. **Fixed** (14 November 2026): `forget_civ` clears
+the wiped civ's own table, and in a rival's only the rows `fog.project` serves
+live, a system looked at this turn or one the rival holds a planet in. A row
+from an earlier look keeps the dead empire, and the rival's view shows it as
+remembered. The rule for looking again is the engine's: it refreshes the row on
+the next look, and the row then reads the planet empty. `--delete-owner` still
+clears every table, since it refuses a galaxy where another civ names the wiped
+one (`test_fog.py`).
 
 The "206 against the correct 202" above is not staleness. In `galaxy_demo`
 Neighbor (206) joined as a clone of BadGuy (202), before `joins` emptied a
@@ -898,17 +1106,18 @@ and nothing served it.
 
 `server/fog.py` serves it. A system is stale for a civ when its `EXSY` turn is
 before the blob's turn and the civ holds no planet in it. Each planet there
-whose live owner or population differs from memory is rewritten:
+that is or was colonised is served as remembered:
 
-- remembered empty: owner 0, name cleared, no citizens, soldiers or
-  facilities, and the `PROD` of a never-colonised planet
-- remembered owned: owner set to the remembered civ, citizens cut or padded
-  to the remembered population; soldiers and facilities go when the owner
-  changed, and the name becomes the remembered one
+- remembered empty: owner 0, name cleared, no citizens
+- remembered owned: owner and population from memory, every citizen a farmer
+  of that owner; the name becomes the remembered one when the owner changed
+- either way: no soldiers or facilities, the `PROD` of a never-colonised
+  planet, and the owner's running counters in the `PLPR` header at 0
 
-A planet is left live when the viewer owns it or has citizens on it, when
-memory names the viewer (the joiner case above) or a civ the galaxy does not
-hold, or when its `PLPR` does not walk.
+A planet whose memory names the viewer (the joiner case above) or a civ the
+galaxy does not hold keeps its live owner and population, with the same
+fields taken out. A planet is left live when the viewer has citizens on it or
+its `PLPR` does not walk.
 
 Nothing is added or removed, so a view keeps every object id, system and
 planet. It passes `screen_submission`'s galaxy check, the high-water id is
@@ -917,8 +1126,8 @@ system-dropping `project_blob.py` above could not do.
 
 The referee projects each civ after the tick and publishes a view only for a
 civ whose view differs (`publish(..., views=)`, recorded under `views` on the
-galaxy document or in `state.json`). The relay's turn route sends a seated
-caller to its own view; `player_turn.served_blob` reads it from a folder store.
+galaxy document or in `state.json`). Every store and the relay serve a caller
+by `turn_store.served_copy`; `player_turn.served_blob` asks the store.
 Before the merge, `fog.restore` puts the authoritative planets back into each
 submission. A civ cannot order another civ's planet, so nothing is lost, and
 the merge then takes a fogged civ's orders exactly as an unfogged one's
@@ -928,22 +1137,67 @@ the merge then takes a fogged civ's orders exactly as an unfogged one's
 view of `d9` came up at turn 181, and client memory read GoodGuy's home planets
 as populations 8, 0, 8, 0, 10, 0, with the two later colonies unowned.
 
-[ ] **Confirm on screen that the map draws them**, and that the planet sphere's
-size follows population.
+[x] **Confirm on screen that the map draws them**, and that the planet sphere's
+size follows population. **Confirmed** (14 November 2026) on BadGuy's view of
+`d9` with the counters zeroed: the map draws GoodGuy's home system as
+remembered, populations 8, 0, 8, 0, 10, 0, with the two later colonies unowned
+and unnamed, and the sphere sizes follow those populations rather than the live
+ones. The sun reads last scouted at turn 34, and a planet's tooltip shows
+none of the live counters.
 
-[ ] **A view keeps the live header fields of a rewritten `PLPR`**: the output
+[x] **A view keeps the live header fields of a rewritten `PLPR`**: the output
 rates at `+4`, food and production counters, and, when the owner is
 unchanged, the facility list. Whether the stock client shows any of them for
-another civ's planet is not known.
+another civ's planet is not known. **Fixed** (14 November 2026): every colonised
+planet in a stale system is served as remembered, changed or not. The food
+store (`+15`), production progress (`+23`), recruitment rate (`+27`) and
+military store (`+32`) read 0, every citizen is a farmer of the remembered
+owner, and there are no soldiers, no facilities and an idle queue. The output
+rates, food store size and food per soldier stay, since they belong to the
+planet and the recon screen shows its base outputs. The manual's Planet-View
+screen covers only planets the player owns (`test_fog.py`).
 
-[ ] **A caller without a seat is served the whole turn.** Under `first-use`
+[ ] **A rival's planet in a system the viewer is in is served live**, counters,
+queue, soldiers and facilities included, and so is every other civ's `OWNR`:
+treasury, research, designs and its own `KNPL`. Whether the original server
+sent another civ's running state at all is not known; the client's screens
+show it only after a scan.
+
+[ ] **A remembered planet keeps four live bytes**: the byte between its soldiers
+and its facility list, the word after the facility list, and the governor id in
+the `PLNT`'s last `u32`. None is decoded.
+
+[x] **A caller without a seat is served the whole turn.** Under `first-use`
 that is every player before their first submission, and any signed-in user who
 asks. An older turn is also served whole, since views are kept for the current
-turn only.
+turn only. **Fixed** (13 November 2026): the referee publishes, beside each
+civ's view, `turn_store.PUBLIC_VIEW`, the turn with every civ's news withheld,
+and the relay sends a caller with no view of its own there. The store keeps the
+previous turn's views, so a launcher that asks for a turn as the next is
+published still gets its own, and the relay serves a turn whole only while it
+is current and was published with no views. Any other turn is refused
+(`test_relay_function.py`). The referee has to be restaged before the relay is
+deployed: a relay that refuses earlier turns while the referee still deletes the
+previous turn's views would stop a launcher caught in that window.
 
-[ ] **The folder store and `turn_server` do not enforce views.** A folder
+[x] **The folder store and `turn_server` do not enforce views.** A folder
 store's player reads the files directly, and `turn_server` serves every caller
-the turn.
+the turn. **Fixed** (14 November 2026): one rule, `turn_store.served_copy`,
+picks the copy for every store and the relay. A civ the views name gets its
+own; a roster civ they do not name gets the turn, which is its view; any other
+caller gets the view without news. A launcher reads through
+`served_turn`. `turn_server` takes the views as `POST /view/<n>/<civ>` before
+the turn, serves `GET /turn/<n>?civ=` by the rule and the referee's
+`?whole=1` whole, and a folder store keeps the previous turn's views as the
+relay does. The relay used to send a roster civ the views do not name to the
+view without news, which withholds that civ's own news; it follows the rule
+now, and the referee publishes the view without news whenever it publishes any
+view (`test_views.py`, `test_fog.py`, `test_relay_function.py`). The relay has
+to be redeployed for its half.
+
+`turn_server` has no authentication, so a caller who names another civ gets
+that civ's view, as it can already submit as any civ. A folder is readable
+whole by anyone who can open it; the views keep an honest launcher to its own.
 
 #### The trailing dword of every `KNPL` payload is unreliable
 
@@ -960,6 +1214,11 @@ or `0x09` in a client that played and `0xFF` in one that loaded, whatever the bl
 low bytes also vary between otherwise identical runs, and that is the only nondeterminism found
 anywhere in the format.
 
+**The dword is the last record's custom colour** (`KNPL` record `+32`, below). The record's
+constructor (`0x532E60`) never sets it, so a civ that never picked a colour carries whatever was
+in memory, and the reader forces the top byte to `0xFF` (`0x533365`). The record boundary is
+where the reader puts it: the colour is one `u32`, and the top byte is its alpha.
+
 Consequences. **Any blob comparison has to mask this dword**, or two honest computations of the same
 turn look different, which is exactly what a canonical hash must not do. The
 three-bytes-plus-a-top-byte split is suspicious enough that the record boundary may be off by one,
@@ -967,10 +1226,27 @@ with the final byte a flag in its own right. And it is worth sweeping the other 
 signature, which is cheap now that it is known: a field that changes between two otherwise identical
 runs, or whose top byte becomes `0xFF` after a load.
 
-[ ] `KNPL` is worth decoding properly rather than piecemeal, for this field. The second reason
+[x] `KNPL` is worth decoding properly rather than piecemeal, for this field. The second reason
 recorded here, that a `KNPL` still naming removed planets is why a fog-filtered blob fails to load,
 is **falsified**: its records are keyed by **civ** id rather than planet id despite the name, and
-dropping systems removes no civs. See "Filtering a galaxy" below.
+dropping systems removes no civs. See "Filtering a galaxy" below. **Decoded** (14 November 2026):
+`server/dev_tools/knpl.py` reads and writes the table whole, and every tracked fixture's 78 tables
+build back byte for byte (`test_knpl.py`). A record is the map key, then the members the reader
+`0x5332E0` walks: the civ's handle (the same id), the turn of first contact, the stance as a
+`u32`, a `u8` set on the declarer's side when war is declared, a `u16` and a `u8` set on the
+declarer's side in the war's first tick, an `i32` that is -1 until war and then 100, a `u16` set
+with them (149 in `d8`), a `u16` and a `u8` that read 0 everywhere, then the three display flags
+and the colour. First contact (`0x534F90`) passes the current turn and the opening stance: war
+under `waronly`, by team in a team game, else neutral.
+
+[ ] **Name the four war fields** at `+17`, `+19`, `+20` and `+24`. The captures place them on the
+declarer's side and the war's first tick, which fits the manual's "declared the war and attacked
+first" reputation rule; the code that reads them is not found.
+
+[ ] **`canonical.py` masks only the last record's colour.** Every record's colour is unset until
+a player picks one, so a civ that meets its second rival in a tick carries unset bytes in a record
+that is not the last, and a recomputed turn can differ there. Masking every record's colour changes
+the stored hash of every galaxy with three or more civs, so it waits for a hash version.
 
 [x] **NOT A DATA-LOSS BUG. It is an unbounded re-grant exploit (measured September 2026).** This
 item previously read "BUG, DATA LOSS, confirming the customisation popup overwrites server-restored
@@ -1081,13 +1357,26 @@ premium 1   waronly 1     autoattack 1
 
 **`primetime` and `primetime_turnlength` are a scheduled fast window.** A galaxy could run at its normal slow rate most of the day and switch to a much shorter turn during peak hours, early evening, when most players are home and want to see things happen. `primetime` is the `(start, end)` pair and `primetime_turnlength` the rate inside it; all three read `-1` here, meaning unused. Not needed for single-player or AI work, recorded because a faithful server has to implement it and nothing else documents it.
 
-[ ] **Not yet mapped to behaviour:** `speed`, `density`, `rank`, `startticks`, `premium`, `score_breakeven`, `hse_multiplier`, `colonymodule_multiplier`.
+[x] **Not yet mapped to behaviour:** `speed`, `density`, `rank`, `startticks`, `premium`, `score_breakeven`, `hse_multiplier`, `colonymodule_multiplier`. **Mapped** (14 November 2026) from the callers of `get_setting` and the original site's galaxy pages in the wayback mirror; the index follows each name:
+
+- `speed` (1): a speed-galaxy flag, read as a byte at 18 sites. In a speed galaxy the turn-length refresh `0x52D0E0` takes its length from `SpeedTicks.txt` beside the client or at `c:\`, 3600 by default, and timers shorten: 50 becomes 25 at `0x55C720`, and `0x54B166` halves a value. The early-game window in which battle earns no reputation (`0x518480`) applies only when it is 0.
+- `density` (9): selects a column of five tables at `0x767F08` for the galaxy generator (`0x4D25A0`, beside `GalaxyNebula`): 0 gives (8, 10, 1, 3, 11), 4 gives (2, 3, 2, 6, 5). What each of the five controls is not traced.
+- `rank` (6): the player ranks allowed in, (0, 999) for all; the site showed (0, 0) as "Unranked Players Only". A minimum above 0 makes the galaxy ranked, which the welcome text states (`0x546430`). Below content version 170, a ranked galaxy or one with more than one team offers a new civ the homeworld and trait prompts.
+- `startticks` (12): a fast opening, (tick, seconds): before that tick the refresh uses the shorter turn when it is above 60 (`0x52D497`).
+- `premium` (26): premium features for every seat. From content version 170 it alone decides whether a new civ is offered the homeworld and trait prompts (`0x537C80`, `0x537D00`), and it gates custom traits (`0x413AA0`), the hyperspace energy grid screen (`0x4254D0`) and doctrines in the research table (`0x54A970`).
+- `score_breakeven` (27): the bias on the score ratio, the enemy's score times (100 - breakeven) / 100, in battle (`0x51ED50`) and the reputation rule (`0x518480`). The site's galaxies show 20 and 35.
+- `hse_multiplier` (30): scales hyperspace energy by value / 100 (`0x5251E0`).
+- `colonymodule_multiplier` (28): multiplies the colony module's price, which grows with what the civ holds (`0x516580`; the design screen `0x4408A0` shows it).
+
+Our galaxies carry `speed` 0, `density` 0, `rank` (0, 999), no `startticks`, `premium` 1, `score_breakeven` 20 and both multipliers at 100.
+
+[ ] **The `GLOB` loader also writes settings.** `0x52DA20` sets the content version and settings 0, 1, 2, 4, 5, 7 and 8 (`name`, `speed`, `team`, `sandbox`, `2d`, `maxusers`, `turnlength`) from values it reads, some only past a `GLOB` version. Which versions carry them, and whether `GSET` or `GLOB` wins at load, is not traced. `set_turnlength.py` writes `GSET` alone and is honoured, so for `turnlength` `GSET` wins or `GLOB` agrees. A tool that changes any of the others writes both until this is settled.
 
 **`civilization_changes` is the civ-trait dialog's budget**, confirmed October 2026. Settings live in a vector in registration order, read by `get_setting(index)` at `0x004D4320`; `civilization_changes` is index 25. Its two readers are `0x00498F30`, which returns the budget less the clicks spent and feeds both the dialog's "You have N changes available" line and its OK handler, and `0x00537D00`, which marks a new civ's traits as already chosen (`Owner:360` = 1) when the value is negative. A turn-0 save with the value raised from 5 to 7 opened the dialog reading "You have 7 changes available".
 
-[ ] **`corruption_multiplier = 100` is the first handle on corruption we have.** Corruption has resisted location in memory entirely, see the memory report, and here is a galaxy-level knob for it. Changing it and watching what moves is a far cheaper search than diffing planets, and it is the same trick that finally located `Planet:368`: make the thing vary.
+[x] **`corruption_multiplier = 100` is the first handle on corruption we have.** Corruption has resisted location in memory entirely, see the memory report, and here is a galaxy-level knob for it. Changing it and watching what moves is a far cheaper search than diffing planets, and it is the same trick that finally located `Planet:368`: make the thing vary. **Answered:** the corruption function `0x0053A0D0` scales its result by `corruption_multiplier` / 100 (`docs/Fast_Sim_Plan.md` §5b).
 
-- [ ] **The first non-sandbox galaxy turns `waronly` off.** `waronly = 1` allows no alliances, which is what the sandbox galaxy is for. Neither `galaxy_tool.py` nor `make_multiplayer_galaxy.py` writes `GSET`, so a new galaxy keeps whatever its generated blob carries. Decide `sandbox` at the same time: it is the fifth `GSET` entry, and `GetGameOption(4)` gates the client's build-up protection in the declare-war validator at `0x004BDE50`, 300 turns from `0x0076F378`. The original Newbie Sandbox Galaxy ran 10-minute turns, so 300 turns was about two days; at 4-hour turns it is 50 days. The client enforces protection only in its UI, and `merge_orders.py` refuses diplomacy outright, with a note naming each treaty and stance it dropped. Done when a non-sandbox galaxy runs with `waronly = 0`, an alliance between two civs survives a tick, and its `sandbox` value is chosen on purpose.
+- [ ] **The sandbox turns `waronly` off** (Robert, 14 November 2026: the sandbox will not be war-only). `waronly = 1` allows no alliances. Neither `galaxy_tool.py` nor `make_multiplayer_galaxy.py` writes `GSET`, so a new galaxy keeps whatever its generated blob carries. Decide `sandbox` at the same time: it is the fifth `GSET` entry, and `GetGameOption(4)` gates the client's build-up protection in the declare-war validator at `0x004BDE50`, 300 turns from `0x0076F378`. The original Newbie Sandbox Galaxy ran 10-minute turns, so 300 turns was about two days; at 4-hour turns it is 50 days. The client enforces protection only in its UI, and `merge_orders.py` refuses diplomacy outright, with a note naming each treaty and stance it dropped. Done when the sandbox runs with `waronly = 0`, an alliance between two civs survives a tick, and its `sandbox` value is chosen on purpose.
 
 **`turnlength` drives the game's clock, and the engine re-applies it AT EVERY TURN BOUNDARY.** A galaxy set to 75 was observed writing 75 back over a driven 15 at each boundary, so a galaxy configured above the floor runs at its configured rate with nothing driving it, `ai.py --drive` is only needed to go faster than the game wants to.
 
@@ -1336,7 +1625,7 @@ All three are called in turn from the main loop at `0x00579C3D`, and each also w
 
 **`Owner:384` is the length of the civ name, not a count of records.** The chosen name is a VC9 `std::string` at `session+0x1A0`, whose size field is `session+0x1B4`, so `OWPR` is `138 + Owner:384` bytes because the name's characters are written into it. `0x00538470`, the civ's display name, returns that string when the length is non-zero and the player name otherwise. Prompt 225 is therefore offered until a name has been chosen. Measured across saves: `testname4` stores 9. Writing the length without the characters does silence the prompt, and it is still the wrong fix, because it fabricates a name. Returning from `0x0056E700`, one byte, silences it without fabricating anything; a patch did that for the player client until the referee could carry the dialog's choice.
 
-**Prompt 225's OK stores three things through `0x00579230`:** the name, the "Reveal True Player Name" checkbox and the coat-of-arms id. Online it sends them as an `ACNC` message and changes nothing locally. Offline it trims spaces and tabs, then refuses a name outside 3 to 30 characters ("Civilization Name needs to be between 3 and 30 characters long") or one that matches another civ's player name or chosen name ("A similar Civilization Name already exists"). The match ignores case: `0x00404B30` upper-cases both names with `toupper` before comparing, and the civ's own player name is not checked. A name it accepts goes to `civ+0x1A0`, the checkbox to `+0x19D` and the id to `+0x1C0`. The dialog also has a "Decide Later" button.
+**Prompt 225's OK stores three things through `0x00579230`:** the name, the "Reveal True Player Name" checkbox and the coat-of-arms id. Online it sends them as a `CNCA` command and changes nothing locally. Offline it trims spaces and tabs, then refuses a name outside 3 to 30 characters ("Civilization Name needs to be between 3 and 30 characters long") or one that matches another civ's player name or chosen name ("A similar Civilization Name already exists"). The match ignores case: `0x00404B30` upper-cases both names with `toupper` before comparing, and the civ's own player name is not checked. A name it accepts goes to `civ+0x1A0`, the checkbox to `+0x19D` and the id to `+0x1C0`. The dialog also has a "Decide Later" button.
 
 **`OWPR` (version 19) ends with those three fields.** `0x0053B230` writes them last: the name as a `u32` length and its characters, the checkbox as one byte, the id as an `i32`, −1 for none. Every civ in the local saves and sandbox captures ends `00 00 00 00 | 00 | ff ff ff ff`: no name, player name hidden, no arms.
 
@@ -1409,7 +1698,7 @@ Two things cost time here and are worth passing on:
 * **Patching the two obvious sites did nothing.** Only #20 and #27 write the immediate straight to memory; the rest load 60 into a REGISTER first (`mov ecx, 60 ; mov [0x0080AA08], ecx`), which does not match a search for `mov [addr], imm`. The live value kept coming up 60 on a client whose patched bytes verified correct on disk.
 * **Read the RUNNING process to tell the two failures apart.** "The patch does not work" and "the patch is not where I think it is" present identically. Reading the bytes back out of the live process settled it in one step.
 
-[ ] The same function also carries an **upper** bound, `cmp ebx, 0xA8C0` (43,200 = 12 hours) at `0x0052D34F`. Untouched, and presumably the longest turn the original game offered.
+[x] The same function also carries an **upper** bound, `cmp ebx, 0xA8C0` (43,200 = 12 hours) at `0x0052D34F`. Untouched, and presumably the longest turn the original game offered. **Not a limit on `turnlength`.** The compare sits in the speed-galaxy branch of `0x52D0E0` and tests the length read from `SpeedTicks.txt`: above 12 hours the file's second value becomes the turn length, and `[0x80AA04]`, which `GLOB` saves, marks the speed phase. A galaxy with `speed` 0 never reaches it, and the normal path from `0x52D497` shows no upper bound.
 
 ### Patches 28–31, Setup and renderer messages drop the old host (1,571 bytes, October 2026)
 
@@ -1434,7 +1723,7 @@ Each replacement is written into its original's slot and the remainder is NUL-fi
 
 **CONFIRMED:** a patched `CosmicSupremacy_TestBed.exe` started with no arguments from a non-administrator account shows the new text in the setup failed dialog.
 
-[ ] Patch 31 is verified by byte comparison and by formatting the patched string, not yet on screen. It needs a client whose `CreateDevice` fails.
+[x] Patch 31 is seen on screen (14 November 2026). A scratch copy of the patched TestBed with the success branch at `0x005728D0` (`74 4F`, `je 0x00572921`) NOPped takes the `CreateDevice` failure path on a working machine. Its dialog reads `Failed to initialize the Renderer.`, `DirextX CreateDevice returned an unknown error: 00000000`, then the patched paragraph: attach the saved file to an issue at the tracker URL with the latest log file, saved at the client's `log.txt` path. No host appears in it. The forced copy is a probe only and never ships.
 
 ### Patches 32–35, Main window opens 10% larger (16 bytes, October 2026)
 
@@ -1756,8 +2045,9 @@ Corrected:
 ### A save without a remote thread (follow-up, October 2026)
 
 The launcher makes the client save by injecting a call to `SaveGame` in a remote thread
-(`client/dev_tools/trigger_save.py`). That is the shipping path for the public beta. The route
-that removes the remote thread is a resident handler in the player client, and it is not built.
+(`client/dev_tools/trigger_save.py`). That was the shipping path for the public beta. The route
+that removes the remote thread is a resident handler in the client, and every shipped client now
+carries one.
 
 What bounds it:
 
@@ -1768,18 +2058,22 @@ What bounds it:
 - `SaveGame` is `ret 8`, ignores `this`, and is synchronous: the same three facts the injected
   stub relies on.
 - `.text` has a 3,948-byte run of padding at `0x006D2094` that can hold the stub.
-- The launcher half exists: `client/dev_tools/trigger_save_message.py` posts a registered window
-  message with `PostMessageW`, and `game_cycle.trigger_save` uses it when `CS_SAVE_VIA_MESSAGE`
-  is set. With a stock client the message reaches nothing.
+- The launcher half is `client/dev_tools/trigger_save_message.py`, which sends the registered
+  window message, and `game_cycle.trigger_save` uses it. A stock client ignores the message.
 
-- [ ] **A player build saves on a posted message.** The beta keeps the injected save. Done when a
-  player build saves on the posted message, a real capture lands through it, and
-  `CS_SAVE_VIA_MESSAGE` is made the default.
+- [x] **A player build saves on a sent message** (14 November 2026). `patch_save_message.py`
+  hooks `AfxWndProc` at `0x00654892` and puts the stub at `0x006D20A0`. The stub answers the
+  registered message `CosmicSupremacyResurgenceSave` by calling `SaveGame(wParam, "resident")` on
+  the client's own main thread and returns its result. `build.ps1` applies it to every client it
+  stages, and `release/tests/test_save_handler_patch.py` pins it. The launcher sends the message with
+  `SendMessageTimeoutW`, so it knows whether the save ran. `CS_SAVE_VIA_MESSAGE` now defaults to
+  the client's own answer: the message path when the running exe carries the handler, the
+  injected save otherwise. `1` or `0` forces either one. A patched TestBed on
+  `SinglePlayerGalaxy.dat` answered both a direct send and `game_cycle.trigger_save` with
+  `SaveGame` returning 1, and both captures reached `cs_server` (12,412 bytes, turn 0).
 
-The work left is the stub plus a window-procedure hook that routes the registered message to it,
-written as a `patch_*.py` in the existing client patch step and signed with the rest. A resident
-stub and a window-procedure hook are themselves a pattern antivirus heuristics watch for, so this
-moves the sensitive act into a signed static binary rather than removing it.
+A resident stub and a window-procedure hook are themselves a pattern antivirus heuristics watch
+for, so this moves the sensitive act into a signed static binary rather than removing it.
 
 ### One game process per machine, and what the lock does not know
 
@@ -1793,14 +2087,20 @@ player mid-turn cannot afford for it not to; a player's serve refuses at once. T
 nothing stops a tool calling `Popen` itself, and every path in this project goes through `launch`. On
 separate machines the problem does not exist, which is why it survived this long unnoticed.
 
-[ ] **The lock records who last claimed the client, not who is using it.** `take_client_lock` clears
-a stale lock by asking whether the holder's pid is alive, which was written for a holder that died
-mid-hold, since a legitimate hold lasts a whole turn and a timeout would break it. A holder that
-exits normally and deliberately leaves the client running produces the same stale lock, and the next
-tool through is waved past it. Seen live: a script that opened a galaxy for inspection finished, left
-the client up, and left a lock naming a dead pid while other work was still in flight on that
-machine. A free lock and a free machine are independent facts, and the tooling cannot tell them
-apart.
+- [x] **The lock records who last claimed the client, not who is using it.** `take_client_lock`
+  cleared a stale lock by asking whether the holder's pid is alive, which was written for a holder
+  that died mid-hold, since a legitimate hold lasts a whole turn and a timeout would break it. A
+  holder that exits normally and deliberately leaves the client running produced the same stale
+  lock, and the next tool through was waved past it. Seen live: a script that opened a galaxy for
+  inspection finished, left the client up, and left a lock naming a dead pid while other work was
+  still in flight on that machine. **Fixed** (14 November 2026): `launch` writes the pid of the
+  client it starts on a second line of the lock, `client <pid>`. A lock whose holder has exited is
+  stale only when that client has exited too. While it runs the client was left open: another
+  purpose is refused with the holder, its purpose and the client named, `close_client` refuses it,
+  and only the purpose that left it takes it over, which is how the referee recovers from its own
+  crash. `python game_cycle.py --close` closes a client left open once nobody is using it, and
+  still refuses a live holder. A lock written before this has no client line and is treated as
+  before (`server/tests/test_client_lock.py`).
 
 ### Conclusion (corrected)
 
@@ -1863,7 +2163,7 @@ the same idiom as the order object's `+28`/`+52` list heads.
 **Drafting is FREE below content version 150.** The gate is `[0x0080AA00] >= 150`;
 under it the engine skips the whole cost block.
 
-[ ] **HAZARD, `CommitPopulation` auto-conscripts any population above `space/10`.**
+**HAZARD, `CommitPopulation` auto-conscripts any population above `space/10`.**
 Anything calling it must expect the citizen vector to shift underneath a stale index,
 which is why `actions.conscript` re-reads the list live rather than trusting the
 snapshot.
@@ -1906,9 +2206,12 @@ What is left for after the beta is kept here.
   describes a ruler's influence over a planet's population growing each turn; whether the citizen
   owner field itself ever changes to the planet's owner is not measured.
 
-- [ ] **Nothing checks that a submitted order is legal**, only that it is the player's own. A
-  technology the civ cannot research, or a queue entry it cannot afford, is copied as given. Done
-  when the merge applies the rule the UI enforces for each order type it accepts.
+**The merge checks that an order is the player's own, not that the UI would allow it.** A
+technology the civ cannot research, or a queue entry it cannot afford, is copied as given. The
+client enforces those rules itself, so only an edited client or a memory edit gets past them,
+and the merge never takes a civ's credits or stocks from a submission: the referee charges
+hurries, trades and treaty sums itself. Checking every order type is not planned; it is taken up if cheating shows up in a galaxy
+(Robert, 13 November 2026).
 
 - [x] **Logging in is played through the live relay.** The relay knows a player by uid, and
   creating an account or linking Google keeps the guest's. On 4 November 2026 an email login
@@ -1925,11 +2228,25 @@ What is left for after the beta is kept here.
   relay refuse a token whose provider is `anonymous`, and the launcher shows "log in to play".
   It ships off; the sandbox still allows guests.
 
-- [ ] **The sandbox still lets guests in.** A guest is warned before it joins or plays, once a
+- [x] **The sandbox still lets guests in.** A guest is warned before it joins or plays, once a
   day, that galaxies will soon be played by account only (`GUEST_ONLY_TEXT` in the launcher).
   Done when `seat_tool.py firebase://cs-resurgence/sandbox guests refuse` is set, after the operator view shows
   no seated guests, and the launcher update that follows rewords the warning to say guests are
-  refused.
+  refused. Set on 12 November 2026 with `--anyway` (Robert): every seated civ on the roster
+  signs in with Google, and the one seat the check stopped on, Sygor, is not on the roster and
+  has not submitted since sign-ins were recorded. The bot civs submit with the operator's
+  credentials, not through the relay, and are not affected. The reworded warning is in v0.6.0.
+
+- [x] **The merge parses the whole blob again for nearly every read.** Each accessor in
+  `merge_orders.py` and `news.py` calls `sp.parse_blob` itself, so one merge of a 38 KB test blob
+  parses it 83 times (13 November 2026, `test_admirals_diplomacy_merge.py` under `cProfile`).
+  v0.6's display, message and news reads added about a dozen, and the admirals and queues merge
+  tests now take over 30 minutes. A live tick is still dominated by the game client. Done when
+  a merge parses each blob it holds once per change, and both tests run in a few minutes.
+  **Fixed** (`save_parser.parse_blob`, 14 November 2026): a `bytes` blob's tree is cached by its
+  content, the last 16 kept, with the `Section` objects shared and never changed by a caller.
+  One merge of the test blob went from 83 parses to none beyond the first, the admirals test
+  from 72 minutes to 65 seconds and the queues test from 51 minutes to 49 seconds.
 
 - [x] **A guest's seats follow its install to an existing account.** On login the launcher
   posts both the guest's and the account's tokens, and the relay moves each seat and each
@@ -1969,8 +2286,15 @@ What is left for after the beta is kept here.
   publish. Still refused: an admiral on a fleet. Built on the UI's word, not a save: a peace
   binding for 50 turns and an alliance for 100, a credit lump sum as one `u32`, and no war while
   a cease-fire or peace binds.
-  - [ ] An admiral made in the client UI and a treaty answered in it go through a live galaxy
-  - [ ] A per-turn credit payment is seen moving after an accepted trade
+  - [x] An admiral made in the client UI and a treaty answered in it go through a live galaxy
+    (13 November 2026, sandbox turns 166 to 168): tmog66 made admiral 337 "scout2a" and gave it a
+    ship, and proposed trade 338 to guest-test; guest-test accepted it on turn 167, and turn 168
+    holds it active with start 167 and length 5. No refusal on either turn.
+  - [x] A per-turn credit payment is seen moving after an accepted trade (13 November 2026):
+    guest-test, idle, gained 100 credits a turn from 163 to 167 and 101 on turn 168, the first tick
+    of trade 338's 1 credit a turn. The payer's side is not separable from tmog66's own spending,
+    and the trade running out after 5 turns is assumed, not seen: the game's tick ends it, and
+    no test covers a submission merged after a treaty ends.
 
 - [x] **Governors run through the live referee.** Measured in Single Player and merged in
   `test_governors_merge.py`. On the sandbox galaxy (2 November 2026, turns 97 to 98), Beta
@@ -1993,6 +2317,66 @@ What is left for after the beta is kept here.
   which. Before the deadline Play stays live, since it reopens the game to change the orders
   sent, and a stopped or unreachable galaxy keeps it, since the relay takes orders until the turn
   changes. `test_turn_busy.py`; not yet seen on screen.
+
+- [ ] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
+  shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in
+  `site/patches.py`). The launcher reads the relay's listing (`GET /`, `galaxy_directory`), but
+  that route needs a sign-in and sends no CORS header, so a page on cosmicresurgence.com cannot
+  read it. Decided (Robert, 14 November 2026):
+  - the referee publishes a small public file each tick, and the page reads that; the relay
+    gets no route without a sign-in;
+  - the panel lists each open galaxy's title only, with no links; the file's rows leave room
+    for links, player counts and descriptions later;
+  - the sandbox is listed, and is the only galaxy for now.
+
+  Done when the panel on cosmicresurgence.com lists the sandbox by title from that file, and
+  keeps the "Coming soon" note when the file cannot be read or lists nothing.
+
+  Built in v0.7: `referee_worker` calls `public_listing.publish` after each tick, which writes
+  `public/galaxies.json` (`{"galaxies": [{"title": ...}]}`, open galaxies only, cached five
+  minutes) to the store's bucket; `beta_storage.rules` lets anyone read that one object; the
+  panel holds the note and `site/overrides/scripts/galaxies.js` replaces it with the titles.
+  `test_public_listing.py` checks the rule on the emulators, and the script was seen filling
+  the panel from a local stand-in. Left before it shows live:
+  - [ ] Deploy the storage rules: `firebase deploy --only storage`.
+  - [ ] Set the bucket's CORS: `gcloud storage buckets update
+    gs://cs-resurgence.firebasestorage.app --cors-file=server/beta_storage_cors.json`.
+  - [ ] Restage the referee (release step 10), so it publishes the file.
+  - [ ] Deploy the site, then confirm the panel lists the sandbox.
+
+- [ ] **The operator page shows when players have voted to end a galaxy** (Robert, 14 November
+  2026). Players may vote to restart the sandbox; the operator decides, so the page only shows
+  the count. Done when a vote cast with the client's "vote to end galaxy" button reaches the
+  referee through a submission, and `operator_view` shows each galaxy's votes against its
+  seated civs. Depends on decoding the button (Memory report, **"vote to end galaxy"**).
+
+- [x] **The home page carries news items.** The home page is `site/overrides/game_news.php.html`,
+  served at `/`, and holds one post, "Welcome to Resurgence" (13 September 2026). Done when a
+  new item can be added with a date, newest first, without editing the archived markup by hand.
+  Each item is a file in `site/news/`, `YYYY-MM-DD-anything.html` with the title on its first
+  line; `stage.py` renders them newest first at the home page's `<!-- news items -->` marker
+  (`site/news.py`, `site/tests/test_news.py`, `site/README.md`). The welcome post moved there
+  and renders as before.
+
+- [x] **The launcher shows a news banner below the Multiplayer button** on the Play page
+  (`#modes` in `release/webui/index.html`). It is not linked to the home page's news: each is
+  written on its own. The launcher reads the line from a small file on cosmicresurgence.com, so
+  a line changes with a site deploy, not a release (Robert, 14 November 2026). Done when the
+  banner shows the current line as plain text, shows nothing when there is none, and a
+  launcher that cannot reach the site still opens. The new request is recorded in the Privacy
+  Checklist. The launcher reads `site/overrides/launcher_news.json` (`{"text": ""}` for none)
+  two seconds after it opens and hourly after, off the UI thread; a failed read is logged and
+  keeps the last line. The page draws the line inside the Multiplayer row, as text
+  (`test_launcher_news.py`, in `run_all.ps1`). Seen on the Play page served locally, not yet
+  in a built launcher. The Privacy Checklist's PRIV-2 IP item names the request; its line was
+  edited by hand to match `build_ops_checklist.py`, since the checklist sources are not on
+  this machine to regenerate from.
+
+- [x] **A release step asks whether to update the home page news or the launcher banner.** One
+  step in `docs/DEVELOPMENT.md`'s release checklist, before the site deploy at step 9, asking
+  about each separately, since they are not linked. Both are site files, so step 9's deploy
+  carries either change. Added once both of the items above exist. It is part of step 9, so
+  step 10 keeps its number.
 
 **Measured in one Single Player session at turn 0 (October 2026,
 `server/tests/fixtures/tier4`):**
@@ -2160,8 +2544,8 @@ treaty list), so each layout below is the writer's and reader's, checked only fo
 - **A civ's stance** toward each civ it has met is in its `KNPL` v12: a `u32` count, then a
   36-byte record keyed by the other civ's id. The stance (0 neutral, 1 war, 2 cease-fire, 3
   peace, 4 alliance) is the `u32` at record `+12`: it reads 3 in `control_fork_played.dat` and 1
-  in `war_fork_played.dat`, the same fork after a declaration of war. The rest of the record is
-  not decoded.
+  in `war_fork_played.dat`, the same fork after a declaration of war. The whole record is in
+  `server/dev_tools/knpl.py`.
 - **`waronly`** (GSET index 29) reads in the client as two things: first contact sets the stance
   to war (`0x534FF3`), and the diplomacy screen's context menu adds "Propose New Treaty" greyed
   out (`0x4425BF`). The second does not hold in the UI: on `control_fork_played.dat`, `waronly
@@ -2189,8 +2573,10 @@ layout read off the client above held.
   is greyed out while the admiral commands a ship.
 - **A turn** leaves the admiral record as it was. The `SHPR` of the colony ship under "man ships
   fully" grew by 9 bytes in the tick, likely crew the rule brought aboard.
-- **Not measured:** an admiral on a fleet, since GoodGuy had no two ships together; the other
-  choices in each rule; and the other rule types.
+- **An admiral on a fleet** (9 November 2026, `fixtures/admirals` `af0` and `af1`, DemoPlayer's
+  fleet 202 on `tier5/f1`): assigning admiral 203 wrote its id into the `FLET`'s own `DYNO`, the
+  `u32` after the has-orders byte as for a ship, and the `ADML` counts one command, the fleet.
+- **Not measured:** the other choices in each rule, and the other rule types.
 
 **Measured in one Single Player session on 27 and 28 October 2026
 (`server/tests/fixtures/diplomacy`):** diplomacy on `control_fork_played.dat` written with
@@ -2199,7 +2585,9 @@ with `set_blob_player.py` to answer. Every capture's GSET reads `waronly = 1`, s
 either ignores the setting on load or the capture rewrites it.
 
 - **`TRDT`** is the proposer's and recipient's civ ids, the kind (0 trade, 1 war, 2 cease-fire,
-  4 alliance; peace is likely 3), the status (0 proposed, 1 accepted, 2 declined, 3 at war), an
+  3 peace, 4 alliance, read from the client's tables), the status (0 pending, 1 binding, 2
+  declined, 3 non-binding, 4 canceled; a war is created at 3 and a binding treaty reaches 3 when
+  its length runs out, so 1 and 3 are both in force; `merge_orders.NON_BINDING` is that 3), an
   `i32` length (-2 until accepted), an `i32` start turn (-1 until accepted), the turn proposed,
   one deleted byte per party, then the proposer's demands and its offers.
 - **Proposing** adds a `TRTY` and raises `SAVE+0` to its id. A military alliance stores no length
@@ -2216,8 +2604,10 @@ either ignores the setting on load or the capture rewrites it.
   -1 and the turn twice, and sets both civs' stance to 1. The UI shows a civ at war in red,
   cease-fire in yellow and peace in green; grey before contact, likely stance 0.
 - **A turn** leaves the treaties as they were.
-- **Not measured:** peace and alliance acceptance, the per-turn payments over a turn, a treaty
-  running out, and the other item types.
+- **A per-turn payment** reaches the recipient on the first tick after acceptance (sandbox, 13
+  November 2026).
+- **Not measured:** peace and alliance acceptance, a treaty running out (assumed to work, since
+  the game's tick ends it), and the other item types.
 
 - [x] **Admirals and diplomacy are carried as measured** (`merge_orders.py`,
   `test_admirals_diplomacy_merge.py`). An admiral is judged like a governor: a new id, a printable
@@ -2229,13 +2619,23 @@ either ignores the setting on load or the capture rewrites it.
   `u32` count of 5 at the second research field `+55`, then a resource byte and a `u32` per
   resource) and credits, and refuses it when the payer is short. Refused: an admiral on a fleet,
   another civ's admirals, a treaty ended any other way, and a stance moved without a treaty.
-- [ ] **A rival's colour and its territory checkbox are lost at every turn.** The diplomacy
+- [x] **A rival's colour and its territory checkbox are lost at every turn.** The diplomacy
   screen's Change Color (right-click a civ) and the checkbox beside each civ, which shows or
   hides its sphere of control on the map, do not survive to the next served turn (Robert, 6
   November 2026). `merge_orders.py` carries only what it lists, so whatever the client saves for
-  them is dropped, and silently, since only a moved stance is named. Neither field is located:
-  the undecoded rest of the 36-byte `KNPL` record is the likely place, and the memory report's
-  open "change color" item is the same field. Both are the viewer's own display choices, so
+  them is dropped, and silently, since only a moved stance is named. Both are in the 36-byte
+  `KNPL` record, read off the client (writer `0x532F20`, reader `0x5332E0`): `+29` a `u8`, the
+  territory shown (the toggle `0x574930`), `+30` a `u8`, the rival's ships shown, `+31` a `u8`, 1
+  to colour the civ by stance and 0 to use `+32`, a `u32` colour as `B, G, R, A` (Change Color's
+  OK, `0x489B23`, through `0x5342D0`). Measured on 9 November 2026 (`fixtures/messages` `m3` to
+  `m6`): Change Color to green wrote `+31` 0 and `+32` `01 F8 0D FF`, ticking the territory box
+  wrote `+29` 1, and turning ship display off wrote `+30` 0, each in GoodGuy's record for BadGuy
+  only. The merge carries all four for the submitter's own records (`test_display_merge.py`). The constructor sets `+29` to 0, `+30` and `+31`
+  to 1. The player's own colour, territory and ships flag are `OWPR` fields at `Owner+0x210`,
+  `+0x214` and `+0x215`. Both are the viewer's own display choices, so
   carrying them needs no legality check beyond the record being the submitter's own. Done when
   a Single Player capture pair locates both fields, the merge carries them for the submitter's
   own `KNPL`, and a colour and a hidden territory set on one turn are still there on the next.
+  **Fixed** (13 November 2026): on the live sandbox tmog66 set guest-test to colour
+  0xF904E9 with territory and ships shown on turn 166, and turn 167 and tmog66's served view
+  both kept them, confirmed on screen by Robert.
