@@ -379,8 +379,12 @@ policy, which the agent replaces, so their choices show up as `orders` misses.
 | orders | 11,394 | 95.6% | 99.1% |
 
 What remains, by cause:
-- **Population history:** 364 misses in the referee galaxies, whose rewritten homeworlds
-  keep the history differently.
+- **Population history:** none since 14 November 2026 (497 before). The history's counter
+  spans the entries since the birth before last, the current window and the one before, not
+  the filled slots. Each tick's push drops the entry just past the counter, or in a birth's
+  tick the previous window's last when there is one, and leaves the slots beyond as they
+  were; a birth restarts the counter at the closing window's length plus 1. Fitted on all 494
+  misses, which the simulator's drop of the last slot made (`economy.push_history`).
 - **Credits:** 144 misses, all idle civs, 1 to 3 credits each.
 - **Research points:** 84 misses, idle-civ rounding and doctrine science effects.
 - **Food:** 55 misses, idle-civ rounding.

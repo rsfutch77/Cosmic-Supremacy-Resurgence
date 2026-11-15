@@ -715,10 +715,19 @@ def push_history(p, grew):
     pop = len(p.citizens)
     if p.pop_history is None:
         return food_capacity(pop)
-    older = p.pop_history[:HISTORY_SLOTS - 1]
+    # The counter spans the entries since the birth before last: the current
+    # window, unmarked, and the one before. The push drops the entry just past
+    # it, or in a birth's tick the previous window's last if there is one, and
+    # leaves the slots beyond as they were; a birth starts the counter again
+    # from the closing window.
+    old = list(p.pop_history)
+    window = sum(1 for w in old if w and not w & HISTORY_OLD)
+    earlier = any(w & HISTORY_OLD for w in old[:p.history_len])
+    drop = min(HISTORY_SLOTS - 1, max(0, p.history_len - 1 if grew and earlier else p.history_len))
+    older = old[:drop] + old[drop + 1:]
     if grew:
         older = [w | HISTORY_OLD if w else w for w in older]
     p.pop_history = [pop] + older
-    p.history_len = min(HISTORY_SLOTS, p.history_len + 1)
+    p.history_len = window + 1 if grew else min(HISTORY_SLOTS, p.history_len + 1)
     kept = [w for w in p.pop_history[:p.history_len] if not w & HISTORY_OLD]
     return food_capacity(math.ceil(sum(kept) / len(kept)) if kept else pop)
