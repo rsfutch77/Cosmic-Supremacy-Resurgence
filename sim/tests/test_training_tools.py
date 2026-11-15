@@ -85,17 +85,9 @@ def main():
     check('a film keeps a frame a turn', len(film['frames']), 20)
     check('a filmed game ends as the same game unfilmed', result['margin'], learn.play(job)['margin'])
     check('the film names the scored civ by the model', film['players'][film['me']], 'yardstick')
-    import matplotlib
-    matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    fig = plt.figure(figsize=film_.SIZE, dpi=film_.DPI)
-    film_.draw(fig, film, 10, film_.tops(film), film_.colours(film))
-    fig.canvas.draw()
-    check('a frame draws at the video size', fig.canvas.get_width_height(),
-          (int(film_.SIZE[0] * film_.DPI), int(film_.SIZE[1] * film_.DPI)))
-    plt.close(fig)
     page = viewer.page(film)
     check('the page carries the film', '__DATA__' not in page and '"frames"' in page)
+    check('and has the video layout the films are shot in', 'body.video' in page)
 
     print('events')
     job = assess.jobs_for(learn.YARDSTICK, 'field, source')[YARDSTICK_TAKES]

@@ -6,7 +6,9 @@ posture and research line over the game, and the game's events.
     py -3.14 -m sim.viewer FILM.json [-o PAGE.html]
 
 sim.film writes this page beside every film. The page is one self-contained
-file; `PAGE.html?turn=N` opens it at turn N.
+file; `PAGE.html?turn=N` opens it at turn N, `?video` in a 1280 by 720 layout
+without controls for sim.film, and `?theme=dark` or `?theme=light` sets the
+theme.
 
 - The map: planets in their owner's colour, sized by citizens, unowned ones
   hollow, homeworlds ringed; ships as small triangles. An event's mark stays
@@ -78,16 +80,19 @@ PAGE = r'''<!doctype html>
 <title>Game Viewer</title>
 <style>
 :root { --bg:#fbfbf9; --panel:#ffffff; --fg:#1d1d1b; --muted:#6b6b66; --line:#d9d9d2; --unowned:#a9a9a0; --sun:#e0b21b; --ring:#333; }
-@media (prefers-color-scheme: dark) { :root { --bg:#151514; --panel:#1c1c1a; --fg:#ececea; --muted:#9a9a94; --line:#33332f; --unowned:#66665f; --sun:#c99a12; --ring:#ddd; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#151514; --panel:#1c1c1a; --fg:#ececea; --muted:#9a9a94; --line:#33332f; --unowned:#66665f; --sun:#c99a12; --ring:#ddd; } }
+:root[data-theme="dark"] { --bg:#151514; --panel:#1c1c1a; --fg:#ececea; --muted:#9a9a94; --line:#33332f; --unowned:#66665f; --sun:#c99a12; --ring:#ddd; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui, sans-serif; }
-header { padding:12px 16px 0; }
+#app { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr); align-items:start; gap:12px; padding:12px 16px 16px;
+       grid-template-areas:"head head" "map bars" "map events" "strip strip"; }
+@media (max-width:820px) { #app { grid-template-columns:minmax(0,1fr); grid-template-areas:"head" "map" "bars" "events" "strip"; } }
+#head { grid-area:head; } #mapcard { grid-area:map; } #barscard { grid-area:bars; } #eventscard { grid-area:events; } #stripcard { grid-area:strip; }
 h1 { font-size:16px; margin:0 0 8px; font-weight:600; }
+#vturn { display:none; }
 .controls { display:flex; gap:8px; align-items:center; }
 .controls input[type=range] { flex:1; min-width:120px; }
 button, select { font:inherit; padding:3px 10px; }
-main { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr); gap:12px; padding:12px 16px; }
-@media (max-width:820px) { main { grid-template-columns:1fr; } }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; }
 svg { display:block; width:100%; height:auto; }
 .muted { color:var(--muted); }
@@ -99,28 +104,47 @@ h2 { font-size:13px; margin:2px 0 4px; font-weight:600; }
 #events li:hover { background:var(--line); }
 #events li.now { font-weight:600; }
 #events b { display:inline-block; width:3.2em; color:var(--muted); font-weight:400; }
-.strip { padding:0 16px 16px; }
 #strip { cursor:pointer; }
 #keys { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
 #keys fieldset { display:flex; flex-wrap:wrap; gap:4px 12px; margin:0; padding:4px 10px 6px; border:1px solid var(--line); border-radius:6px; }
 #keys legend { padding:0 4px; color:var(--muted); font-size:12px; }
 #keys span i { display:inline-block; width:12px; height:10px; margin-right:4px; vertical-align:-1px; }
 #keys svg.glyph { display:inline-block; width:16px; height:12px; margin-right:4px; vertical-align:-2px; }
+/* ?video: one 1280 by 720 frame for sim.film, no controls */
+body.video { width:1280px; height:720px; overflow:hidden; }
+body.video #app { width:1280px; height:720px; padding:10px 14px; gap:10px; align-items:stretch;
+                  grid-template-columns:470px 400px minmax(0,1fr); grid-template-rows:auto 420px minmax(0,1fr);
+                  grid-template-areas:"head head head" "map bars events" "strip strip strip"; }
+body.video h1 { margin:0; font-size:17px; }
+body.video #vturn { display:inline; margin-left:12px; color:var(--muted); font-weight:400; }
+body.video .controls { display:none; }
+body.video #map { height:368px; }
+body.video #eventscard, body.video #stripcard { overflow:hidden; }
+body.video #events { max-height:none; }
+body.video #events li { cursor:default; }
+body.video .stripbody { display:flex; gap:10px; align-items:flex-start; }
+body.video #strip { flex:1; min-width:0; }
+body.video #keys { flex-direction:column; width:270px; margin-top:0; gap:4px; }
+body.video #keys fieldset { padding:1px 8px 3px; gap:1px 10px; font-size:12px; }
+body.video #keys legend { font-size:11px; }
+#veil { display:none; } body.video #veil { display:inline; }
 </style></head><body>
-<header><h1>__TITLE__</h1>
+<div id="app">
+<header id="head"><h1>__TITLE__<span id="vturn"></span></h1>
 <div class="controls"><button id="play">Play</button>
 <select id="speed" aria-label="speed"><option value="300">slow</option><option value="120" selected>normal</option><option value="40">fast</option></select>
 <input id="turn" type="range" min="0" value="0" aria-label="turn"><span id="label" class="muted"></span></div></header>
-<main>
-<section class="card"><svg id="map"></svg><div id="legend"></div></section>
-<section>
-<div class="card"><h2>Growth: citizens</h2><svg id="bar-citizens"></svg>
+<section id="mapcard" class="card"><svg id="map"></svg><div id="legend"></div></section>
+<section id="barscard" class="card"><h2>Growth: citizens</h2><svg id="bar-citizens"></svg>
 <h2>Science: techs completed</h2><svg id="bar-techs"></svg>
-<h2>Strength: fleet</h2><svg id="bar-strength"></svg></div>
-<div class="card" style="margin-top:12px"><h2>Events</h2><ul id="events"></ul></div>
-</section></main>
-<section class="strip"><div class="card"><h2>Choices</h2><svg id="strip"></svg><div id="keys"></div></div></section>
+<h2>Strength: fleet</h2><svg id="bar-strength"></svg></section>
+<section id="eventscard" class="card"><h2>Events</h2><ul id="events"></ul></section>
+<section id="stripcard" class="card"><h2>Choices</h2><div class="stripbody"><svg id="strip"></svg><div id="keys"></div></div></section>
+</div>
 <script>
+const q = new URLSearchParams(location.search);
+if (q.has('video')) document.body.classList.add('video');
+if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
 const D = __DATA__, F = D.film, frames = F.frames;
 const civs = Object.keys(F.names).sort((a, b) => a - b);
 const colour = c => civs.includes(String(c)) ? D.palette[civs.indexOf(String(c)) % D.palette.length] : 'var(--unowned)';
@@ -220,10 +244,10 @@ function stripBase() {
   }));
   for (let t = Math.ceil(first / 50) * 50; t <= last; t += 50)
     s += `<text x="${tx(t)}" y="${civs.length * ROW + 16}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.7">${t}</text>`;
-  return s + '<line id="cursor" y1="0" stroke="currentColor" stroke-width="1.5"/>';
+  return s + `<rect id="veil" y="0" height="${civs.length * ROW}" fill="var(--panel)"/>` + '<line id="cursor" y1="0" stroke="currentColor" stroke-width="1.5"/>';
 }
 strip.innerHTML = stripBase();
-const cursor = document.getElementById('cursor');
+const cursor = document.getElementById('cursor'), veil = document.getElementById('veil');
 cursor.setAttribute('y2', civs.length * ROW);
 strip.onclick = ev => {
   const b = strip.getBoundingClientRect(), x = (ev.clientX - b.left) * SW / b.width;
@@ -258,7 +282,8 @@ function go(i) {
   const f = frames[i];
   drawMap(i); drawBars(i); drawEvents(i);
   cursor.setAttribute('x1', tx(f.turn) + unit / 2); cursor.setAttribute('x2', tx(f.turn) + unit / 2);
-  document.getElementById('label').textContent = `turn ${f.turn} of ${last}`;
+  veil.setAttribute('x', tx(f.turn) + unit); veil.setAttribute('width', Math.max(0, SW - tx(f.turn) - unit));
+  document.getElementById('label').textContent = document.getElementById('vturn').textContent = `turn ${f.turn} of ${last}`;
 }
 slider.oninput = () => go(+slider.value);
 let timer = null;
@@ -271,7 +296,7 @@ function start() {
 }
 playBtn.onclick = () => timer ? stop() : start();
 document.getElementById('speed').onchange = () => { if (timer) { stop(); start(); } };
-const q = new URLSearchParams(location.search), want = frames.findIndex(f => f.turn >= +(q.get('turn') || 0));
+const want = q.has('frame') ? Math.min(+q.get('frame'), frames.length - 1) : frames.findIndex(f => f.turn >= +(q.get('turn') || 0));
 go(want >= 0 ? want : frames.length - 1);
 </script></body></html>
 '''
