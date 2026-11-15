@@ -693,8 +693,16 @@ soldiers to crew them its ships never fill. It is a probe, not a training oppone
 - [x] Capture a game with research completing: the four probes and the Beta galaxy
 - [x] Market trades as an order, priced by `merge_orders.market_total`; the referee settles
       them between ticks, so the engine tick has no market rule to capture
-- [ ] Find the inactivity rounding step: idle civs land 1 food off on some turns, and 5 of
-      72 recruiting planet-turns; the civilian share itself was the loyalty bonus (§5b)
+- [x] Find the inactivity rounding step: the engine's planet outputs (food `0x004F0800`,
+      production `0x004F0960`, income `0x004F0CE0`) each take the owner's idle percent
+      (`Owner+0x2C8`, 1 a turn) times their own share, 0.5 for food, a 32-bit 0.9 for
+      production and mining, 0.7 for income, the whole of it for recruitment, keep the percent
+      and its share of the amount as 32-bit floats, and round half away from zero, after
+      corruption taken the same way. `economy.percent_cut` does so
+- [ ] The idle recruiting planets still 1 food short come from corruption, not the idle step:
+      in two worked cases the engine's corruption must be under 1.69% and 1.16% where the
+      simulator has 1.70% and 1.18%, on idle civs. The rest of the 42 food misses are the
+      conquered planet's store size (population history) and doctrine captures
 - [x] Food, corruption, inactivity, births, the store size and recruitment (§5b)
 - [x] Production, mining, income and upkeep (§5b)
 - [x] Science, ship completion and hurrying (§5b)

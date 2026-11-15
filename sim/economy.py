@@ -7,6 +7,7 @@ every rule here reproduces the archive pairs exactly unless its comment says
 otherwise.
 """
 import math
+import struct
 
 from . import load as sl
 from . import state as st
@@ -72,8 +73,21 @@ HISTORY_OLD = 0x1000            # set on every entry older than a birth
 INACTIVITY_GRACE = 72           # turns after the civ was last active
 INACTIVITY_TURNS_PER_POINT = 2  # food loses half a point a turn, the tooltip a whole one
 IDLE_OUTPUT_PER_TURN = 0.009    # share of production and mining lost per idle turn
-IDLE_PERCENT_PER_TURN = 1.0     # the owner's idle percent (Owner+0x2C8) a turn, taken to be
-IDLE_INCOME_SHARE = 0.7         # of that percent income loses, from the engine (0x004F0CE0)
+IDLE_PERCENT_PER_TURN = 1.0     # the owner's idle percent (Owner+0x2C8) a turn
+IDLE_PRODUCTION_SHARE = 0.8999999761581421  # of it production and mining lose, a float (0x004F0960)
+IDLE_INCOME_SHARE = 0.699999988079071       # of it income loses, a float (0x004F0CE0)
+
+
+def f32(x):
+    """x as the 32-bit float the engine stores between steps."""
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def percent_cut(amount, percent):
+    """What a percent takes off an amount, as the engine works it: the
+    percent and its share of the amount each kept as a 32-bit float, then
+    rounded half away from zero."""
+    return R(f32(f32(percent) * amount / 100))
 
 
 def R(x):
@@ -170,8 +184,9 @@ def facility_cost(kind, built, civ=None):
 
 
 def corrupted(gross, corruption):
-    """Output after corruption, or with a loyalty bonus when that is positive."""
-    return gross - R(gross * -corruption / 100) if corruption else gross
+    """Output after corruption, or with a loyalty bonus when that is positive;
+    the engine keeps the percent and its share as 32-bit floats."""
+    return gross - percent_cut(gross, -corruption) if corruption else gross
 
 
 def rank(xp):
@@ -433,15 +448,25 @@ def idle_share(turn, active_turn):
                         * IDLE_OUTPUT_PER_TURN))
 
 
+def idle_percent(share):
+    """The owner's idle percent behind an output idle share."""
+    return round(share / IDLE_OUTPUT_PER_TURN) * IDLE_PERCENT_PER_TURN
+
+
 def after_idle(made, share):
-    return made - R(made * share) if share else made
+    """Production or mining after the idle cut, 0.9 of the idle percent."""
+    if not share:
+        return made
+    return made - percent_cut(made, f32(idle_percent(share) * IDLE_PRODUCTION_SHARE))
 
 
 def income_after(gross, corruption, share):
     """Income loses corruption, then 0.7 of the idle cut on what is left,
     each rounded, as the engine's planet income (0x004F0CE0) does."""
-    idle = share / IDLE_OUTPUT_PER_TURN * IDLE_PERCENT_PER_TURN / 100
-    return after_idle(corrupted(gross, corruption), IDLE_INCOME_SHARE * idle)
+    net = corrupted(gross, corruption)
+    if not share:
+        return net
+    return net - percent_cut(net, f32(idle_percent(share) * IDLE_INCOME_SHARE))
 
 
 def work(p, civ, corruption, share, g=None):
@@ -556,7 +581,9 @@ def inactivity(turn, active_turn):
 
 
 def after_inactivity(made, idle):
-    return made - R(made * idle / 100) if idle else made
+    """Food, science or recruitment after an idle percent: half the owner's
+    for food and science, the whole of it for recruitment."""
+    return made - percent_cut(made, idle) if idle else made
 
 
 def activity(g):
