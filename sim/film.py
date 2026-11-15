@@ -43,6 +43,10 @@ FPS = 12
 HOLD_S = 3                          # the last frame stays this long
 WIDTH, HEIGHT = 1280, 720
 START_S = 30                        # the most a browser may take to open the page
+CALL_S = 60                         # the most one DevTools call may take
+AWAKE = ('--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+         '--disable-backgrounding-occluded-windows',
+         '--disable-features=CalculateNativeWinOcclusion')    # a hidden page stops drawing otherwise
 BROWSERS = (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
             r'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
             r'C:\Program Files\Google\Chrome\Application\chrome.exe')
@@ -171,7 +175,7 @@ class Tab:
     plain WebSocket (the standard library has no client)."""
 
     def __init__(self, exe, url, folder):
-        self.proc = subprocess.Popen([exe, '--headless=new', '--disable-gpu', '--hide-scrollbars',
+        self.proc = subprocess.Popen([exe, '--headless=new', '--disable-gpu', '--hide-scrollbars', *AWAKE,
                                       '--remote-debugging-port=0', f'--user-data-dir={folder}',
                                       f'--window-size={WIDTH},{HEIGHT}', url],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -194,7 +198,7 @@ class Tab:
                 raise SystemExit('the browser did not open the page')
             time.sleep(0.1)
         ws = urllib.parse.urlparse(pages[0]['webSocketDebuggerUrl'])
-        self.sock = socket.create_connection((ws.hostname, ws.port))
+        self.sock = socket.create_connection((ws.hostname, ws.port), timeout=CALL_S)
         key = base64.b64encode(os.urandom(16)).decode()
         self.sock.sendall((f'GET {ws.path} HTTP/1.1\r\nHost: {ws.hostname}:{ws.port}\r\nUpgrade: websocket\r\n'
                            f'Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n')
@@ -252,7 +256,7 @@ class Tab:
             if hasattr(self, 'sock'):
                 self.call('Browser.close')
                 self.sock.close()
-        except (OSError, ConnectionError, RuntimeError):
+        except (OSError, RuntimeError):
             pass
         deadline = time.time() + 10
         while time.time() < deadline and self.running():
