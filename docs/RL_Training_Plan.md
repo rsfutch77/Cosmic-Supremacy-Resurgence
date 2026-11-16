@@ -137,6 +137,22 @@ What the roles found about the game:
   time, so it is not used here.
 - **Judging:** many seeds per match. gsbp's 4-seed evaluations moved by 0.15 between
   checkpoints and could not pick a model.
+- **Curriculum (staged training):** asked by the Chain of Command session, 15 November 2026.
+  Staging the task, easy skills first, answers exploration under sparse reward. Here the
+  scripted roles already carry the low-level skills (movement, crewing, waves, landings),
+  the reward is shaped each strategist step by dominance, and a 300-turn game costs about 2
+  seconds on a core. So a task ladder would mostly add hand-authored stages and promotion
+  suites for little gain. Where staging does fit:
+  - the opponents, not the task: training wins pass 95% against the fixed field by iteration
+    100, so the league of past copies and harder field types (M4) is the curriculum this
+    plan needs
+  - narrow skills the strategist must choose many decisions before they pay, such as the
+    scan techs in section 8: give them early in training, then take them away
+  - galaxy size, 2 civs before 4, if 4-civ games learn slowly
+
+  If stages are used, the Chain of Command session's rules apply: promote on a frozen
+  per-stage suite (`sim/assess.py`'s, not training reward), mix earlier stages back in from
+  the midpoint against forgetting, and keep shaping small
 
 Python 3.14 has numpy (2.3.5); the server venv the tests use does not. Training runs on 3.14
 once the simulator is checked on it.
