@@ -456,9 +456,10 @@ build or extend:
         three of the four best checkpoints beat the yardstick's +0.098: `m4_lr01_s1` +0.178,
         `m4_base_s0` +0.144 (last), `m4_lr01_s0` +0.090. `m4_base_s1` scores -0.005 and loses
         its homeworld in 28 of 100 held-out drawn games
-  - [ ] The learner still almost never takes a homeworld: 0 to 3 in each suite, where the
+  - [x] The learner still almost never takes a homeworld: 0 to 3 in each suite, where the
         yardstick takes 26 of 100 drawn and 30 of 70 on the Single Player galaxy. The three good
-        runs win 94 to 99 of 100 drawn games on population share, so the reward pays holding on more than conquest
+        runs win 94 to 99 of 100 drawn games on population share, so the reward pays holding on more than conquest.
+        The m6 runs take 41 to 80 of 100 on the field's drawn galaxies (section 8, scouting)
   - [ ] Training wins pass 95% by iteration 100 and training margin flattens at 0.17 to 0.20:
         the fixed field stops teaching. M4's league and harder types are the next opponents
   - [ ] The best checkpoint, picked on the 60 evaluation galaxies, is not the best on fresh
@@ -706,3 +707,28 @@ build or extend:
   - With these three fixes, on the assessment suites: the yardstick +0.231 to +0.248 on the
     field's drawn galaxies with 34 planets captured (28 before), +0.056 to +0.070 held out,
     +0.217 to +0.317 on the held-out Single Player games; `m4_lr01_s1` best barely moves
+  - [x] **Runs `m6_lock_s0` to `s3`** retrain with the mission lock, the three fixes and
+        600-turn games (four seeds, learning rate 0.01, 150 iterations, side by side in 8 hours
+        50 minutes; an iteration took 150 to 220 seconds). Assessed at 600 turns beside the m5
+        checkpoints, which were trained on 300. Mean of each run's best and last checkpoints
+        (eight models a row); margin, then homeworlds taken and lost a suite:
+
+        | Suite | m6_lock | m5_probe | Yardstick |
+        |---|---|---|---|
+        | Field, drawn (100) | +0.461; 61, 3 | +0.280; 25, 4 | +0.296; 48, 3 |
+        | Field, source (70) | +0.614; 36, 3 | +0.399; 15, 4 | +0.520; 38, 6 |
+        | Held out, drawn (100) | +0.174; 27, 16 | +0.059; 8, 20 | +0.029; 31, 17 |
+        | Held out, source (20) | +0.456; 7, 2 | +0.243; 4, 3 | +0.274; 9, 4 |
+        | Hard (43) | +0.190; 4, 5 | +0.107; 2, 7 | +0.018; 3, 6 |
+
+        Every m6 checkpoint beats the yardstick on the hard score. Planets captured on the
+        field's drawn galaxies barely change (126 against m5's 123); what changes is that m6
+        takes homeworlds. `m6_lock_s3` best is the strongest model so far: hard +0.364, won all
+        43, held out drawn +0.335 with 4 homeworlds lost
+  - [ ] m6 still overfits the field: +0.461 on its drawn galaxies against +0.174 held out, and
+        held-out 4-civ games score -0.04 to +0.24. Seven of the eight checkpoints lose 13 to 23
+        homeworlds in 100 held-out drawn games. Training wins reach 96 to 100%, so the fixed
+        field stops teaching; M4's league is next
+  - [ ] Best against last is still a coin flip: `m6_lock_s3` scores +0.364 best and +0.105
+        last on the hard suite, `s2` +0.073 best and +0.208 last. The hard scores of one setting
+        spread from +0.073 to +0.364
