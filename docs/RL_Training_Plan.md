@@ -264,6 +264,24 @@ build or extend:
   features, attention and an LSTM each scored within the seed gap or below it. The larger
   networks fit the maps they trained on and did worse on held-out ones. For CS: widen the
   galaxies and opponents before growing the network, and keep held-out galaxies as the test.
+- **A commander hierarchy did not pay either.** gsbp's Milestone 24 gave each division (a
+  headquarters and its units) an objective for one game hour: hold, the nearest enemy, take one
+  of the 3 best places, or keep the nearest held one. A division chose again when the hour ran
+  out, the place it was sent to take was held, or all its units routed. Each unit's options
+  also read its division's objective, which guided and did not order. Both levels trained
+  together from scratch on team credit. The pair's best models averaged +0.169 hard against
+  +0.142 without it, inside the seeds' gap of 0.061. The divisions chose hold 78% of the time
+  (17% of the options offered), units moved toward their objective less often than the options
+  allowed (10.7% against 19.4%), and on one seed the division level barely moved (KL 0.0001 an
+  update).
+  - [ ] Try a command structure here. A CS game runs 300 turns against Antietam's 20 to 30, so
+        an objective that outlives one decision has more to carry, and the mission head
+        dropping held orbits every 5 turns (section 8) is the failure it targets. The CS form:
+        the mission head gives each fleet a target that holds until its turns run out, the
+        planet falls or the fleet is gone, and the admiral reads it, scripted first and learned
+        in M5. Judge it as gsbp did, two seeds against the flat strategist's pair, and report
+        how often fleets act toward their objective. Watch the upper level's entropy and KL
+        from the first iterations, since gsbp's collapsed onto hold
 - **The coach paid.** A critic that sees both sides, for training only, beat the control by 0.2
   in mean margin. CS's coach already reads the full state.
 
