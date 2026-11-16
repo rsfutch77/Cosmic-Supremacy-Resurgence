@@ -473,6 +473,11 @@ build or extend:
       it has none, so `sim/galaxies.py` draws varied ones
 - [ ] What the simulator's open items cost a trained player on the client: income under
       reputation, and the 11 battle pairs of 64 that do not match
+  - [ ] Wormholes are not simulated, and the sim plan's checklist never listed them. The
+        techs (Wormhole Controller, Artificial Wormholes) and parts (Wormhole Generator,
+        Wormhole Infiltrator) are in the tables, but `sim/movement.py` has no wormhole travel
+        and `sim/orders.py` no create-wormhole order (`Ship:52` type 8, the client's `CNWH`
+        connects two). A strategist trained without them never learns their late-game reach
 - [ ] How long a game runs. Robert: run games until most planets are occupied, far enough to
       see who is about to run away with dominance, not to the end. Every game is 300 turns
       now. In 17 games of 1,200 turns (the yardstick against three strategies of the field,
@@ -496,6 +501,25 @@ build or extend:
         the outcome is plain, but a galaxy of passive players always runs to the cap
       - 300 turns with the expansion question settled first: whether the simulator's settling
         is slower than the client's has not been measured
+
+      Robert: smaller galaxies instead, which may also make wormholes less useful late. The
+      simulator does not model wormholes; the techs and parts are in its tables but nothing
+      moves through one. 24 games of 600 turns at each size, the yardstick against three of
+      the field on the same draws, share of planets owned (median):
+
+      | Systems a civ | Turn 100 | 300 | 600 | Reach 50% by 600 | Turn-300 leader leads at 600 |
+      |---|---|---|---|---|---|
+      | 3 to 6 | 20% | 36% | 39% | 11 of 24 | 19 |
+      | 4 to 8 | 16% | 28% | 31% | 5 of 24 | 15 |
+      | 6 to 12 (now) | 11% | 20% | 25% | 1 of 24 | 19 |
+
+      Smaller galaxies fill faster, but no size fills: ownership barely grows after turn 300
+      at any size, because the field stops settling (arm and defend build no colony ships,
+      and the war strategies switch to arm). Game time is the same at every size, 6 to 7
+      seconds for 600 turns. So the size of a galaxy moves how full it gets less than who
+      plays it, and the leader at turn 300 is the leader at 600 in 15 to 19 of 24 at every
+      size. Training only on small galaxies would also leave the strategist unused to the
+      Single Player galaxy's 16 systems a civ
 - [ ] How the strategist learns to scout before it attacks. Robert: a smart agent scans
       planets for turrets, or assumes there will be turrets, but it may need an incentive to
       learn that early, or it will take a long time to find. A scan needs Advanced Scanning and
@@ -514,3 +538,57 @@ build or extend:
         and a schedule that removes it
       - a cost for ships lost in attacks, so blind attacks cost something at once rather than
         only in the final margin
+      - Robert: the heuristic commander was taught to probe, sending an unarmed ship for a
+        battle report instead of scanning (`exterminate.py` R-XTM-09); the strategist may not
+        find that unled either
+
+      The first three are built, on fast-sim:
+      - The admiral counted turrets nowhere. A battle report's strength was firepower times
+        the enemy ships' hitpoints, so a planet held by turrets alone read as 0 and the next
+        wave went in, which is the turn-278 loss in the hard film. Every homeworld starts with
+        a light turret. `Player.odds_against` now sets the turns the target's defence takes to
+        kill the wave against the turns the wave takes to clear it, guns on ships and bombs on
+        the defence; warships without bombers score 0 against any turret. The defence is the
+        most a report there showed, the turrets of the newest planetary scan, and the ships
+        last seen in orbit
+      - A target with no report and no scan is handled by `UNKNOWN_DEFENCE`: `probe` (the
+        default) sends the picket scout into its orbit and holds the wave until the report
+        comes, `assume` takes two light turrets, `blind` takes none. After PROBE_PATIENCE turns
+        without a report the probe admiral assumes the turrets. One probe a target: a report
+        of any age counts as known, since the wave's own report shows what was added
+      - The war and mission heads read `target_known` (the share of the target's planets
+        whose defence is known) and `target_odds` (the fleet's best odds against one). Models
+        from before are padded with zero weights for them and play as they did
+
+      Measured before training, on the assessment suites (hard score; homeworlds taken on
+      the field's drawn galaxies):
+
+      | Admiral | Yardstick | m4_lr01_s1 best | m4_base_s0 last |
+      |---|---|---|---|
+      | Old | +0.098; 26 | +0.178; 0 | +0.144; 0 |
+      | Blind | +0.116; 25 | +0.179; 0 | +0.144; 0 |
+      | Assume | +0.087; 25 | +0.179; 0 | +0.144; 0 |
+      | Probe, once a target | +0.066; 24 | +0.203; 1 | +0.144; 0 |
+
+      The m4 learners barely fight, so the admiral hardly moves them. The yardstick loses some
+      margin on held-out galaxies under the probe (+0.121 to +0.056), with its opponents
+      using the same admiral and no longer throwing fleets at turrets.
+
+      **Runs `m5_probe_s0` to `s3`** (four seeds, learning rate 0.01, 150 iterations, side by
+      side in 2 hours 30 minutes) train with the probe admiral and the new inputs. Hard score,
+      best and last checkpoints: s0 +0.204 and +0.184, s1 +0.066 and +0.094, s2 +0.061 and
+      +0.150, s3 +0.111 and +0.011, against the yardstick's +0.066 under the same code. The
+      best four checkpoints average +0.111, about m4's, and the seeds again spread 0.14. s3's
+      last loses 25 homeworlds in 100 held-out drawn games. They take 0 to 3 homeworlds a suite,
+      as m4 did. On the field's drawn galaxies they are at war in every game (s0 best from a
+      median turn 131), probe in every game, know the target's defence on 80% of the turns a
+      mission is live and schedule a wave in 81 to 94 of 100, yet take 0 to 2 homeworlds. The
+      scouting works; turning waves into captured homeworlds does not. The curriculum and the
+      intel reward are not tried, since knowing the defence is no longer what is missing
+  - [ ] Find what the learner's waves do: which planets they target (homeworlds or colonies),
+        how many land troops, and whether the slow trooper recovery below is what stops them
+  - [ ] In the scripted war of `sim/tests/test_strategy.py` the probe admiral's wave left 30
+        turns later than the old one's (troopers loaded slower, a butterfly of which planets
+        they fetched soldiers from), its 25 troops gambled on a garrison of 19 and failed, and
+        the homeworld fell at turn 380, not 241: the troopers take 120 turns to come back with
+        enough after a failed landing. The check now plays 400 turns
