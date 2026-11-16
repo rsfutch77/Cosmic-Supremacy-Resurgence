@@ -585,8 +585,38 @@ build or extend:
       mission is live and schedule a wave in 81 to 94 of 100, yet take 0 to 2 homeworlds. The
       scouting works; turning waves into captured homeworlds does not. The curriculum and the
       intel reward are not tried, since knowing the defence is no longer what is missing
-  - [ ] Find what the learner's waves do: which planets they target (homeworlds or colonies),
-        how many land troops, and whether the slow trooper recovery below is what stops them
+  - [x] What the learner's waves do, traced on the field's 100 drawn galaxies (`m5_probe_s0`
+        best against the yardstick). Robert: any planet taken from another player tilts
+        dominance, not only a homeworld, so captures count every planet:
+
+        | | Yardstick | m5_probe_s0 best |
+        |---|---|---|
+        | Missions (at homeworlds) | 135 (103) | 468 (139) |
+        | Turns a mission stays live, median | 180 | 15 |
+        | Waves, median launch turn | 122, turn 199 | 101, turn 228 |
+        | Waves that brought the defence down | 65 | 61 |
+        | Landings (taken) | 38 (28) | 20 (17) |
+        | Planets captured (homeworlds) | 28 (24) | 17 (2) |
+        | Orbits held with the defence down | 57 | 38 |
+        | ...ended by the mission changing | 0 | 25 |
+
+        The learner aims at colonies more than homeworlds, mostly undefended ones (odds at
+        launch are SURE in most waves), and its waves do take the orbit. Then the mission head,
+        asked again every 5 turns, picks another target: 25 of its 38 held orbits are dropped a
+        median 4 turns after they were won, with 30 troops aboard. Everything also comes late,
+        holds at a median turn 264 of 300. No planetary scan was made in any game by either,
+        so every garrison is the 0.1-a-turn prior, a need of about 30 troops at turn 260 where
+        the garrisons held 1 to 17; the yardstick still lost 19 held orbits with a garrison of 1
+        and 29 troops aboard, not yet traced
+  - [ ] The mission head drops held orbits. A target could stay fixed while a wave is out or
+        its orbit held, the head not asked until the planet falls or the fleet is gone, or
+        the head could read which option is the current target and learn to keep it
+  - [ ] Garrison estimates without a scan grow with the game's turn, so a colony founded at
+        turn 200 reads as a homeworld's garrison. The time since it was first seen owned
+        would bound it better
+  - [ ] The yardstick lost 19 held orbits with a garrison of 1 and 29 troops aboard
+  - [ ] Assessment counts homeworlds taken; it should count every planet taken from another
+        player
   - [ ] In the scripted war of `sim/tests/test_strategy.py` the probe admiral's wave left 30
         turns later than the old one's (troopers loaded slower, a butterfly of which planets
         they fetched soldiers from), its 25 troops gambled on a garrison of 19 and failed, and
