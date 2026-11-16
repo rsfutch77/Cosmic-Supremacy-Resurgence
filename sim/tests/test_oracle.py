@@ -5,9 +5,12 @@ test_oracle.py: the oracle scores a simulated tick against an engine tick
 
 Runs on `client/SinglePlayerGalaxy.dat` alone: a galaxy compared with itself
 matches in every module, an edit to one field is counted against the module
-that owns it, and the simulator's tick leaves a galaxy one turn on.
+that owns it, and the simulator's tick leaves a galaxy one turn on. Changed
+fields, kinds of turn and capture chains are checked on small edits and
+made-up blobs.
 """
 import copy
+import json
 import os
 import shutil
 import sys
@@ -72,6 +75,35 @@ def main():
     check('the tick advances the turn', after.turn, g.turn + 1)
     check('the tick leaves its input alone', g.turn, 0)
 
+    def counts(result):
+        return {m: (r['moved'], r['right'], r['false'])
+                for m, r in result.items() if r['moved'] or r['false']}
+
+    moved_snap = oracle.snapshot(moved)
+    check('a field neither side changed is not counted',
+          counts(oracle.changes(snap, snap, snap)), {})
+    check('a change the simulator matches is moved and right',
+          counts(oracle.changes(snap, moved_snap, moved_snap)),
+          {'movement': (1, 1, 0), 'economy': (1, 1, 0)})
+    check('a change the simulator misses is moved and wrong',
+          counts(oracle.changes(snap, snap, moved_snap)),
+          {'movement': (1, 0, 0), 'economy': (1, 0, 0)})
+    check('a change the engine did not make is false',
+          counts(oracle.changes(snap, moved_snap, snap)),
+          {'movement': (0, 0, 1), 'economy': (0, 0, 1)})
+
+    check('an unchanged galaxy is a quiet turn', oracle.situations(snap, snap),
+          {'quiet'})
+    check('a lost ship is a battle',
+          oracle.situations(snap, oracle.snapshot(gone)), {'battle'})
+    settled = copy.deepcopy(g)
+    planet = next(p for p in settled.planets.values() if not p.owner)
+    planet.owner = next(iter(settled.civs))
+    check('an owner on an empty planet is a colony',
+          oracle.situations(snap, oracle.snapshot(settled)), {'colonised'})
+    check('a planet changing hands is a conquest',
+          oracle.situations(oracle.snapshot(settled), snap), {'conquest'})
+
     corpus = tempfile.mkdtemp(prefix='sim_oracle_')
     try:
         for side in ('before', 'after'):
@@ -80,6 +112,35 @@ def main():
               ['same'])
         total = oracle.score(corpus, null=True, log=lambda *_a: None)
         check('a pair of one blob scores every field', misses(total), {})
+        links = oracle.pairs(corpus)
+        check('a segment ends at a pair that is not one tick',
+              oracle.segment(links), [])
+    finally:
+        shutil.rmtree(corpus, ignore_errors=True)
+
+    corpus = tempfile.mkdtemp(prefix='sim_oracle_chain_')
+    try:
+        def put(name, before, after, meta=None):
+            for side, data in (('before', before), ('after', after)):
+                with open(os.path.join(corpus, f'{name}.{side}.dat'), 'wb') as f:
+                    f.write(data)
+            if meta is not None:
+                with open(os.path.join(corpus, f'{name}.json'), 'w') as f:
+                    json.dump(meta, f)
+        put('capture_x_t0010', b'a', b'b')
+        put('capture_x_t0011', b'b', b'c')
+        put('capture_x_t0012', b'C', b'd')
+        put('capture_x_t0014', b'd', b'e')
+        put('capture_y_t0010', b'c', b'f')
+        put('archive_t0010_1', b'a', b'b', {'orders_between': True})
+        runs, breaks = oracle.chains(corpus)
+        check('chains follow one capture byte for byte, turn by turn',
+              [[p[0] for p in r] for r in runs],
+              [['capture_x_t0010', 'capture_x_t0011'], ['capture_x_t0012'],
+               ['capture_x_t0014'], ['capture_y_t0010']])
+        check('a chain is cut where state was written or turns are missing',
+              dict(breaks), {'state written between ticks': 1,
+                             'turns missing between captures': 1})
     finally:
         shutil.rmtree(corpus, ignore_errors=True)
 
