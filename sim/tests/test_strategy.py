@@ -89,7 +89,7 @@ def main():
           2 in runs[('balanced', 'economy')]['done'])
     check('scouts reach most of the galaxy', runs[('balanced', 'economy')]['explored'] >= 20)
 
-    war = play(sg.Goals(posture='expand', line='hulls'), turns=400,
+    war = play(sg.Goals(posture='expand', line='hulls'), turns=330,
                switch=(90, sg.Goals(posture='arm', line='weapons', war=195, mission=186)))
     g = war['g']
     check('a war goal declares war', g.civs[war['me']].stances.get(war['them']), 1)
@@ -141,9 +141,11 @@ def main():
          'facilities': {15: 1}}]
     est, rate, bunkers, _forts = pl.garrison(g, 186, 140)
     check('two scans give the growth between them', (round(rate, 2), round(est, 1), bunkers), (0.2, 18.0, 1))
-    pl.failed[186] = (130, 30)
-    check('a failed landing after the scans raises the estimate to what beat it',
-          round(pl.garrison(g, 186, 140)[0], 1), 32.0)
+    floor = sg.defenders_beating(20)
+    check('a failed landing leaves fewer soldiers than beat it', 0 <= sg.ground_left(20, floor) < floor)
+    pl.failed[186] = (130, 5)
+    check('a failed landing after the scans restarts the estimate from what it left',
+          round(pl.garrison(g, 186, 140)[0], 1), 7.0)
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

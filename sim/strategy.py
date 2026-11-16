@@ -65,7 +65,7 @@ MAX_TROOPERS = 30
 LANDING_MARGIN = 1.5            # troops over the expected need before troopers land
 GAMBLE = 0.8                    # share of the need worth landing when no more troops are coming
 PLAN_AHEAD = 20                 # turns ahead the garrison is sized for when building troopers
-PRIOR_RATE = 0.1                # soldiers a turn a garrison is taken to grow by, with no scan
+PRIOR_RATE = 0.1                # soldiers a turn a garrison grows by with no scan, a colony's 90th percentile
 MOST_FOOD_RATE = 40             # the best farmer rate a generated planet has
 PLANETARY = 0                   # scans.SCANS id of the planetary scan
 RESCAN = 10                     # turns before a held target is scanned again
@@ -159,7 +159,7 @@ class Player:
         self.read = 0               # news items already read
         self.owned_since = {}       # other civs' planets -> the turn first seen owned
         self.intel = {}             # planet -> what the newest battle report there said
-        self.failed = {}            # planet -> (turn, soldiers a failed landing showed it held at least)
+        self.failed = {}            # planet -> (turn, soldiers a failed landing left it at least)
         self.probing = {}           # planet -> the turn its unknown defence was first wanted
 
     # -- what the civ can see --------------------------------------------
@@ -199,11 +199,12 @@ class Player:
                     'hp_most': max(old.get('hp_most', 0.0), hp),
                     'planet_most': max(old.get('planet_most', 0.0), r['planet_hp'])}
             elif what[0] == 'landing' and not what[1]['taken']:
-                # The garrison was at least what beats that many troops.
+                # The garrison was at least what beats that many troops, and
+                # the fight left at least what that many would have left.
                 planet = what[1]['planet']
                 _est, _rate, bunkers, forts = self.garrison(g, planet, turn)
                 floor = defenders_beating(what[1]['landed'], bunkers, forts)
-                self.failed[planet] = (turn, max(floor, self.failed.get(planet, (0, 0))[1]))
+                self.failed[planet] = (turn, ground_left(what[1]['landed'], floor, bunkers, forts))
         self.read = len(news)
         for oid, (owner, _pop, turn) in self.seen_planets(g).items():
             if owner:
@@ -219,8 +220,9 @@ class Player:
         From the newest planetary scan: its count, growing at the rate seen
         between the last two scans, or with one scan at the most its farmers
         could feed at full recruitment, or its average since first seen
-        owned if slower. With no scan, PRIOR_RATE a turn of
-        the game. A failed landing raises the count to what beat it."""
+        owned if slower. With no scan, PRIOR_RATE a turn since the start for
+        a homeworld and since it was first seen owned for a colony. A failed
+        landing since restarts the count from the soldiers it left."""
         scans = self.scans_of(g, planet)
         if scans:
             last = scans[-1]
@@ -234,10 +236,11 @@ class Player:
                 rate = min(most_recruits(last), last['soldiers'] / age)
             since, base, fac = last['turn'], last['soldiers'], last['facilities']
         else:
-            rate, since, base, fac = PRIOR_RATE, 0, 0, {}
-        f_turn, floor = self.failed.get(planet, (0, 0))
-        if f_turn > since and floor > base + rate * (f_turn - since):
-            since, base = f_turn, floor
+            founded = 0 if planet in g.homes.values() else self.owned_since.get(planet, 0)
+            rate, since, base, fac = PRIOR_RATE, founded, 0, {}
+        f_turn, left = self.failed.get(planet, (0, 0))
+        if f_turn > since:
+            since, base = f_turn, left
         return base + rate * max(0, turn - since), rate, fac.get(BUNKER, 0), fac.get(FORTRESS, 0)
 
     def scan_due(self, g, target, holding):
@@ -820,10 +823,13 @@ class Player:
                   and s.orbit in (home.oid, muster)
                   and len(s.crew) >= combat.crew_needed(g.designs[s.design], civ) + TROOPS_ABOARD]
         mustered = [s for s in loaded if s.orbit == muster]
-        # The orbit is held once armed ships sit there with no other civ's
-        # ship seen beside them; their fight each turn keeps the defence down.
+        # The orbit is held once armed ships sit there with none of the
+        # owner's ships seen beside them; their fight each turn keeps the
+        # defence down. A third civ's ships there do not stop a landing.
         in_orbit = [s for s in fleet if s.orbit == target and s.order is None]
-        holding = bool(in_orbit) and not here.get(target)
+        owner = self.seen_planets(g)[target][0]
+        guards = sum(1 for s in fog.visible_ships(g, self.civ) if s.orbit == target and s.owner == owner)
+        holding = bool(in_orbit) and not guards
         if not holding:
             self.held = None
         elif self.held is None:
@@ -867,9 +873,13 @@ class Player:
             for s in in_orbit:
                 out.append(('move', s.oid, home.oid))
             return out
+        if in_orbit and guards:
+            # Idle ships spare unarmed ones, and any of the owner's ships in
+            # orbit stops a landing: an Attack order clears them.
+            out += [('attack', s.oid, target) for s in in_orbit]
         if holding:
             if not bombers_left and r is not None and r['turn'] >= g.turn - FRESH and r['lost'] \
-                    and not r['enemy_ships']:
+                    and not r['enemy_ships'] and r['defence_left'] > 1e-9:
                 # The defence is killing ships and nothing can bomb it: come
                 # home until bombers are built.
                 for s in in_orbit:
@@ -944,6 +954,17 @@ def ground_won(attackers, defenders, bunkers=0, fortresses=0):
         combat.strike(d_fire, attack)
         combat.strike(a_fire, defend)
     return any(h > 0 for h, _f in attack) and not any(h > 0 for h, _f in defend)
+
+
+def ground_left(attackers, defenders, bunkers=0, fortresses=0):
+    """The defenders standing after fresh troops land on fresh soldiers."""
+    attack = combat.ground_side([0.0] * attackers, 0, 0)
+    defend = combat.ground_side([0.0] * defenders, bunkers, fortresses)
+    for _round in range(combat.GROUND_ROUNDS):
+        a_fire, d_fire = combat.volume(attack), combat.volume(defend)
+        combat.strike(d_fire, attack)
+        combat.strike(a_fire, defend)
+    return sum(1 for h, _f in defend if h > 0)
 
 
 def troops_beating(defenders, bunkers=0, fortresses=0):
