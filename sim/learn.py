@@ -52,7 +52,7 @@ from . import sweep
 from .env import Env
 
 STRATEGY_EVERY = 5
-TURNS = 300
+TURNS = 600                         # a game; the learner's captures still grow at 600, the field's by 450
 HIDDEN = 32
 COACH_HIDDEN = 16
 GAMMA, LAMBDA = 0.99, 0.95          # per strategist step

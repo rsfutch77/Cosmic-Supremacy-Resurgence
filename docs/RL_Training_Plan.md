@@ -496,9 +496,9 @@ build or extend:
         Wormhole Infiltrator) are in the tables, but `sim/movement.py` has no wormhole travel
         and `sim/orders.py` no create-wormhole order (`Ship:52` type 8, the client's `CNWH`
         connects two). A strategist trained without them never learns their late-game reach
-- [ ] How long a game runs. Robert: run games until most planets are occupied, far enough to
-      see who is about to run away with dominance, not to the end. Every game is 300 turns
-      now. In 17 games of 1,200 turns (the yardstick against three strategies of the field,
+- [x] How long a game runs: 600 turns (`learn.TURNS`), 300 until the m5 runs. Robert: run
+      games until most planets are occupied, far enough to see who is about to run away with
+      dominance, not to the end. In 17 games of 1,200 turns (the yardstick against three strategies of the field,
       16 drawn galaxies and the Single Player galaxy), the share of planets owned:
 
       | Turn | 100 | 200 | 300 | 500 | 700 | 1000 | 1200 |
@@ -538,6 +538,24 @@ build or extend:
       plays it, and the leader at turn 300 is the leader at 600 in 15 to 19 of 24 at every
       size. Training only on small galaxies would also leave the strategist unused to the
       Single Player galaxy's 16 systems a civ
+
+      With the mission lock and the admiral's conquest fixes, the same 100 games of each
+      suite at three lengths (margin; planets captured; homeworlds taken):
+
+      | Player, suite | 300 turns | 450 | 600 |
+      |---|---|---|---|
+      | Yardstick, field drawn | +0.248; 34; 27 | +0.325; 95; 45 | +0.296; 119; 48 |
+      | Yardstick, held out drawn | +0.070; 14; 11 | +0.091; 51; 26 | +0.029; 67; 31 |
+      | Yardstick, hard | +0.066; 0; 0 | +0.047; 1; 1 | +0.018; 7; 3 |
+      | `m5_probe_s0` best, field drawn | +0.250; 44; 11 | +0.355; 123; 28 | +0.440; 176; 42 |
+      | `m5_probe_s0` best, held out drawn | +0.179; 48; 2 | +0.170; 119; 5 | +0.225; 162; 13 |
+      | `m5_probe_s0` best, hard | +0.184; 11; 0 | +0.195; 33; 0 | +0.263; 50; 5 |
+
+      The learner, trained on 300 turns, keeps capturing to 600; the yardstick peaks at 450
+      and loses more homeworlds after (17 held out by 600). A 600-turn game takes about three
+      times a 300-turn one, so a run of 150 iterations takes about 6 to 7 hours four at a
+      time. 600 turns it is: the first-of rule would mostly run to its cap, since 80% of planets
+      is rarely owned, and the learner's advantage shows only past 450
 - [ ] How the strategist learns to scout before it attacks. Robert: a smart agent scans
       planets for turrets, or assumes there will be turrets, but it may need an incentive to
       learn that early, or it will take a long time to find. A scan needs Advanced Scanning and
@@ -645,16 +663,30 @@ build or extend:
         for another target; 26 are taken and 23 run out of game, held from a median turn 278 of
         300. Hard scores barely move (+0.204 to +0.182 for s0 best), and the homeworlds lost do
         not change
-  - [ ] Garrison estimates without a scan grow with the game's turn, so a colony founded at
-        turn 200 reads as a homeworld's garrison. The time since it was first seen owned
-        would bound it better
-  - [ ] The yardstick lost 19 held orbits with a garrison of 1 and 29 troops aboard
+  - [x] Garrison estimates without a scan grew with the game's turn, so a colony founded at
+        turn 200 read as a homeworld's garrison. Garrisons in the field's games (the
+        yardstick's 100 drawn galaxies): a colony's soldiers grow with its own age, 0.1 a turn
+        at the 90th percentile (14 at the median and 28 at the 90th from 200 turns old); a
+        homeworld's median is 0 until turn 200, its crews having boarded ships, with a 75th
+        percentile of 30. A colony's count now starts when it was first seen owned
+  - [x] The yardstick lost held orbits for three reasons. Any other civ's ship in orbit,
+        a third civ's troopers included, unset the hold; only the owner's ships stop a
+        landing. The owner's unarmed ships, a colony ship passing, sat beside idle warships,
+        which spare unarmed ships, and blocked every landing; the fleet now takes an Attack
+        order while any are there. And the rule that brings a fleet home when the defence kills
+        ships and nothing can bomb it fired after the defence was already down. The remaining
+        losses are brief, an owner's ship passing, and troopers still flying at the end
   - [x] Assessment counts every planet taken from another player (`learn.play`'s `captured`),
         beside homeworlds taken
-  - [ ] 23 of `m5_probe_s0`'s held orbits run out of game: its wars start near turn 200 and
-        hold at 278. Longer games, or a reason to start earlier, would let them land
-  - [ ] In the scripted war of `sim/tests/test_strategy.py` the probe admiral's wave left 30
+  - [x] 23 of `m5_probe_s0`'s held orbits ran out of game: its wars start near turn 200 and
+        hold at 278. Games are now 600 turns (section 8)
+  - [x] In the scripted war of `sim/tests/test_strategy.py` the probe admiral's wave left 30
         turns later than the old one's (troopers loaded slower, a butterfly of which planets
         they fetched soldiers from), its 25 troops gambled on a garrison of 19 and failed, and
-        the homeworld fell at turn 380, not 241: the troopers take 120 turns to come back with
-        enough after a failed landing. The check now plays 400 turns
+        the homeworld fell at turn 380, not 241. The failed landing left 4 soldiers, but the
+        estimate rose to the 25 that beat it and kept growing. A failed landing now restarts
+        the count from the soldiers the same fight leaves (`ground_left`), and the homeworld
+        falls at turn 314, inside the check's 330 turns again
+  - With these three fixes, on the assessment suites: the yardstick +0.231 to +0.248 on the
+    field's drawn galaxies with 34 planets captured (28 before), +0.056 to +0.070 held out,
+    +0.217 to +0.317 on the held-out Single Player games; `m4_lr01_s1` best barely moves
