@@ -779,9 +779,7 @@ class Player:
         resisting = {p.oid: p for p in mine if p.citizens and p.loyal() < GARRISON_UNTIL}
         spare = {p.oid: len(p.military) for p in mine if p.oid not in resisting}
         target = self.mission_target(g)
-        out_there = target is not None and any(
-            s.orbit == target or bound_for(s, g.planets[target].pos) or s.oid in self.launch
-            for s in fleet)
+        out_there = self.wave_out(g)
         # Full troopers wait in the target's system while the fleet works on
         # the defence, a few turns from landing.
         muster = g.planets[target].system if out_there else home.oid
@@ -912,6 +910,18 @@ class Player:
         for k in [k for k in self.launch if k not in g.ships]:
             del self.launch[k]
         return out
+
+    def wave_out(self, g):
+        """Warships or bombers are in the mission target's orbit, flying
+        there, or booked to leave for it."""
+        t = self.mission_target(g)
+        if t is None:
+            return False
+        pos = g.planets[t].pos
+        return any(s.owner == self.civ and s.design in g.designs
+                   and kind_of(g.designs[s.design]) in ('warship', 'bomber')
+                   and (s.orbit == t or bound_for(s, pos) or s.oid in self.launch)
+                   for s in g.ships.values())
 
     def mission_target(self, g):
         t = self.goals.mission

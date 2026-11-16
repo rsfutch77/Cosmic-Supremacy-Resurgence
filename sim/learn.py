@@ -236,6 +236,11 @@ class Strategist:
         s = state_row(g, pl)
         chosen, rows = {}, []
         for head in HEADS:
+            if head == 'mission' and pl.wave_out(g):
+                # A wave out keeps its target until the planet falls or the
+                # fleet is gone; the head is not asked meanwhile.
+                chosen[head] = pl.goals.mission
+                continue
             opts = options(g, pl, head, chosen.get('war'))
             x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts)])
             p = softmax(forward(self.net, x)[0])
@@ -291,9 +296,10 @@ def play(job, watch=None):
     job: learner (a net or a fixed strategy's name), opponents (one spec per
     other seat, reused in turn if short), galaxy (a draw seed, or None for the
     Single Player galaxy), seat (an index into the civs in id order), seed,
-    sample, record, and optionally turns. Returns the margin and homeworlds
-    taken and lost, and with record on the learner's steps, coach rows and
-    rewards. `watch(g, sides, me)` is called after each turn, for sim/film.py."""
+    sample, record, and optionally turns. Returns the margin, homeworlds
+    taken and lost and planets captured from other civs, and with record on
+    the learner's steps, coach rows and rewards. `watch(g, sides, me)` is
+    called after each turn, for sim/film.py."""
     plans = dict(sweep.strategies(), **HELD_OUT)
     g0 = galaxies.source() if job['galaxy'] is None else galaxies.draw(job['galaxy'])
     civs = sorted(g0.civs)
@@ -309,6 +315,8 @@ def play(job, watch=None):
     for i, c in enumerate(c for c in civs if c != me):
         sides[c] = side(opps[i % len(opps)], c, plans)
     coach, phi = [], []
+    captured = 0
+    owners = {oid: p.owner for oid, p in env.g.planets.items()}
     for _t in range(turns):
         if record and env.g.turn % STRATEGY_EVERY == 0:
             coach.append(coach_row(env.g, me))
@@ -316,11 +324,16 @@ def play(job, watch=None):
         env.step({c: s.act(env.g) for c, s in sides.items()})
         if watch:
             watch(env.g, sides, me)
+        for oid, p in env.g.planets.items():
+            if p.owner != owners[oid]:
+                captured += p.owner == me and owners[oid] not in (None, 0, me)
+                owners[oid] = p.owner
     g = env.g
     margin = sweep.outcome(g, me)
     info = {'margin': margin, 'civs': len(civs), 'seat': job['seat'] % len(civs),
             'galaxy': job['galaxy'],
             'took': sum(g.planets[g.homes[c]].owner == me for c in civs if c != me),
+            'captured': captured,
             'lost': int(g.planets[g.homes[me]].owner != me)}
     if not record:
         return info

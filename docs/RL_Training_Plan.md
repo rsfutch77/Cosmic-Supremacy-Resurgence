@@ -626,15 +626,33 @@ build or extend:
         so every garrison is the 0.1-a-turn prior, a need of about 30 troops at turn 260 where
         the garrisons held 1 to 17; the yardstick still lost 19 held orbits with a garrison of 1
         and 29 troops aboard, not yet traced
-  - [ ] The mission head drops held orbits. A target could stay fixed while a wave is out or
-        its orbit held, the head not asked until the planet falls or the fleet is gone, or
-        the head could read which option is the current target and learn to keep it
+  - [x] The mission head dropped held orbits. Robert: lock some decisions in, for reasonable
+        learning times. While warships or bombers are in the target's orbit, flying there or
+        booked to leave (`Player.wave_out`), the mission head is not asked and the target
+        stays; it is asked again once the planet falls or the fleet is gone. Not retrained:
+        the m5 and m4 models play under the lock as trained. Over the eight m5 checkpoints:
+
+        | Suite | Margin before, after | Homeworlds taken before, after | Planets captured |
+        |---|---|---|---|
+        | Field, drawn | +0.134, +0.145 | 3, 22 | 94 |
+        | Held out, drawn | +0.069, +0.071 | 1, 5 | 140 |
+        | Field, source | +0.191, +0.206 | 4, 15 | 28 |
+        | Held out, source | +0.154, +0.162 | 3, 5 | 13 |
+        | Hard | +0.110, +0.115 | 0, 1 | 38 |
+
+        `m5_probe_s0` best now scores +0.245 on the field's drawn galaxies, above the
+        yardstick's +0.231, and captures 39 planets there. Of its 53 held orbits none is dropped
+        for another target; 26 are taken and 23 run out of game, held from a median turn 278 of
+        300. Hard scores barely move (+0.204 to +0.182 for s0 best), and the homeworlds lost do
+        not change
   - [ ] Garrison estimates without a scan grow with the game's turn, so a colony founded at
         turn 200 reads as a homeworld's garrison. The time since it was first seen owned
         would bound it better
   - [ ] The yardstick lost 19 held orbits with a garrison of 1 and 29 troops aboard
-  - [ ] Assessment counts homeworlds taken; it should count every planet taken from another
-        player
+  - [x] Assessment counts every planet taken from another player (`learn.play`'s `captured`),
+        beside homeworlds taken
+  - [ ] 23 of `m5_probe_s0`'s held orbits run out of game: its wars start near turn 200 and
+        hold at 278. Longer games, or a reason to start earlier, would let them land
   - [ ] In the scripted war of `sim/tests/test_strategy.py` the probe admiral's wave left 30
         turns later than the old one's (troopers loaded slower, a butterfly of which planets
         they fetched soldiers from), its 25 troops gambled on a garrison of 19 and failed, and

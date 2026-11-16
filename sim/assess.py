@@ -79,7 +79,8 @@ def summary(label, rows):
     civs = ', '.join(f'{k} civs {np.mean(v):+.2f} ({len(v)})' for k, v in sorted(by.items()))
     return (f'{label}: {np.mean([r["margin"] for r in rows]):+.3f}, won '
             f'{sum(r["margin"] > 0 for r in rows)} of {len(rows)}, homeworlds taken '
-            f'{sum(r["took"] for r in rows)}, lost {sum(r["lost"] for r in rows)}; {civs}')
+            f'{sum(r["took"] for r in rows)}, lost {sum(r["lost"] for r in rows)}, planets captured '
+            f'{sum(r.get("captured", 0) for r in rows)}; {civs}')
 
 
 def assess_one(label, learner, pool, path):
@@ -88,7 +89,8 @@ def assess_one(label, learner, pool, path):
     results = {'stamp': learn.stamp(), 'suites': {}}
     for suite in suites():
         rows = list(pool.map(learn.play, jobs_for(learner, suite), chunksize=2))
-        results['suites'][suite] = [{k: r[k] for k in ('margin', 'took', 'lost', 'civs')} for r in rows]
+        results['suites'][suite] = [{k: r[k] for k in ('margin', 'took', 'lost', 'captured', 'civs')}
+                                    for r in rows]
         print('  ' + summary(suite, rows), flush=True)
     results['hard'] = float(np.mean([r['margin'] for r in results['suites']['hard']]))
     with open(path, 'w') as f:
