@@ -130,8 +130,10 @@ What the roles found about the game:
 - **Galaxies:** drawn by `sim/galaxies.py` from the Single Player galaxy: 2 to 4 civs in 10
   to 48 systems, each system resampled with its planets as the client generated them, laid
   out at the source's density, and homes in random systems at least 250 apart. Every civ
-  starts with a copy of the source's homeworld, ships and design. A tenth of training games
-  use the Single Player galaxy itself, and judging uses 60 drawn galaxies whose seeds
+  starts with a copy of the source's homeworld, ships and design. Training plays drawn
+  galaxies only, from the m7 runs on (a tenth were the Single Player galaxy before). Robert:
+  galaxies will mostly be random, and even a Single Player bot should not be fit to that
+  galaxy. Its assessment suites now test a map training never played. Judging uses 60 drawn galaxies whose seeds
   training never draws. The client's own generator (`release/launcher.py`
   `generate_galaxy`) needs the shared game client and builds one default-size galaxy at a
   time, so it is not used here.
@@ -461,7 +463,7 @@ build or extend:
         runs win 94 to 99 of 100 drawn games on population share, so the reward pays holding on more than conquest.
         The m6 runs take 41 to 80 of 100 on the field's drawn galaxies (section 8, scouting)
   - [ ] Training wins pass 95% by iteration 100 and training margin flattens at 0.17 to 0.20:
-        the fixed field stops teaching. M4's league and harder types are the next opponents
+        the fixed field stops teaching. M4's larger league and harder types are the next opponents
   - [ ] The best checkpoint, picked on the 60 evaluation galaxies, is not the best on fresh
         ones: `m4_base_s1` best scores -0.178 held out and its last -0.021. Pick on a larger
         evaluation set or average the last few checkpoints
@@ -727,8 +729,14 @@ build or extend:
         43, held out drawn +0.335 with 4 homeworlds lost
   - [ ] m6 still overfits the field: +0.461 on its drawn galaxies against +0.174 held out, and
         held-out 4-civ games score -0.04 to +0.24. Seven of the eight checkpoints lose 13 to 23
-        homeworlds in 100 held-out drawn games. Training wins reach 96 to 100%, so the fixed
-        field stops teaching; M4's league is next
+        homeworlds in 100 held-out drawn games. Training wins against the fixed field reach 96
+        to 100%. The league of past copies already fills 30% of opponent seats (the last 8,
+        one added every 10 iterations), so M4 has to go further: a larger league, harder types,
+        or opponents picked by how often they beat the learner
+  - [ ] Drawn galaxies resample the Single Player galaxy's systems, so the learner has never
+        seen a galaxy from the client's own generator (`release/launcher.py`
+        `generate_galaxy`). A few of those, saved once, would be a fairer held-out map suite
+        than the Single Player galaxy
   - [ ] Best against last is still a coin flip: `m6_lock_s3` scores +0.364 best and +0.105
         last on the hard suite, `s2` +0.073 best and +0.208 last. The hard scores of one setting
         spread from +0.073 to +0.364

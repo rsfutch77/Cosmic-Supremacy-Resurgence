@@ -24,8 +24,8 @@ Opponents are sim/sweep.py's fixed strategies and a league of past copies,
 one drawn for each other seat.
 
 Games are played on galaxies drawn by sim/galaxies.py, 2 to 4 civs in 10 to
-48 systems, the learner in a random seat; SOURCE_SHARE of them on the Single
-Player galaxy itself. Every EVAL_EVERY iterations the run plays the evaluation
+48 systems, the learner in a random seat. The Single Player galaxy itself is
+left to assessment. Every EVAL_EVERY iterations the run plays the evaluation
 galaxies greedily and keeps the best model (best.npz) and the latest
 (last.npz), each with a .json of its iteration, its score and the code stamp.
 Picking on those games biases the pick, so sim/assess.py judges both models
@@ -61,7 +61,6 @@ LR, COACH_LR = 3e-3, 3e-3
 GAMES = 72                          # per iteration
 LEAGUE_EVERY, LEAGUE_SIZE, LEAGUE_SHARE = 10, 8, 0.3
 EVAL_EVERY = 10                     # iterations between evaluations
-SOURCE_SHARE = 0.1                  # training games on the Single Player galaxy
 JUDGE_GALAXIES = 60                 # drawn galaxies per evaluation, seeds from JUDGE_SEED
 JUDGE_SEED = 1 << 30                # training draws seeds below this
 ASSESS_SEED = JUDGE_SEED + (1 << 20)    # assessment galaxies, which evaluation never plays
@@ -468,8 +467,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None):
                     use_league = league and rng.random() < LEAGUE_SHARE
                     opps.append(league[rng.integers(len(league))] if use_league
                                 else names[rng.integers(len(names))])
-                galaxy = None if rng.random() < SOURCE_SHARE else int(rng.integers(JUDGE_SEED))
-                jobs.append(dict(learner=net, opponents=opps, galaxy=galaxy, seat=int(rng.integers(4)),
+                jobs.append(dict(learner=net, opponents=opps,
+                                 galaxy=int(rng.integers(JUDGE_SEED)), seat=int(rng.integers(4)),
                                  seed=int(rng.integers(1 << 30)), sample=True, record=True))
             games = []
             for game in pool.map(play, jobs, chunksize=2):
