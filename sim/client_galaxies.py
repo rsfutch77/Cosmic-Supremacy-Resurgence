@@ -5,8 +5,9 @@ Galaxies built by the game client's own generator, for assessment.
 
 Each one is New Game's galaxy (release/launcher.py `generate_galaxy`): the
 TestBed client builds it from TestBedGalaxy_local.csgalaxy and saves it to a
-cs_server this tool starts on PORT. The raw save, before New Game seeds the
-AI's designs, is kept as sim/client_galaxies/client_NN.dat, numbered on from
+cs_server this tool starts on PORT. The galaxy New Game plays, with the AI's
+designs and an id for the player's civ (without one the client never runs
+its research), is kept as sim/client_galaxies/client_NN.dat, numbered on from
 the last one there. Take the client lease first; the port must be free.
 """
 import os
@@ -34,7 +35,6 @@ def build(count):
     import launcher
     if launcher.multiplayer_modules() is None:
         raise SystemExit('the turn machinery is not importable from this checkout')
-    import gamectl
     if not port_free(PORT):
         raise SystemExit(f'port {PORT} is in use; this tool starts its own server there')
     data = tempfile.mkdtemp(prefix='cs_galaxies_')
@@ -49,17 +49,10 @@ def build(count):
                 break
             time.sleep(0.2)
         for k in range(first, first + count):
-            started = time.time() - 1
-            seeded = os.path.join(data, 'seeded.dat')
-            launcher.generate_galaxy(os.path.join(ROOT, 'client'), PASS_FILE,
-                                     os.path.join(data, 'saves'), seeded)
-            cap = gamectl.newest_capture(os.path.join(data, 'saves'), started)
-            with open(cap, encoding='ascii') as f:
-                blob = gamectl.decode_blob(f.read())
             out = os.path.join(OUT, f'client_{k:02d}.dat')
-            with open(out, 'wb') as f:
-                f.write(blob)
-            print(f'{os.path.basename(out)}: {len(blob)} bytes', flush=True)
+            launcher.generate_galaxy(os.path.join(ROOT, 'client'), PASS_FILE,
+                                     os.path.join(data, 'saves'), out)
+            print(f'{os.path.basename(out)}: {os.path.getsize(out)} bytes', flush=True)
     finally:
         server.terminate()
         server.wait(timeout=10)

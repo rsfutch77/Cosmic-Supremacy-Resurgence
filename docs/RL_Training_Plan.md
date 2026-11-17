@@ -733,10 +733,31 @@ build or extend:
         to 100%. The league of past copies already fills 30% of opponent seats (the last 8,
         one added every 10 iterations), so M4 has to go further: a larger league, harder types,
         or opponents picked by how often they beat the learner
-  - [ ] Drawn galaxies resample the Single Player galaxy's systems, so the learner has never
-        seen a galaxy from the client's own generator (`release/launcher.py`
-        `generate_galaxy`). A few of those, saved once, would be a fairer held-out map suite
-        than the Single Player galaxy
+  - [x] Drawn galaxies resample the Single Player galaxy's systems, so the learner had never
+        seen a galaxy from the client's own generator. Robert: get more random galaxies from
+        the real generator. `sim/client_galaxies.py` has the TestBed client build New Game's
+        galaxy (`release/launcher.py` `generate_galaxy`) against a cs_server of its own,
+        about 10 seconds each, and keeps what New Game plays. 50 are in `sim/client_galaxies/`:
+        32 suns and 2 civs each, as the Single Player galaxy, with 151 to 172 planets and the
+        homes 66 to 323 apart (median 207). Assessment plays both seats of each, against an
+        opponent drawn from the field (`field, client`) or the held-out strategies (`held out,
+        client`). Training never plays them.
+        The client's raw save gives the player's civ an id of 0, and the client then never
+        runs its research; New Game sets one (`fix_player_civ_id`), and the sim copies the
+        rule. Kept raw, every learner lost about 20 homeworlds in 100 held-out games, all in
+        seat 0. The saved galaxies are New Game's, so the AI civ also has New Game's 12
+        designs, where the Single Player galaxy's has 4.
+        Mean of the eight checkpoints of each set; margin, then homeworlds taken and lost:
+
+        | Suite | m6_lock | m5_probe | Yardstick |
+        |---|---|---|---|
+        | Field, client (100) | +0.675; 59, 2 | +0.449; 32, 3 | +0.487; 51, 4 |
+        | Held out, client (100) | +0.407; 38, 12 | +0.302; 24, 13 | +0.206; 32, 14 |
+
+        On the real generator's galaxies the held-out margin is +0.41, against +0.17 on the
+        drawn ones: much of that gap is the drawn galaxies' 3 and 4-civ games, not the
+        opponents. The field against held-out gap remains (+0.68 to +0.41). The best held out
+        are `m6_lock_s3` best +0.521 and `m5_probe_s0` best +0.513
   - [ ] Best against last is still a coin flip: `m6_lock_s3` scores +0.364 best and +0.105
         last on the hard suite, `s2` +0.073 best and +0.208 last. The hard scores of one setting
         spread from +0.073 to +0.364
