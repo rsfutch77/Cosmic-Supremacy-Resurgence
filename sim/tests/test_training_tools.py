@@ -72,6 +72,12 @@ def main():
     check('nor are the hard ones', (evals | assessed) & hard, set())
     check('training never draws them', min(evals | assessed | hard) >= learn.JUDGE_SEED)
     check('the hard matches number 43', len(assess.hard_jobs('x')), 43)
+    client = assess.jobs_for('x', 'held out, client')
+    names = learn.galaxies.client_names()
+    check('each client-built galaxy is played from both seats',
+          sorted((j['galaxy'], j['seat']) for j in client), [(n, s) for n in names for s in (0, 1)])
+    check('and loads with two civs and their homes',
+          all(len(learn.galaxies.of(n).homes) == 2 for n in names[:3]) and bool(names))
 
     print('features')
     check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),

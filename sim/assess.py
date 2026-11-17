@@ -7,8 +7,9 @@ Judging trained strategists on galaxies their runs never played
     py -3.14 -m sim.assess --replay PATH.npz|yardstick [...]
 
 Each run's best and last models and the yardstick strategy play the same
-greedy games: ASSESS_GALAXIES drawn galaxies from learn.ASSESS_SEED and the
-Single Player galaxy from both seats, against the training field and against
+greedy games: ASSESS_GALAXIES drawn galaxies from learn.ASSESS_SEED, the
+Single Player galaxy from both seats and the client-built galaxies
+(sim/client_galaxies.py) from both seats, against the training field and against
 the held-out strategies, and the hard matches. The pick goes by the hard score.
 
 The hard matches are the ones a learner finds hardest, as gsbp judged by Red
@@ -49,8 +50,9 @@ def suites():
     """{name: (kind, opponent names, extra)} in report order."""
     field, held = list(sweep.strategies()), list(learn.HELD_OUT)
     return {'field, drawn': ('drawn', field), 'field, source': ('source', field),
+            'field, client': ('client', field),
             'held out, drawn': ('drawn', held), 'held out, source': ('source', held),
-            'hard': ('hard', None)}
+            'held out, client': ('client', held), 'hard': ('hard', None)}
 
 
 def hard_jobs(learner):

@@ -12,6 +12,8 @@ some far. The client never sees these galaxies; they exist
 so the strategist meets more than one map.
 
 `draw(seed)` picks the size and the number of civs; `make` builds one to order.
+`of(spec)` loads a game's galaxy: None for the source, a seed to draw, or the
+name of a galaxy the client built (sim/client_galaxies.py), kept for assessment.
 """
 import copy
 import math
@@ -25,6 +27,7 @@ from . import state as st
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, 'client', 'SinglePlayerGalaxy.dat')
+CLIENT = os.path.join(ROOT, 'sim', 'client_galaxies')     # client_NN.dat
 CIVS = (2, 3, 4)                    # civs per drawn galaxy
 SUNS_PER_CIV = (6, 12)              # the Single Player galaxy has 16
 MIN_SUNS = 10
@@ -40,6 +43,21 @@ def source(path=SOURCE):
     if path not in _sources:
         _sources[path] = capitals(sl.load_path(path))
     return _sources[path]
+
+
+def of(spec):
+    if spec is None:
+        return source()
+    if isinstance(spec, str):
+        return source(os.path.join(CLIENT, spec + '.dat'))
+    return draw(spec)
+
+
+def client_names():
+    """The client-built galaxies, by name in number order."""
+    if not os.path.isdir(CLIENT):
+        return []
+    return sorted(n[:-4] for n in os.listdir(CLIENT) if n.startswith('client_') and n.endswith('.dat'))
 
 
 def capitals(g):

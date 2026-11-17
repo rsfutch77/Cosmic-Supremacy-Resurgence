@@ -300,7 +300,7 @@ def play(job, watch=None):
     the learner's steps, coach rows and rewards. `watch(g, sides, me)` is
     called after each turn, for sim/film.py."""
     plans = dict(sweep.strategies(), **HELD_OUT)
-    g0 = galaxies.source() if job['galaxy'] is None else galaxies.draw(job['galaxy'])
+    g0 = galaxies.of(job['galaxy'])
     civs = sorted(g0.civs)
     me = civs[job['seat'] % len(civs)]
     turns = job.get('turns', TURNS)
@@ -404,10 +404,15 @@ def judge_jobs(learner, names, suite, base=JUDGE_SEED, galaxies_=JUDGE_GALAXIES)
     """Greedy games for one suite: 'drawn' plays `galaxies_` drawn galaxies
     from seed `base`, each seat's opponents picked from `names` by the
     galaxy's seed; 'source' plays every name from both seats of the Single
-    Player galaxy."""
+    Player galaxy; 'client' plays both seats of each client-built galaxy, the
+    opponent picked by `base` and the galaxy's number."""
     if suite == 'source':
         return [dict(learner=learner, opponents=[n], galaxy=None, seat=seat, seed=0,
                      sample=False, record=False) for n in names for seat in (0, 1)]
+    if suite == 'client':
+        return [dict(learner=learner, opponents=[names[np.random.default_rng(base + i).integers(len(names))]],
+                     galaxy=name, seat=seat, seed=0, sample=False, record=False)
+                for i, name in enumerate(galaxies.client_names()) for seat in (0, 1)]
     jobs = []
     for i in range(galaxies_):
         r = np.random.default_rng(base + i)

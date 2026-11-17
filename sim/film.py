@@ -123,7 +123,7 @@ def recorder(frames):
 def record(job, labels):
     """Play `job` with learn.play and keep every turn: (film, result)."""
     frames = []
-    g0 = learn.galaxies.source() if job['galaxy'] is None else learn.galaxies.draw(job['galaxy'])
+    g0 = learn.galaxies.of(job['galaxy'])
     result = learn.play(job, watch=recorder(frames))
     civs = sorted(g0.civs)
     me = civs[job['seat'] % len(civs)]
