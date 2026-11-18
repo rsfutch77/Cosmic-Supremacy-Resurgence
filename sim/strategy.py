@@ -64,6 +64,8 @@ TROOPERS = 6                    # kept for a mission at the least
 MAX_TROOPERS = 30
 LANDING_MARGIN = 1.5            # troops over the expected need before troopers land
 GAMBLE = 0.8                    # share of the need worth landing when no more troops are coming
+LANDING_PATIENCE = 10           # turns a held orbit waits on the garrison estimate before landing what it has
+LANDING_FLOOR = 10              # troops mustered before a patient landing goes in
 PLAN_AHEAD = 20                 # turns ahead the garrison is sized for when building troopers
 PRIOR_RATE = 0.1                # soldiers a turn a garrison grows by with no scan, a colony's 90th percentile
 MOST_FOOD_RATE = 40             # the best farmer rate a generated planet has
@@ -162,6 +164,7 @@ class Player:
         self.intel = {}             # planet -> what the newest battle report there said
         self.failed = {}            # planet -> (turn, soldiers a failed landing left it at least)
         self.probing = {}           # planet -> the turn its unknown defence was first wanted
+        self.landing_patience = LANDING_PATIENCE
 
     # -- what the civ can see --------------------------------------------
 
@@ -848,7 +851,9 @@ class Player:
             # together once they carry LANDING_MARGIN times the troops the
             # garrison is expected to need when they arrive, or GAMBLE times
             # it when waiting for the troopers on the way would leave worse
-            # odds, the garrison growing meanwhile.
+            # odds, the garrison growing meanwhile. An orbit held LANDING_PATIENCE
+            # turns lands what it has: an unscanned garrison is a guess, and a
+            # failed landing shows more than waiting does.
             aboard = lambda ships: sum(len(s.crew) - combat.crew_needed(g.designs[s.design], civ)
                                        for s in ships)
             hop = max([math.ceil(math.dist(s.pos, g.planets[target].pos) / max(0.1, mv.speed(g, s)))
@@ -864,7 +869,9 @@ class Player:
                 odds_later = (have + aboard(coming)) / max(1, self.troops_needed(g, target, g.turn + hop + later))
             else:
                 odds_later = 0.0
-            if odds >= LANDING_MARGIN or (odds >= GAMBLE and odds_later <= odds):
+            waited = self.landing_patience is not None and g.turn - self.held >= self.landing_patience
+            if odds >= LANDING_MARGIN or (odds >= GAMBLE and odds_later <= odds) \
+                    or (waited and have >= LANDING_FLOOR):
                 for s in mustered:
                     out.append(('conquer', s.oid, target))
             for s in at_home:
