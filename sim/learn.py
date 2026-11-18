@@ -25,12 +25,13 @@ one drawn for each other seat.
 
 Games are played on galaxies drawn by sim/galaxies.py, 2 to 4 civs in 10 to
 48 systems, the learner in a random seat. The Single Player galaxy itself is
-left to assessment. Every EVAL_EVERY iterations the run plays the evaluation
-galaxies greedily and keeps the best model (best.npz) and the latest
-(last.npz), each with a .json of its iteration, its score and the code stamp.
+left to assessment. Every EVAL_EVERY iterations the run plays the VALIDATION
+opponents greedily on the client-built judging galaxies, both seats, and keeps
+the model (itNNN.npz), the best (best.npz) and the latest (last.npz), each
+with a .json of its iteration, its score and the code stamp.
 Picking on those games biases the pick, so sim/assess.py judges both models
-afterwards on galaxies of their own. Training draws seeds below JUDGE_SEED,
-evaluation uses JUDGE_SEED onward and assessment ASSESS_SEED onward.
+afterwards on galaxies and opponents of their own. Training draws seeds below
+JUDGE_SEED, and assessment uses ASSESS_SEED onward.
 """
 import argparse
 import hashlib
@@ -84,6 +85,23 @@ HELD_OUT = {
     'defend/defence > war@150': [(0, 'defend', 'defence', False), (150, 'arm', 'weapons', True)],
     'expand/intel > war@110': [(0, 'expand', 'intel', False), (110, 'arm', 'weapons', True)],
     'grow/weapons > war@70': [(0, 'grow', 'weapons', False), (70, 'arm', 'weapons', True)],
+}
+
+# Opponents a run picks its best model against, neither trained with nor assessed on.
+VALIDATION = {
+    'expand/defence > war@95': [(0, 'expand', 'defence', False), (95, 'arm', 'weapons', True)],
+    'grow/intel > war@115': [(0, 'grow', 'intel', False), (115, 'arm', 'weapons', True)],
+    'balanced/hulls > war@90': [(0, 'balanced', 'hulls', False), (90, 'arm', 'hulls', True)],
+    'expand/weapons > defend@120': [(0, 'expand', 'weapons', False), (120, 'defend', 'defence', False)],
+    'grow/economy > expand@50 > war@125': [(0, 'grow', 'economy', False), (50, 'expand', 'hulls', False),
+                                           (125, 'arm', 'weapons', True)],
+    'defend/weapons > war@100': [(0, 'defend', 'weapons', False), (100, 'arm', 'weapons', True)],
+    'expand/economy > arm@80 > war@160': [(0, 'expand', 'economy', False), (80, 'arm', 'weapons', False),
+                                          (160, 'arm', 'weapons', True)],
+    'balanced/intel > war@65': [(0, 'balanced', 'intel', False), (65, 'arm', 'weapons', True)],
+    'expand/hulls > war@145': [(0, 'expand', 'hulls', False), (145, 'arm', 'hulls', True)],
+    'grow/hulls > defend@90 > war@170': [(0, 'grow', 'hulls', False), (90, 'defend', 'defence', False),
+                                         (170, 'arm', 'weapons', True)],
 }
 
 # -- features ----------------------------------------------------------------
@@ -299,7 +317,7 @@ def play(job, watch=None):
     taken and lost and planets captured from other civs, and with record on
     the learner's steps, coach rows and rewards. `watch(g, sides, me)` is
     called after each turn, for sim/film.py."""
-    plans = dict(sweep.strategies(), **HELD_OUT)
+    plans = dict(sweep.strategies(), **HELD_OUT, **VALIDATION)
     g0 = galaxies.of(job['galaxy'])
     civs = sorted(g0.civs)
     me = civs[job['seat'] % len(civs)]
@@ -404,15 +422,16 @@ def judge_jobs(learner, names, suite, base=JUDGE_SEED, galaxies_=JUDGE_GALAXIES)
     """Greedy games for one suite: 'drawn' plays `galaxies_` drawn galaxies
     from seed `base`, each seat's opponents picked from `names` by the
     galaxy's seed; 'source' plays every name from both seats of the Single
-    Player galaxy; 'client' plays both seats of each client-built galaxy, the
-    opponent picked by `base` and the galaxy's number."""
+    Player galaxy; 'client' and 'judge' play both seats of each galaxy of
+    that client-built set, the opponent picked by `base` and the galaxy's
+    number."""
     if suite == 'source':
         return [dict(learner=learner, opponents=[n], galaxy=None, seat=seat, seed=0,
                      sample=False, record=False) for n in names for seat in (0, 1)]
-    if suite == 'client':
+    if suite in ('client', 'judge'):
         return [dict(learner=learner, opponents=[names[np.random.default_rng(base + i).integers(len(names))]],
                      galaxy=name, seat=seat, seed=0, sample=False, record=False)
-                for i, name in enumerate(galaxies.client_names()) for seat in (0, 1)]
+                for i, name in enumerate(galaxies.client_names(suite)) for seat in (0, 1)]
     jobs = []
     for i in range(galaxies_):
         r = np.random.default_rng(base + i)
@@ -521,9 +540,10 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None):
             if it % LEAGUE_EVERY == LEAGUE_EVERY - 1:
                 league = (league + [{k: v.copy() for k, v in net.items()}])[-LEAGUE_SIZE:]
             if it % EVAL_EVERY == EVAL_EVERY - 1 or it == iterations - 1:
-                score, _rows = judge(net, pool, names)
+                score, _rows = judge(net, pool, list(VALIDATION), 'judge')
                 row['judged'] = score
                 meta = dict(settings, iteration=it, judged=score)
+                save(out, f'it{it:03d}', net, meta)
                 save(out, 'last', net, meta)
                 if score > best:
                     best = score

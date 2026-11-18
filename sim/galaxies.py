@@ -53,11 +53,11 @@ def of(spec):
     return draw(spec)
 
 
-def client_names():
-    """The client-built galaxies, by name in number order."""
+def client_names(kind='client'):
+    """One set of client-built galaxies, `client` or `judge`, by name in number order."""
     if not os.path.isdir(CLIENT):
         return []
-    return sorted(n[:-4] for n in os.listdir(CLIENT) if n.startswith('client_') and n.endswith('.dat'))
+    return sorted(n[:-4] for n in os.listdir(CLIENT) if n.startswith(kind + '_') and n.endswith('.dat'))
 
 
 def capitals(g):

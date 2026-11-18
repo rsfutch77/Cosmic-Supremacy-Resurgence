@@ -78,6 +78,10 @@ def main():
           sorted((j['galaxy'], j['seat']) for j in client), [(n, s) for n in names for s in (0, 1)])
     check('and loads with two civs and their homes',
           all(len(learn.galaxies.of(n).homes) == 2 for n in names[:3]) and bool(names))
+    judging = learn.galaxies.client_names('judge')
+    check('the judging galaxies are a set of their own', (len(judging), set(judging) & set(names)), (50, set()))
+    check('validation opponents are neither trained with nor assessed on',
+          set(learn.VALIDATION) & (set(learn.sweep.strategies()) | set(learn.HELD_OUT)), set())
 
     print('features')
     check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),

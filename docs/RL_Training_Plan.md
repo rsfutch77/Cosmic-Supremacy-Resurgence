@@ -405,11 +405,12 @@ build or extend:
         seat at +0.90
   - **What it does:** expands briefly, arms early, declares war near turn 120 from
         DemoPlayer's seat, and switches between arm and expand at nearly every decision
-  - [ ] The judged score swings by up to 0.25 between checkpoints, as gsbp's did, and the
+  - [x] The judged score swings by up to 0.25 between checkpoints, as gsbp's did, and the
         final model (+0.37, held out +0.25) is only level with the yardstick. Pick models on
-        the held-out set, and try a falling learning rate
-  - [ ] The best checkpoint was picked on the same 70 games it is reported on; the held-out
-        numbers are the fair ones
+        the held-out set. Runs now pick against validation opponents (section 8, m6)
+  - [ ] Try a falling learning rate, so late checkpoints differ less
+  - [x] The best checkpoint was picked on the same 70 games it is reported on; the held-out
+        numbers are the fair ones. Evaluation and assessment now play separate galaxies
   - [x] **The simulator is deterministic**, so the only variety is the opponent, the seat and
         the learner's own sampling: 70 distinct matchups in all. `sim/galaxies.py` now draws
         galaxies of 2 to 4 civs in 10 to 48 systems (section 5)
@@ -462,11 +463,12 @@ build or extend:
         yardstick takes 26 of 100 drawn and 30 of 70 on the Single Player galaxy. The three good
         runs win 94 to 99 of 100 drawn games on population share, so the reward pays holding on more than conquest.
         The m6 runs take 41 to 80 of 100 on the field's drawn galaxies (section 8, scouting)
-  - [ ] Training wins pass 95% by iteration 100 and training margin flattens at 0.17 to 0.20:
-        the fixed field stops teaching. M4's larger league and harder types are the next opponents
-  - [ ] The best checkpoint, picked on the 60 evaluation galaxies, is not the best on fresh
+  - [x] Training wins pass 95% by iteration 100 and training margin flattens at 0.17 to 0.20:
+        the fixed field stops teaching. Carried by the m6 overfitting item below
+  - [x] The best checkpoint, picked on the 60 evaluation galaxies, is not the best on fresh
         ones: `m4_base_s1` best scores -0.178 held out and its last -0.021. Pick on a larger
-        evaluation set or average the last few checkpoints
+        evaluation set or average the last few checkpoints. Fixed by picking against
+        validation opponents (section 8, m6)
   - [ ] One setting's seeds differ by up to 0.14, so a setting needs three or more seeds, or
         more assessment games, before its effect can be read
   - **The films of `m4_lr01_s1` (`py -3.14 -m sim.film`) show the war going wrong late.** In its
@@ -475,19 +477,19 @@ build or extend:
         against that rival's 19 and loses all 14 for 2. In its median hard game it declares war
         on all three turtles and at turns 278 and 279 loses 14 ships to a turtle planet's
         defence with no ship there, and takes nothing
-  - [ ] Waves attack into stronger forces. Until a battle report from the target,
+  - [x] Waves attack into stronger forces. Until a battle report from the target,
         `Player.wave_odds` counts only the ships last seen in its orbit, so a planet held by its
         defence alone reads as easy. After the turn-275 report (3 ships against 19) the next wave
         of 11 still went in; why the report did not stop it is not yet traced. The odds should
-        count the planet's defence and the defender's fleet within reach
+        count the planet's defence and the defender's fleet within reach.
+        `Player.odds_against` replaced it: turrets, the most a report showed and the newest
+        scan, with a probe before the first wave (section 8, scouting)
   - [ ] The strategist declares war on rivals it cannot beat, the strongest one or turtles
         whose planets it cannot crack, and has no way back: the war head's other option is
-        declaring nothing, not peace. Each rival reads only as its seen citizens and the most
-        ships sighted at its planets; the head needs the rival's planet defence and reported
-        fleet strength, and a peace option
-  - [ ] Late attacks cost the fleet and gain nothing before turn 300: a war begun after
-        turn 170 had no time to take a planet. Whether the final margin should count a lost
-        fleet, or the war head should see the turns left, is a reward question
+        declaring nothing, not peace. The war and mission heads now read `target_known` and
+        `target_odds`; a peace option is still missing
+  - [x] Late attacks cost the fleet and gain nothing before turn 300: a war begun after
+        turn 170 had no time to take a planet. Games are now 600 turns (section 8)
   - [x] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
         fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
         predated both. Regenerated with them, the admiral's battle reports and the pairwise D:
@@ -758,6 +760,27 @@ build or extend:
         drawn ones: much of that gap is the drawn galaxies' 3 and 4-civ games, not the
         opponents. The field against held-out gap remains (+0.68 to +0.41). The best held out
         are `m6_lock_s3` best +0.521 and `m5_probe_s0` best +0.513
-  - [ ] Best against last is still a coin flip: `m6_lock_s3` scores +0.364 best and +0.105
+  - [x] Best against last is still a coin flip: `m6_lock_s3` scores +0.364 best and +0.105
         last on the hard suite, `s2` +0.073 best and +0.208 last. The hard scores of one setting
-        spread from +0.073 to +0.364
+        spread from +0.073 to +0.364. Robert: single player first. Three ways to judge were
+        scored on the 16 m5 and m6 checkpoints; the rank correlation of each with the
+        assessment suites:
+
+        | Judged on | Held out, client | Hard | Held out, drawn | Split-half agreement |
+        |---|---|---|---|---|
+        | Field, 60 drawn galaxies (before) | +0.72 | +0.51 | +0.72 | +0.86 |
+        | Field, 50 client-built galaxies, both seats | +0.79 | +0.46 | +0.67 | +0.98 |
+        | Validation opponents, the same 50 galaxies | +0.92 | +0.64 | +0.84 | +0.89 |
+
+        Galaxies from the client steady the score, but beating the field does not tell
+        which checkpoint beats strangers: within one run, best and last differ by under 0.03
+        against the field and by up to 0.14 held out. Ten validation strategies
+        (`learn.VALIDATION`), in the held-out style but neither trained with nor assessed
+        on, see that difference. Picking best or last by them loses 0.04 of held-out client
+        margin across the eight runs against a perfect pick, where the field on drawn
+        galaxies lost 0.16. A run now judges against them on 50 client-built galaxies of its
+        own (`sim/client_galaxies/judge_NN.dat`, `py -3.14 -m sim.client_galaxies 50 judge`),
+        100 games every 10 iterations, and keeps every judged checkpoint (`itNNN.npz`)
+  - [ ] The validation and held-out strategies are scripted cousins, so part of the agreement
+        is likeness. The next run's 15 checkpoints will show whether the validation pick beats
+        the last checkpoint on the hard suite too
