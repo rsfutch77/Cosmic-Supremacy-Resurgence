@@ -82,6 +82,13 @@ def main():
     check('the judging galaxies are a set of their own', (len(judging), set(judging) & set(names)), (50, set()))
     check('validation opponents are neither trained with nor assessed on',
           set(learn.VALIDATION) & (set(learn.sweep.strategies()) | set(learn.HELD_OUT)), set())
+    rng = np.random.default_rng(3)
+    drawn = [learn.random_plan(rng) for _ in range(500)]
+    taken = list(learn.HELD_OUT.values()) + list(learn.VALIDATION.values())
+    check('random schedules are many and never a held-out or validation one',
+          (len({str(p) for p in drawn}) > 400, any(p in taken for p in drawn)), (True, False))
+    check('each opens at turn 0 at peace, and its turns rise',
+          all(p[0][0] == 0 and not p[0][3] and [t for t, *_ in p] == sorted({t for t, *_ in p}) for p in drawn))
 
     print('features')
     check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),

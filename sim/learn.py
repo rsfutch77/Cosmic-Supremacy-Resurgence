@@ -19,14 +19,17 @@ only (gsbp's rule 4). The reward is the game's final margin (sim/sweep.py's
 outcome) with dominance D as potential-based shaping: each step earns
 gamma x D next less D now, and the last step margin less D now, so the
 shaping moves credit between steps without changing which policy is best.
-Updates are PPO with a clipped ratio and an entropy bonus, Adam on both nets.
-Opponents are sim/sweep.py's fixed strategies and a league of past copies,
-one drawn for each other seat.
+Updates are PPO with a clipped ratio and an entropy bonus, Adam on both nets,
+the strategist's learning rate falling to LR_END of its start by the last
+iteration. Opponents are a league of past copies, random schedules
+(`random_plan`) and sim/sweep.py's fixed strategies, one drawn for each
+other seat.
 
 Games are played on galaxies drawn by sim/galaxies.py, 2 to 4 civs in 10 to
 48 systems, the learner in a random seat. The Single Player galaxy itself is
 left to assessment. Every EVAL_EVERY iterations the run plays the VALIDATION
-opponents greedily on the client-built judging galaxies, both seats, and keeps
+opponents greedily on the client-built judging galaxies, both seats, and on
+JUDGE_GALAXIES drawn ones of 2 to 4 civs, scores it the mean of the two, and keeps
 the model (itNNN.npz), the best (best.npz) and the latest (last.npz), each
 with a .json of its iteration, its score and the code stamp.
 Picking on those games biases the pick, so sim/assess.py judges both models
@@ -59,8 +62,10 @@ COACH_HIDDEN = 16
 GAMMA, LAMBDA = 0.99, 0.95          # per strategist step
 CLIP, ENTROPY, EPOCHS = 0.2, 0.01, 4
 LR, COACH_LR = 3e-3, 3e-3
+LR_END = 0.1                        # the strategist's learning rate at the last iteration, a share of the first
 GAMES = 72                          # per iteration
 LEAGUE_EVERY, LEAGUE_SIZE, LEAGUE_SHARE = 10, 8, 0.3
+RANDOM_SHARE = 0.5                  # seats outside the league given a random schedule, not a field strategy
 EVAL_EVERY = 10                     # iterations between evaluations
 JUDGE_GALAXIES = 60                 # drawn galaxies per evaluation, seeds from JUDGE_SEED
 JUDGE_SEED = 1 << 30                # training draws seeds below this
@@ -300,10 +305,30 @@ def coach_row(g, me):
 
 # -- games ------------------------------------------------------------------------
 
+def random_plan(rng):
+    """A schedule in the field's form, drawn at random: an opening, maybe a
+    second peaceful phase, and a war turn or none. Never a held-out or
+    validation strategy's."""
+    taken = list(HELD_OUT.values()) + list(VALIDATION.values())
+    while True:
+        plan = [(0, str(rng.choice(sg.POSTURES)), str(rng.choice(sg.LINES)), False)]
+        turn = 0
+        if rng.random() < 0.4:
+            turn = int(rng.integers(30, 120))
+            plan.append((turn, str(rng.choice(sg.POSTURES)), str(rng.choice(sg.LINES)), False))
+        if rng.random() < 0.8:
+            plan.append((int(rng.integers(max(turn + 10, 40), 220)), 'arm',
+                         str(rng.choice(('weapons', 'hulls'))), True))
+        if plan not in taken:
+            return plan
+
+
 def side(spec, civ, plans, rng=None, sample=False, record=False):
-    """A fixed strategy's name, or a net as a Strategist."""
+    """A fixed strategy's name, a schedule (random_plan), or a net as a Strategist."""
     if isinstance(spec, dict):
         return Strategist(spec, civ, rng, sample=sample, record=record)
+    if isinstance(spec, list):
+        return sweep.Scripted(civ, [tuple(phase) for phase in spec])
     return sweep.make(spec, civ, plans)
 
 
@@ -477,20 +502,25 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None):
     league, best = [], -9.0
     code = stamp()
     settings = {'seed': seed, 'lr': lr, 'games': GAMES, 'hidden': HIDDEN, 'entropy': ENTROPY,
-                'clip': CLIP, 'epochs': EPOCHS, 'stamp': code}
+                'clip': CLIP, 'epochs': EPOCHS, 'lr_end': LR_END, 'random_share': RANDOM_SHARE,
+                'stamp': code}
     with open(os.path.join(out, 'settings.json'), 'w') as f:
         json.dump(settings, f, indent=1)
     curve = open(os.path.join(out, 'curve.jsonl'), 'a')
     with pools.pool(workers, runs) as pool:
         for it in range(iterations):
             t0 = time.time()
+            opt.lr = lr * (1 - (1 - LR_END) * it / max(1, iterations - 1))
             jobs = []
             for _i in range(GAMES):
                 opps = []
                 for _seat in range(3):
-                    use_league = league and rng.random() < LEAGUE_SHARE
-                    opps.append(league[rng.integers(len(league))] if use_league
-                                else names[rng.integers(len(names))])
+                    if league and rng.random() < LEAGUE_SHARE:
+                        opps.append(league[rng.integers(len(league))])
+                    elif rng.random() < RANDOM_SHARE:
+                        opps.append(random_plan(rng))
+                    else:
+                        opps.append(names[rng.integers(len(names))])
                 jobs.append(dict(learner=net, opponents=opps,
                                  galaxy=int(rng.integers(JUDGE_SEED)), seat=int(rng.integers(4)),
                                  seed=int(rng.integers(1 << 30)), sample=True, record=True))
@@ -530,8 +560,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None):
                             c_sum[key] += cg[key]
                     opt.step(net, {k: v / len(chunk) for k, v in g_sum.items()}, ascend=True)
                     copt.step(coach, {k: v / len(chunk) for k, v in c_sum.items()}, ascend=False)
-            fixed = [g for g, j in zip(games, jobs) if all(isinstance(o, str) for o in j['opponents'])]
-            row = {'iteration': it, 'margin': float(np.mean([g['margin'] for g in games])),
+            fixed = [g for g, j in zip(games, jobs) if not any(isinstance(o, dict) for o in j['opponents'])]
+            row = {'iteration': it, 'lr': opt.lr, 'margin': float(np.mean([g['margin'] for g in games])),
                    'fixed_margin': float(np.mean([g['margin'] for g in fixed])) if fixed else None,
                    'won': float(np.mean([g['margin'] > 0 for g in fixed])) if fixed else None,
                    'entropy': ent_sum / max(1, n_ent), 'kl': kl_sum / max(1, n_ent),
@@ -540,8 +570,9 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None):
             if it % LEAGUE_EVERY == LEAGUE_EVERY - 1:
                 league = (league + [{k: v.copy() for k, v in net.items()}])[-LEAGUE_SIZE:]
             if it % EVAL_EVERY == EVAL_EVERY - 1 or it == iterations - 1:
-                score, _rows = judge(net, pool, list(VALIDATION), 'judge')
-                row['judged'] = score
+                row['judged_client'], _rows = judge(net, pool, list(VALIDATION), 'judge')
+                row['judged_drawn'], _rows = judge(net, pool, list(VALIDATION), 'drawn')
+                score = row['judged'] = (row['judged_client'] + row['judged_drawn']) / 2
                 meta = dict(settings, iteration=it, judged=score)
                 save(out, f'it{it:03d}', net, meta)
                 save(out, 'last', net, meta)
