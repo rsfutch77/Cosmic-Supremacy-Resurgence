@@ -773,8 +773,8 @@ build or extend:
         | Validation opponents, the same 50 galaxies | +0.92 | +0.64 | +0.84 | +0.89 |
 
         Galaxies from the client steady the score, but beating the field does not tell
-        which checkpoint beats strangers: within one run, best and last differ by under 0.03
-        against the field and by up to 0.14 held out. Ten validation strategies
+        which checkpoint beats strangers: in each m6 run best and last differ by 0.03 or
+        less against the field and by up to 0.14 held out. Ten validation strategies
         (`learn.VALIDATION`), in the held-out style but neither trained with nor assessed
         on, see that difference. Picking best or last by them loses 0.04 of held-out client
         margin across the eight runs against a perfect pick, where the field on drawn
