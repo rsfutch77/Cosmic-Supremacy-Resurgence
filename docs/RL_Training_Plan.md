@@ -453,7 +453,9 @@ build or extend:
   - [x] The judged score swings by up to 0.25 between checkpoints, as gsbp's did, and the
         final model (+0.37, held out +0.25) is only level with the yardstick. Pick models on
         the held-out set. Runs now pick against validation opponents (section 8, m6)
-  - [ ] Try a falling learning rate, so late checkpoints differ less
+  - [x] Try a falling learning rate, so late checkpoints differ less. The m7 runs fall to a
+        tenth: on every suite m7's last checkpoints average within 0.08 of its picks, where
+        m6's differ by up to 0.15 (section 8, m7)
   - [x] The best checkpoint was picked on the same 70 games it is reported on; the held-out
         numbers are the fair ones. Evaluation and assessment now play separate galaxies
   - [x] **The simulator is deterministic**, so the only variety is the opponent, the seat and
@@ -857,9 +859,9 @@ build or extend:
         galaxies lost 0.16. A run now judges against them on 50 client-built galaxies of its
         own (`sim/client_galaxies/judge_NN.dat`, `py -3.14 -m sim.client_galaxies 50 judge`),
         100 games every 10 iterations, and keeps every judged checkpoint (`itNNN.npz`)
-  - [ ] The validation and held-out strategies are scripted cousins, so part of the agreement
+  - [x] The validation and held-out strategies are scripted cousins, so part of the agreement
         is likeness. The next run's 15 checkpoints will show whether the validation pick beats
-        the last checkpoint on the hard suite too
+        the last checkpoint on the hard suite too. It does not, by much (m7, below)
   - [x] For the m7 runs. Robert: perfect the multiplayer training first, then adapt it for
         Single Player, perhaps as a separate agent trained there. So a run judges against the
         validation opponents on both the 50 client-built galaxies and the 60 drawn ones of 2
@@ -878,3 +880,34 @@ build or extend:
         The strategist's learning rate falls to a tenth of its start by the last iteration
         (`LR_END`), so late checkpoints differ less. Evaluation plays 160 games every 10
         iterations, where it played 60
+  - **Runs `m7_s0` to `m7_s3`,** 150 iterations of 600 turns at a learning rate of 0.01
+        falling to 0.001, side by side in about 9 hours. `m6_lock` was assessed again under the
+        same code, since the opponents now run landing patience and the crew cap. Mean of four
+        seeds, margin (standard deviation between seeds):
+
+        | Suite | m7 best | m7 last | m6_lock best | m6_lock last | Yardstick |
+        |---|---|---|---|---|---|
+        | Field, drawn (100) | +0.468 (0.05) | +0.477 (0.04) | +0.425 (0.10) | +0.421 (0.06) | +0.335 |
+        | Field, source (70) | +0.647 (0.05) | +0.570 (0.14) | +0.628 (0.10) | +0.569 (0.13) | +0.535 |
+        | Field, client (100) | +0.645 (0.03) | +0.595 (0.09) | +0.630 (0.07) | +0.655 (0.07) | +0.538 |
+        | Held out, drawn (100) | +0.247 (0.06) | +0.235 (0.08) | +0.133 (0.14) | +0.058 (0.10) | -0.002 |
+        | Held out, source (20) | +0.512 (0.08) | +0.459 (0.12) | +0.346 (0.18) | +0.197 (0.20) | +0.077 |
+        | Held out, client (100) | +0.427 (0.09) | +0.370 (0.04) | +0.346 (0.10) | +0.287 (0.06) | +0.106 |
+        | Hard (43) | +0.327 (0.13) | +0.317 (0.08) | +0.223 (0.09) | +0.123 (0.17) | +0.029 |
+
+        m7 leads on every held-out suite and the hard score: the picks by +0.08 to +0.17, the
+        last checkpoints by +0.08 to +0.26. On the field suites the two are within 0.06. Each
+        lead is one to two standard errors and under the 0.19 that four seeds read, but all
+        eight point the same way. Its picks lose their homeworld half as often: 39 of 400
+        held-out drawn games against 75, 29 of 400 held-out client games against 59, and 9 of
+        172 hard games against 19. No m7 seed collapses as `m6_lock_s3` last does (hard
+        -0.110). m7 is the base for the next runs
+  - [x] The validation pick against the last checkpoint, over m7's 15 judged checkpoints a
+        seed. The judged score ranks them with a correlation of +0.85 to held out, client and
+        +0.67 to hard (60 checkpoints). The pick is the best hard checkpoint of `s0` and `s1`
+        (where it is the last) and ninth of 15 in `s2` and `s3`. Against the last checkpoint it
+        gains +0.130, 0, -0.041 and -0.047 on hard (mean +0.01) and +0.059, 0, -0.050 and +0.220
+        held out, client (mean +0.06). With the falling rate the pick adds little on hard and
+        some held out; it stays, costing only the judging
+  - [ ] Hard is the yardstick and the turtle, and no validation strategy defends from the
+        start; one that does may lift the pick's agreement with hard
