@@ -357,17 +357,51 @@ build or extend:
   - [x] Conquest. A wave of warships, 4 bombers and 4 troopers arrives on one turn; troops land
         the turn the defence falls; emptied troopers refill wherever soldiers stand and land
         again in fours; a taken planet below 60 loyalty gets every full trooper's soldiers
-  - [ ] The second landing takes 43 turns to gather while the garrison regrows from 6 to 13:
-        a Shuttle trooper lands 5, and the warships' crews compete for the same soldiers
+  - [x] The second landing takes 43 turns to gather while the garrison regrows from 6 to 13:
+        a Shuttle trooper lands 5, and the warships' crews compete for the same soldiers.
+        Robert asked for the scripted-role fixes before the m7 runs, 17 November 2026. Each
+        was judged by an A/B: one civ with the change, its rivals without, all on the
+        yardstick's schedule, against the same game with none (100 two-civ client-built games
+        and 100 drawn ones of 2 to 4 civs, 600 turns). In 100 yardstick games, 7 of 142 landings
+        failed and the next try at that planet came a median 1 turn later: the failed-landing
+        estimate (section 8) fixed this. A landing margin of 1.2 for 1.5 changed 3 of the 100
+        two-civ games, so the margin is not what keeps troops waiting
+  - [ ] An orbit held with the defence down waits a median 29 turns for its landing, with a
+        median 40 troops landed and 95% of landings won: not yet traced
   - [x] No scan counts the garrison, so landings are sized by attrition, not by intel. A
         planetary scan needs Advanced Scanning and a Central Defense Agency. The admiral now
         builds the agency, scans and estimates the garrison (section 4); that scans come late
         is its own item there
-  - [ ] Credits pile up once production runs out of things to build (40,000 by turn 150 on
-        some goals): a market role could turn them into the ship resources the shipwright lacks
-  - [ ] Ships built at a second shipyard wait for crew there, since soldiers board only where
-        they stand; recruitment does not follow the shipyards
-  - [ ] The first scout leaves around turn 30: the capital builds a colony ship first
+  - [x] Credits pile up once production runs out of things to build (40,000 by turn 150 on
+        some goals): a market role could turn them into the ship resources the shipwright lacks.
+        No longer: the yardstick's median credits are 1,900 to 2,800 to turn 300 and 200 by
+        turn 600, and the market holds none of any resource, so a market role has nothing to buy
+  - [ ] No civ ever holds the fourth or fifth ship resource, so parts that need them are never
+        built: not yet traced
+  - [x] Ships built at a second shipyard wait for crew there, since soldiers board only where
+        they stand; recruitment does not follow the shipyards. Ships built away from the
+        capital waited a median 6 turns for crew, 89 at the 90th percentile, and 15% never got
+        one. Sending them to the planet with most soldiers barely helped (2,382 never crewed to
+        2,295): no planet had soldiers to spare. Now no warship or bomber is started while
+        `UNCREWED_MAX` (2) of that kind wait for crew: never crewed 403, the 90th percentile 14
+        turns, a fifth fewer warships, the production going to facilities. A/B margin +0.042
+        two-civ and -0.002 drawn (standard error 0.05); homeworlds taken 37 to 25 and 26 to 14,
+        lost 30 to 25 and 13 to 8
+  - [x] The first scout leaves around turn 30: the capital builds a colony ship first. It
+        starts at turn 31 and flies at turn 52, since the scout design is drawn up on turn 1.
+        Three openings were tried, over 40 galaxies to turn 150, and none kept:
+
+        | Opening | Explored by 150 | First scout | First colony ship | Planets at 150 | A/B margin |
+        |---|---|---|---|---|---|
+        | As is | 29 | 52 | 30 | 9.06 | |
+        | Scout first, full speed | 27 | 43 | 54 | 10.12 | +0.030, -0.042 |
+        | Scout first, costing at most 10 turns | 25 | 18 | 43 | 8.73 | -0.015, -0.012 |
+        | The same, 15 turns | 26 | 25 | 46 | 8.78 | |
+        | The same, 20 turns | 26 | 35 | 49 | 9.41 | |
+
+        The A/B margins (two-civ, drawn) are within one standard error (0.05) of none. A cheap
+        first scout is slow, and on the Single Player galaxy explores 14 systems by turn 150
+        against 27
 - [x] **M2. Fixed-goal sweep.** `sim/sweep.py`, results in `docs/M2_Sweep.md`: 35 strategies
       (every posture and line held all game, and nine that switch to war at turn 60, 90 or 120)
       against both bots and each other, from both seats, 2,590 games of 300 turns in 4 minutes
@@ -784,3 +818,21 @@ build or extend:
   - [ ] The validation and held-out strategies are scripted cousins, so part of the agreement
         is likeness. The next run's 15 checkpoints will show whether the validation pick beats
         the last checkpoint on the hard suite too
+  - [x] For the m7 runs. Robert: perfect the multiplayer training first, then adapt it for
+        Single Player, perhaps as a separate agent trained there. So a run judges against the
+        validation opponents on both the 50 client-built galaxies and the 60 drawn ones of 2
+        to 4 civs, and scores the mean. Over the same 16 checkpoints, rank correlation:
+
+        | Judged against validation opponents on | Held out, client | Hard | Held out, drawn |
+        |---|---|---|---|
+        | 50 client-built galaxies | +0.92 | +0.64 | +0.84 |
+        | 60 drawn galaxies | +0.94 | +0.77 | +0.89 |
+        | Both, the mean | +0.97 | +0.77 | +0.90 |
+
+        Training's opponents gain random schedules (`learn.random_plan`): an opening posture
+        and line, sometimes a second peaceful phase from turn 30 to 120, and a war from turn
+        40 to 220 in 4 of 5. Half the seats outside the league get one, so the 35 fixed
+        strategies cannot be learned by heart; none equals a held-out or validation schedule.
+        The strategist's learning rate falls to a tenth of its start by the last iteration
+        (`LR_END`), so late checkpoints differ less. Evaluation plays 160 games every 10
+        iterations, where it played 60

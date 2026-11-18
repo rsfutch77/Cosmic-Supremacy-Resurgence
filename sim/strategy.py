@@ -88,6 +88,7 @@ ODDS_WINDOW = 20                # turns of trend the odds are projected over
 WARSHIP_SPEED = 10.0            # thrust over units the shipwright aims for
 SCOUT_SPEED = 35.0
 SCOUTS = 2                      # while half the systems are unexplored; 1 after
+UNCREWED_MAX = 2                # warships or bombers waiting for crew before no more are started
 SCOUT_SPREAD = 150              # distance a scout keeps from another's destination
 BUILD_TURNS = 15                # the biggest chassis a planet makes in this many turns
 AFFORD = 2                      # times a part's ship resources the civ must hold to use it
@@ -591,6 +592,11 @@ class Player:
         }
         if self.goals.mission is not None and posture not in ('arm',):
             want['warship'] = max(want['warship'], LAUNCH)
+        for k in ('warship', 'bomber'):
+            waiting = sum(1 for s in groups[k] if s.order is None
+                          and len(s.crew) < combat.crew_needed(g.designs[s.design], c))
+            if waiting >= UNCREWED_MAX:
+                want[k] = 0         # no soldiers for the ones already built
         claimed = self.scan_builds(g, c, mine)
         out += claimed
         busy = {a[1] for a in claimed}
