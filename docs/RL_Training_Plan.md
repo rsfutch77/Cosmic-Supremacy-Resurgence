@@ -366,8 +366,15 @@ build or extend:
         failed and the next try at that planet came a median 1 turn later: the failed-landing
         estimate (section 8) fixed this. A landing margin of 1.2 for 1.5 changed 3 of the 100
         two-civ games, so the margin is not what keeps troops waiting
-  - [ ] An orbit held with the defence down waits a median 29 turns for its landing, with a
-        median 40 troops landed and 95% of landings won: not yet traced
+  - [x] An orbit held with the defence down waits a median 29 turns for its landing, with a
+        median 40 troops landed and 95% of landings won. Of those waiting turns, 81% had troops
+        mustered but short of the margin over the garrison estimate, which was a median 44
+        where 5 stood (yardstick against yardstick, no scans). Now an orbit held
+        `LANDING_PATIENCE` (10) turns lands what it has once `LANDING_FLOOR` (10) troops are
+        mustered: a failed landing shows more than waiting does. A/B margin +0.104 and +0.052
+        against yardstick rivals (standard errors 0.044 and 0.031), +0.052 and -0.013 against
+        mixed field rivals (0.025 and 0.021); homeworlds taken 51 to 37 and 36 to 28, none
+        more lost
   - [x] No scan counts the garrison, so landings are sized by attrition, not by intel. A
         planetary scan needs Advanced Scanning and a Central Defense Agency. The admiral now
         builds the agency, scans and estimates the garrison (section 4); that scans come late
@@ -417,7 +424,11 @@ build or extend:
         citizens' share and D counted no citizens. The pairwise D that replaced it
         (`sim/reward.py`: citizens' share times security against each rival) agrees in 89% of
         games at the midgame, 89% of peaceful ones and 90% with a war
-  - [ ] Repeat the D check with a learned policy, whose games are not the fixed strategies'
+  - [x] Repeat the D check with a learned policy, whose games are not the fixed strategies'.
+        In 220 held-out games each of `m6_lock_s3` best and `m6_lock_s0` last, the civ with the
+        higher pairwise D at turn 300 ends ahead in 65% and 71%, against 89% for the fixed
+        strategies. All but 8 are at war by then. D still points the right way but is a
+        weaker guide midgame in a learner's wars
   - **The warlike bot adds nothing:** every peaceful strategy scores the same against it as
         against the baseline, since it starves its own homeworld
   - [x] Decide the reward. D alone tells M3 nothing about growth in peace. Robert chose the
@@ -464,9 +475,12 @@ build or extend:
         own home in 1 of 60 drawn games (was 3), and 3 of 70 on the Single Player galaxy (was
         8). Against the training strategies the yardstick now scores +0.24 on drawn galaxies
         (was +0.175) and +0.46 on the Single Player galaxy (was +0.425)
-  - [ ] Most drawn wars still never hold the orbit (24 of 60) or hold it for under 8 turns
+  - [x] Most drawn wars still never hold the orbit (24 of 60) or hold it for under 8 turns
         (14). The yardstick goes to war at turn 120 with an expanding economy; whether an
-        earlier or later war wins those is the strategist's question, not the admiral's
+        earlier or later war wins those is the strategist's question, not the admiral's.
+        No longer: of the yardstick's 268 mission targets in 100 games of 600 turns against
+        field rivals, 65% are taken, 20% held and not yet taken, 6% sent a wave that never
+        held, and 9% sent none, half of them named in the last 100 turns
   - [x] Garrisons grow all game and landings were sized without knowing them. The admiral now
         estimates the garrison and lands on the estimate (section 4). With both scanning techs
         given at the start, two scans tracked BadGuy's garrison within 20% to turn 330 (25
@@ -479,11 +493,20 @@ build or extend:
         drawn homeworlds, 36 of 70, +0.24 and +0.48), through Basic Scanning's scanner parts
         reaching further from the picket. Whether scans pay is now a research choice the
         strategist can learn
-  - [ ] Without a scan the 0.1-a-turn prior is wrong both ways: a landing waited on 30 troops
+  - [x] Without a scan the 0.1-a-turn prior is wrong both ways: a landing waited on 30 troops
         for an estimated 29 soldiers where 44 stood, and drawn garrisons often hold under 12.
-        In 13 of 60 drawn wars the defence was down and no landing went in before turn 300
-  - [ ] The risk settings (1.5 and 1.2 for a wave, 1.5 and 0.8 for a landing) are fixed. A
-        strategist head for how much risk to take would let it learn when a quick attack pays
+        In 13 of 60 drawn wars the defence was down and no landing went in before turn 300.
+        Measured on turns a held orbit had its defence down: against the yardstick the
+        estimate was a median 44 where 5 stood, over the real count 95% of the time, since its
+        soldiers leave as crews; against the field's rivals a homeworld held a median 27 (90th
+        percentile 64) and the estimate was under it 67% of the time. No one prior or cap fits
+        both, and the admiral cannot see which it faces, so landing patience (above) stops
+        trusting it after 10 turns
+  - [x] The risk settings (1.5 and 1.2 for a wave, 1.5 and 0.8 for a landing) are fixed. A
+        strategist head for how much risk to take would let it learn when a quick attack pays.
+        Tried first as fixed levels for the yardstick against mixed field rivals: bold (1.1,
+        0.9, 1.1) A/B margin -0.036 and -0.036, cautious (2.0, 1.6, 2.0) -0.010 and -0.074.
+        Neither beats the present settings anywhere, so no head was added
   - [ ] What the client's battle report says of a ground battle has not been read, so the sim
         tells the attacker only how many troops it landed and whether the planet fell
   - [x] Retrain on drawn galaxies with this admiral, so the strategist learns from wars that
@@ -503,8 +526,13 @@ build or extend:
         ones: `m4_base_s1` best scores -0.178 held out and its last -0.021. Pick on a larger
         evaluation set or average the last few checkpoints. Fixed by picking against
         validation opponents (section 8, m6)
-  - [ ] One setting's seeds differ by up to 0.14, so a setting needs three or more seeds, or
-        more assessment games, before its effect can be read
+  - [x] One setting's seeds differ by up to 0.14, so a setting needs three or more seeds, or
+        more assessment games, before its effect can be read. From the m5 and m6 runs, each
+        run's validation pick: seeds spread by a standard deviation of 0.10 on both held out,
+        client and the hard score. At 80% power, 4 seeds a side read a difference of 0.19, 8
+        read 0.14, and a difference of 0.10 needs about 15 a side. More assessment games do
+        not help: the spread is between seeds. m6's lead over m5 held out (+0.41 to +0.30) is
+        under that bar
   - **The films of `m4_lr01_s1` (`py -3.14 -m sim.film`) show the war going wrong late.** In its
         median drawn game it declares war on two rivals at turns 171 and 176,
         one of them holding 4 times its fleet strength, and at turns 275 and 276 sends 14 ships
@@ -521,17 +549,31 @@ build or extend:
   - [ ] The strategist declares war on rivals it cannot beat, the strongest one or turtles
         whose planets it cannot crack, and has no way back: the war head's other option is
         declaring nothing, not peace. The war and mission heads now read `target_known` and
-        `target_odds`; a peace option is still missing
+        `target_odds`; a peace option is still missing. The sim has cease-fire and peace
+        treaties (`orders.propose`, `orders.accept`), but no scripted player answers a
+        proposal, so a peace option first needs a rule for when opponents accept one
   - [x] Late attacks cost the fleet and gain nothing before turn 300: a war begun after
         turn 170 had no time to take a planet. Games are now 600 turns (section 8)
   - [x] The war strategies (`sim/sweep.py` `foe`) now wait to see a rival before declaring and
         fight the nearest one, and `outcome` scores a lost homeworld -1 outright; `docs/M2_Sweep.md`
         predated both. Regenerated with them, the admiral's battle reports and the pairwise D:
         the yardstick scores +0.42 against the field and takes 30 of 70 rival homeworlds
-  - [ ] It flips posture every 5 turns. That may be a real blend or noise near a tie; a cost
-        for switching or a longer decision interval would tell
-  - [ ] From BadGuy's seat it still loses on balance, and against the yardstick it declared
-        war at turn 21 and lost its homeworld
+  - [x] It flips posture every 5 turns. That may be a real blend or noise near a tie; a cost
+        for switching or a longer decision interval would tell. `m6_lock_s3` best changes
+        posture at 28% of its decisions and line at 43% (`m6_lock_s2` last 37% and 54%), holding
+        a posture a median 1 decision. Played stickier, keeping its posture and line unless
+        another option is likelier by 0.1, it falls from +0.470 to +0.343 held out on client
+        galaxies and +0.298 to +0.244 on drawn ones; by 0.3, to -0.267 and -0.081. The flips
+        are a blend it uses, and it already reads its current posture and line, so no
+        switching cost was added
+  - [x] From BadGuy's seat it still loses on balance, and against the yardstick it declared
+        war at turn 21 and lost its homeworld. The seat, not the learner: the yardstick against
+        itself wins 48 of 51 client-built and Single Player games from DemoPlayer's seat
+        (+0.79), 47 of 50 with BadGuy's seeded designs removed, and 27 of 50 on drawn 2-civ
+        galaxies, where every civ starts as a copy of DemoPlayer. The client's generator puts
+        DemoPlayer's home a mean 144 from the galaxy's centre with 30 planets within 150, and
+        BadGuy's 314 out with 25. In those galaxies m6 scores +0.75 and +0.65 from DemoPlayer's
+        seat and +0.19 and -0.14 from BadGuy's, against held-out rivals. Suites play both seats
 - [ ] **M4. Self-play.** A league of past copies, and the 3 and 6-civ galaxies
 - [ ] **M5. Learned roles.** Replace one role at a time, each with its own coach
 - [ ] **M6. The real client.** The client backend of the order interface (`sim/env.py` and
