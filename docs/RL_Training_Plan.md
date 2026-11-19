@@ -963,3 +963,41 @@ build or extend:
         some held out; it stays, costing only the judging
   - [ ] Hard is the yardstick and the turtle, and no validation strategy defends from the
         start; one that does may lift the pick's agreement with hard
+  - **Runs `m8_s0` to `m8_s3`,** m7's settings with the citizens'-share margin and the upkeep
+        check, 150 iterations in about 9 hours. m7 and `m6_lock` were assessed again under the
+        same code, so every side, the scripted ones too, runs the check and every margin is the
+        citizens' share. Mean of four seeds, margin (standard deviation between seeds):
+
+        | Suite | m8 best | m8 last | m7 best | m7 last | m6_lock best | Yardstick |
+        |---|---|---|---|---|---|---|
+        | Field, drawn (100) | +0.467 (0.03) | +0.471 (0.02) | +0.478 (0.02) | +0.482 (0.02) | +0.470 (0.01) | +0.177 |
+        | Field, source (70) | +0.682 (0.03) | +0.647 (0.06) | +0.665 (0.01) | +0.648 (0.02) | +0.651 (0.02) | +0.331 |
+        | Field, client (100) | +0.612 (0.04) | +0.576 (0.06) | +0.598 (0.01) | +0.583 (0.02) | +0.596 (0.02) | +0.255 |
+        | Held out, drawn (100) | +0.554 (0.03) | +0.541 (0.02) | +0.550 (0.02) | +0.557 (0.01) | +0.546 (0.02) | +0.229 |
+        | Held out, source (20) | +0.698 (0.04) | +0.668 (0.06) | +0.698 (0.05) | +0.697 (0.07) | +0.691 (0.04) | +0.304 |
+        | Held out, client (100) | +0.632 (0.02) | +0.610 (0.02) | +0.653 (0.04) | +0.640 (0.04) | +0.645 (0.02) | +0.192 |
+        | Hard (43) | +0.575 (0.01) | +0.561 (0.02) | +0.581 (0.03) | +0.578 (0.02) | +0.588 (0.01) | +0.194 |
+
+        The three are level: m8's picks differ from m7's by -0.021 to +0.018 and from m6's by
+        -0.014 to +0.031, each within two standard errors. m6 no longer trails m7; the check and
+        the new margin both changed at once, so which closed the gap is not known. The models beat
+        the yardstick by about 0.3 to 0.4 everywhere. m8 plays differently for the same
+        margin: it takes more and loses more. A game, four picks each:
+
+        | Suite | m8 citizens lost, taken | m7 | m6_lock | m8 planets taken | m7 | m8 homeworld lost | m7 |
+        |---|---|---|---|---|---|---|---|
+        | Held out, drawn | 18.6, 34.8 | 5.8, 19.9 | 13.5, 19.3 | 1.68 | 0.96 | 0.21 | 0.10 |
+        | Held out, source | 17.4, 30.7 | 3.6, 19.7 | 10.2, 22.2 | 1.40 | 0.91 | 0.23 | 0.08 |
+        | Held out, client | 19.7, 31.1 | 4.2, 20.3 | 8.6, 19.0 | 1.46 | 0.98 | 0.24 | 0.07 |
+        | Hard | 16.6, 19.3 | 3.9, 11.2 | 8.7, 11.2 | 0.95 | 0.54 | 0.16 | 0.06 |
+
+        Without the homeworld term m8 risks its homeworld two to three times as often as m7
+        and takes about 1.6 times the planets. m7 stays the base; m8 is its equal under the
+        population rule
+  - [ ] Hard no longer separates the models: every pick of m6, m7 and m8 scores +0.56 to
+        +0.59 with seed spread 0.01 to 0.03. A harder suite, rivals that defend from the start
+        and rivals that mass a fleet before war, would show where they differ
+  - [ ] In one film (`m7_s1` best, hard game 37, the median) the strategist declares war at
+        turn 281 and its attacks are four lone ships, each lost, with no landing. Check across
+        the hard suite whether wars send ships one at a time, and whether the war role should
+        wait for a fleet
