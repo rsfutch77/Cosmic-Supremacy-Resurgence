@@ -898,10 +898,20 @@ build or extend:
         m7 leads on every held-out suite and the hard score: the picks by +0.08 to +0.17, the
         last checkpoints by +0.08 to +0.26. On the field suites the two are within 0.06. Each
         lead is one to two standard errors and under the 0.19 that four seeds read, but all
-        eight point the same way. Its picks lose their homeworld half as often: 39 of 400
-        held-out drawn games against 75, 29 of 400 held-out client games against 59, and 9 of
-        172 hard games against 19. No m7 seed collapses as `m6_lock_s3` last does (hard
-        -0.110). m7 is the base for the next runs
+        eight point the same way. Losses count by the citizens on every planet another civ
+        takes, counted the turn before it falls (`pop_lost` and `pop_taken` from `learn.play`),
+        not by homeworlds. Citizens a game, lost and taken, for the four picks of each:
+
+        | Suite | m7 lost | m7 taken | m6_lock lost | m6_lock taken | Yardstick lost | Yardstick taken |
+        |---|---|---|---|---|---|---|
+        | Held out, drawn | 5.5 | 22.8 | 10.1 | 18.2 | 14.5 | 23.4 |
+        | Held out, source | 1.7 | 25.5 | 5.8 | 19.3 | 27.5 | 15.9 |
+        | Held out, client | 4.5 | 24.2 | 7.8 | 21.4 | 20.2 | 19.7 |
+        | Hard | 3.5 | 14.4 | 7.8 | 12.1 | 11.8 | 5.0 |
+
+        m7 loses about half the citizens m6 does and takes more. The seeds overlap: `m6_lock_s3`
+        loses fewer than three m7 seeds on held-out drawn galaxies. No m7 seed collapses as
+        `m6_lock_s3` last does (hard -0.110). m7 is the base for the next runs
   - [x] The validation pick against the last checkpoint, over m7's 15 judged checkpoints a
         seed. The judged score ranks them with a correlation of +0.85 to held out, client and
         +0.67 to hard (60 checkpoints). The pick is the best hard checkpoint of `s0` and `s1`

@@ -339,7 +339,9 @@ def play(job, watch=None):
     other seat, reused in turn if short), galaxy (a draw seed, or None for the
     Single Player galaxy), seat (an index into the civs in id order), seed,
     sample, record, and optionally turns. Returns the margin, homeworlds
-    taken and lost and planets captured from other civs, and with record on
+    taken and lost, planets captured from other civs, the citizens on planets
+    it took from other civs and on its own planets other civs took, counted
+    the turn before each fell, and with record on
     the learner's steps, coach rows and rewards. `watch(g, sides, me)` is
     called after each turn, for sim/film.py."""
     plans = dict(sweep.strategies(), **HELD_OUT, **VALIDATION)
@@ -357,8 +359,9 @@ def play(job, watch=None):
     for i, c in enumerate(c for c in civs if c != me):
         sides[c] = side(opps[i % len(opps)], c, plans)
     coach, phi = [], []
-    captured = 0
+    captured = pop_taken = pop_lost = 0
     owners = {oid: p.owner for oid, p in env.g.planets.items()}
+    people = {oid: len(p.citizens) for oid, p in env.g.planets.items()}
     for _t in range(turns):
         if record and env.g.turn % STRATEGY_EVERY == 0:
             coach.append(coach_row(env.g, me))
@@ -368,15 +371,21 @@ def play(job, watch=None):
             watch(env.g, sides, me)
         for oid, p in env.g.planets.items():
             if p.owner != owners[oid]:
-                captured += p.owner == me and owners[oid] not in (None, 0, me)
+                if p.owner == me and owners[oid] not in (None, 0):
+                    captured += 1
+                    pop_taken += people[oid]
+                elif owners[oid] == me and p.owner not in (None, 0):
+                    pop_lost += people[oid]
                 owners[oid] = p.owner
+            people[oid] = len(p.citizens)
     g = env.g
     margin = sweep.outcome(g, me)
     info = {'margin': margin, 'civs': len(civs), 'seat': job['seat'] % len(civs),
             'galaxy': job['galaxy'],
             'took': sum(g.planets[g.homes[c]].owner == me for c in civs if c != me),
             'captured': captured,
-            'lost': int(g.planets[g.homes[me]].owner != me)}
+            'lost': int(g.planets[g.homes[me]].owner != me),
+            'pop_taken': pop_taken, 'pop_lost': pop_lost}
     if not record:
         return info
     n = min(len(learner.steps), len(coach))

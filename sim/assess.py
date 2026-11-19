@@ -80,7 +80,9 @@ def summary(label, rows):
         by.setdefault(r['civs'], []).append(r['margin'])
     civs = ', '.join(f'{k} civs {np.mean(v):+.2f} ({len(v)})' for k, v in sorted(by.items()))
     return (f'{label}: {np.mean([r["margin"] for r in rows]):+.3f}, won '
-            f'{sum(r["margin"] > 0 for r in rows)} of {len(rows)}, homeworlds taken '
+            f'{sum(r["margin"] > 0 for r in rows)} of {len(rows)}, citizens taken '
+            f'{sum(r.get("pop_taken", 0) for r in rows)}, lost {sum(r.get("pop_lost", 0) for r in rows)}, '
+            f'homeworlds taken '
             f'{sum(r["took"] for r in rows)}, lost {sum(r["lost"] for r in rows)}, planets captured '
             f'{sum(r.get("captured", 0) for r in rows)}; {civs}')
 
@@ -91,7 +93,8 @@ def assess_one(label, learner, pool, path):
     results = {'stamp': learn.stamp(), 'suites': {}}
     for suite in suites():
         rows = list(pool.map(learn.play, jobs_for(learner, suite), chunksize=2))
-        results['suites'][suite] = [{k: r[k] for k in ('margin', 'took', 'lost', 'captured', 'civs')}
+        results['suites'][suite] = [{k: r[k] for k in ('margin', 'took', 'lost', 'captured', 'civs',
+                                                       'pop_taken', 'pop_lost')}
                                     for r in rows]
         print('  ' + summary(suite, rows), flush=True)
     results['hard'] = float(np.mean([r['margin'] for r in results['suites']['hard']]))
