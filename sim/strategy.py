@@ -94,6 +94,7 @@ UNCREWED_MAX = 2                # warships or bombers waiting for crew before no
 SCOUT_SPREAD = 150              # distance a scout keeps from another's destination
 BUILD_TURNS = 15                # the biggest chassis a planet makes in this many turns
 AFFORD = 2                      # times a part's ship resources the civ must hold to use it
+DEBT_HORIZON = 50               # turns the credits in hand must carry a deficit
 
 
 def _line_of(tech):
@@ -165,6 +166,8 @@ class Player:
         self.failed = {}            # planet -> (turn, soldiers a failed landing left it at least)
         self.probing = {}           # planet -> the turn its unknown defence was first wanted
         self.landing_patience = LANDING_PATIENCE
+        self.upkeep_check = True    # builds and recruits only what the income can carry
+        self.spare = None           # credits a turn left after upkeep, this turn
 
     # -- what the civ can see --------------------------------------------
 
@@ -383,6 +386,7 @@ class Player:
         groups = {k: [s for s in ships if g.designs.get(s.design) is not None
                       and kind_of(g.designs[s.design]) == k]
                   for k in ('colony', 'trooper', 'bomber', 'warship', 'scout')}
+        self.spare = self.spare_credits(g, c, mine) if self.upkeep_check else None
         for p in mine:
             out += self.steward_jobs(g, c, p)
         out += self.planet_builds(g, c, mine, designs, groups)
@@ -516,6 +520,8 @@ class Player:
         pop = len(p.citizens)
         cap = od.RECRUIT_BASE + od.RECRUIT_CAMP * p.facilities.get(ec.MILITARY_CAMP, 0)
         rate = min(RECRUIT[posture], cap)
+        if self.spare is not None and self.spare < 0:
+            rate = 0                # a soldier the income cannot pay is lost to debt
         if p.recruit != rate:
             out.append(('recruit', p.oid, rate))
         if not pop or not p.rates:
@@ -536,7 +542,7 @@ class Player:
             out.append(('jobs', p.oid, jobs))
         return out
 
-    def facility(self, g, c, p):
+    def facility(self, g, c, p, spare=None):
         unlocked = {oid for t in c.completed or ()
                     for k, oid, _v in traits.GRANTS.get(t, ()) if k == traits.FACILITY}
         free = od.free_space(g, p)
@@ -550,6 +556,8 @@ class Player:
             if have >= n or kind not in unlocked or free < tb.FACILITIES[kind].space:
                 continue
             if have and kind in od.ONCE:
+                continue
+            if spare is not None and tb.FACILITIES[kind].upkeep > spare:
                 continue
             return ('facility', p.oid, kind)
         return ('wealth', p.oid)
@@ -603,6 +611,7 @@ class Player:
         claimed = self.scan_builds(g, c, mine)
         out += claimed
         busy = {a[1] for a in claimed}
+        spare = self.spare
         for p in sorted(mine, key=lambda q: -len(q.citizens)):
             prod = p.production
             if p.oid in busy:
@@ -619,15 +628,43 @@ class Player:
                     need = g.designs[designs[k]].resources
                     if any(h < n for h, n in zip(store, need)):
                         continue
+                    upkeep = ec.design_upkeep(c, g.designs[designs[k]])
+                    if spare is not None and k not in ('scout', 'colony') and upkeep > spare:
+                        continue
                     store = [h - n for h, n in zip(store, need)]
                     building[k] = building.get(k, 0) + 1
+                    if spare is not None:
+                        spare -= upkeep
                     choice = ('ship', p.oid, designs[k])
                     break
-            choice = choice or self.facility(g, c, p)
+            if choice is None:
+                choice = self.facility(g, c, p, spare)
+                if choice[0] == 'facility' and spare is not None:
+                    spare -= tb.FACILITIES[choice[2]].upkeep
             if choice[0] == 'wealth' and prod is not None and prod.kind == 'WLTH':
                 continue
             out.append(choice)
         return out
+
+    def spare_credits(self, g, c, mine):
+        """Credits a turn the income leaves after the upkeep of the facilities,
+        soldiers and fleet, and of the ships and facilities being built, plus
+        the credits in hand spread over DEBT_HORIZON turns. The empire screen
+        shows the same income and upkeep."""
+        working = [p for p in mine if p.food is not None and p.rates]
+        bonus = ec.space_bonus(c)
+        empire = ec.empire_corruption(len(working), c.reputation)
+        net = sum(ec.income_after(ec.gross_income(p, c), ec.corruption_of(p, c, bonus, empire), 0)
+                  - ec.planet_upkeep(p, c) for p in working) - ec.fleet_upkeep(g, self.civ)
+        for p in mine:
+            prod = p.production
+            if prod is None or prod.item is None:
+                continue
+            if prod.kind == 'FCLT' and prod.item < len(tb.FACILITIES):
+                net -= tb.FACILITIES[prod.item].upkeep
+            elif prod.kind == 'SHIP' and prod.item in g.designs:
+                net -= ec.design_upkeep(c, g.designs[prod.item])
+        return net + (c.credits or 0) / DEBT_HORIZON
 
     def hurry(self, g, c, mine):
         """Spend credits above the reserve finishing half-done work, biggest

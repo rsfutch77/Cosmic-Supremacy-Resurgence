@@ -116,7 +116,7 @@ What the roles found about the game:
 - **Parts that need a resource the civ holds none of make ships it cannot build.** Quantum
   Fields brought crystal parts to a civ with no crystal and stopped every shipyard, so the
   shipwright uses only parts the civ holds twice the resources for.
-- [ ] **Debt throws away ships, facilities and soldiers.** A civ below 0 credits loses a ship
+- [x] **Debt throws away ships, facilities and soldiers.** A civ below 0 credits loses a ship
   orbiting its own planet, then its costliest facility, then soldiers, then ships anywhere
   (`economy.pay_debt`, the client's rule from the upkeep probes). `planet_builds` starts ships
   and recruits soldiers with no check on the upkeep they add. Per game on the held-out suites,
@@ -132,7 +132,26 @@ What the roles found about the game:
   reward sees debt only through a weaker fleet and economy, and a loss term every decision
   shares cannot point at the build that caused it, so the fix belongs in `planet_builds`:
   start no ship or soldier whose upkeep the income cannot carry. Starvation costs under a
-  citizen a game and needs nothing
+  citizen a game and needs nothing.
+  On debt turns `m7_s1` best spends a median 3,004 credits a turn on facilities and 755 on its
+  fleet, mostly in the grow posture; the yardstick 360 and 2,483, all in arm. So the check
+  covers both: `Player.spare_credits` is the income less the upkeep of facilities, soldiers,
+  fleet and whatever is being built, plus the credits in hand over `DEBT_HORIZON` (50) turns,
+  as the empire screen shows them. Warships, bombers, troopers and facilities whose upkeep
+  is more than that are not started (a planet makes wealth instead), and no planet recruits
+  while it is below 0 (`upkeep_check`). The income part matches the credits' real change to
+  a median 0, within 10 on 90% of turns. A/B, one civ with the check against the same game
+  without, 100 client-built and 100 drawn games of 600 turns:
+
+  | A civ against | Margin difference, client | Drawn | Debt turns a game without, client and drawn |
+  |---|---|---|---|
+  | Yardstick, itself | -0.020 (se 0.022) | +0.043 (0.017) | 7.6 and 24.9 |
+  | Yardstick, mixed field | +0.009 (0.020) | +0.032 (0.010) | 6.5 and 17.4 |
+  | `m7_s1` best, mixed field | +0.009 (0.014) | +0.001 (0.009) | 15.0 and 17.9 |
+
+  With the check no civ goes into debt in any of the 600 games, where without it `m7_s1`
+  loses 18 and 31 ships, 14 and 17 facilities and 185 and 278 soldiers a game. The margin
+  holds or rises; the yardstick ends with 3 to 5% more citizens on drawn galaxies
 
 ## 5. Learning
 

@@ -588,18 +588,27 @@ def work(p, civ, corruption, share, g=None):
     Returns the planet's credits net of the upkeep of the facilities it had
     when the turn began."""
     jobs = p.jobs()
-    upkeep = sum(tb.FACILITIES[f].upkeep * n for f, n in p.facilities.items()
-                 if f < len(tb.FACILITIES)) + (CREW_UPKEEP + traits.value(civ, 32)) * len(p.military)
+    upkeep = planet_upkeep(p, civ)
     made = after_idle(corrupted(jobs.get(WORKER, 0) * worker_yield(p, civ),
                                 corruption), share)
     if p.ore is not None and civ.resources is not None and jobs.get(MINER):
         civ.resources[p.ore] += after_idle(
             corrupted(jobs[MINER] * miner_yield(p, civ), corruption), share)
     wealth = build(p, made, g, civ)
+    return income_after(gross_income(p, civ), corruption, share) + wealth - upkeep
+
+
+def planet_upkeep(p, civ):
+    """Credits a turn for the planet's facilities and stationed soldiers."""
+    return sum(tb.FACILITIES[f].upkeep * n for f, n in p.facilities.items()
+               if f < len(tb.FACILITIES)) + (CREW_UPKEEP + traits.value(civ, 32)) * len(p.military)
+
+
+def gross_income(p, civ):
+    """The planet's citizens' and bankers' credits before corruption."""
     gross = ((INCOME_PER_CITIZEN + traits.value(civ, 1)) * len(p.citizens)
-             + R(traits.pct(civ, 37, INCOME_PER_BANKER * jobs.get(BANKER, 0))))
-    gross = boosted(gross, (BANKING_BONUS, p.facilities.get(BANKING_CENTER, 0)))
-    return income_after(gross, corruption, share) + wealth - upkeep
+             + R(traits.pct(civ, 37, INCOME_PER_BANKER * p.jobs().get(BANKER, 0))))
+    return boosted(gross, (BANKING_BONUS, p.facilities.get(BANKING_CENTER, 0)))
 
 
 def ship_cost(g, owner, design):
