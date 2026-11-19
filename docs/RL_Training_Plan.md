@@ -116,12 +116,35 @@ What the roles found about the game:
 - **Parts that need a resource the civ holds none of make ships it cannot build.** Quantum
   Fields brought crystal parts to a civ with no crystal and stopped every shipyard, so the
   shipwright uses only parts the civ holds twice the resources for.
+- [ ] **Debt throws away ships, facilities and soldiers.** A civ below 0 credits loses a ship
+  orbiting its own planet, then its costliest facility, then soldiers, then ships anywhere
+  (`economy.pay_debt`, the client's rule from the upkeep probes). `planet_builds` starts ships
+  and recruits soldiers with no check on the upkeep they add. Per game on the held-out suites,
+  client and drawn:
+
+  | Player | Games in debt | Ships lost to debt | Facilities | Soldiers | Citizens starved | Citizens lost to rivals |
+  |---|---|---|---|---|---|---|
+  | `m7_s0` best | 24 and 58 of 100 | 2.4 and 2.6 | 1.7 and 2.4 | 25 and 67 | 0.4 and 0.7 | 2.1 and 6.0 |
+  | `m7_s1` best | 59 and 92 | 8.5 and 24.9 | 6.5 and 12.3 | 91 and 260 | 0.5 and 0.3 | 4.5 and 2.6 |
+  | Yardstick | 39 and 80 | 10.3 and 40.2 | 3.8 and 15.7 | 45 and 185 | 0.3 and 0.3 | 20.2 and 14.5 |
+
+  Soldiers lost to debt include the crews of ships scrapped at home, which land first. The
+  reward sees debt only through a weaker fleet and economy, and a loss term every decision
+  shares cannot point at the build that caused it, so the fix belongs in `planet_builds`:
+  start no ship or soldier whose upkeep the income cannot carry. Starvation costs under a
+  citizen a game and needs nothing
 
 ## 5. Learning
 
 - **Reward:** the final margin (`sweep.outcome`) at the end of the game, with dominance D
   (`sim/reward.py`) as potential-based shaping each strategist step. An eliminated civ has
-  D = 0.
+  D = 0. The margin is the civ's share of the citizens against an even split: -1 with none,
+  0 even, +1 with all. Robert, 18 November 2026: a lost homeworld matters less than the
+  quality of every planet lost, and population is the simple measure. So a homeworld counts
+  only by its citizens, and citizens lost to war, starvation or rebellion all lower the
+  margin alike. Until then a lost homeworld scored -1 outright and each rival homeworld held
+  moved the margin toward +1; margins from earlier runs and assessments used that rule.
+  No term charges for ships lost: a fight is paid by what it wins (Rewards that went wrong)
 - **The coach:** a critic over full-state numbers per civ (shares of S, T and G, planets,
   population, research, the turn's share of the horizon), fitted to TD(lambda) returns.
   Advantages are GAE on its values.
@@ -262,8 +285,8 @@ build or extend:
   shows.
 - **The judge must count what the reward ignores.** gsbp's judge counted only victory criteria
   until a check added each match's loss margin. The verdicts held, but a judge that cannot see
-  losses cannot catch a model that throws its army away. The CS judge reports homeworlds taken
-  and lost beside the margin for the same reason.
+  losses cannot catch a model that throws its army away. The CS judge reports citizens taken
+  and lost, then homeworlds, beside the margin for the same reason.
 
 ### Noise, breadth and structure
 

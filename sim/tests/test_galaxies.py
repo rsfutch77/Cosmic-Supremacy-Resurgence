@@ -105,6 +105,15 @@ def main():
     print('the margin')
     g = galaxies.source()
     check('two civs at the start split evenly', [sweep.outcome(g, c) for c in sorted(g.civs)], [0.0, 0.0])
+    a, b = sorted(g.civs)
+    home_a, home_b = g.planets[g.homes[a]], g.planets[g.homes[b]]
+    home_a.owner = b
+    check('a civ left with no citizens scores -1 and its rival +1',
+          [sweep.outcome(g, a), sweep.outcome(g, b)], [-1.0, 1.0])
+    colony = next(p for p in g.planets.values() if p.owner in (None, 0))
+    colony.owner, colony.citizens = a, list(home_a.citizens) + list(home_b.citizens) + [home_a.citizens[0]]
+    check('a civ that lost its homeworld but holds more citizens elsewhere scores above 0',
+          sweep.outcome(g, a) > 0)
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

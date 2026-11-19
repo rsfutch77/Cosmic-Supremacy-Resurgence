@@ -99,20 +99,16 @@ def make(name, civ, plans):
 
 
 def outcome(g, me):
-    """The scored civ's margin: -1 if it lost its homeworld; otherwise its
-    share of the civs' citizens above an even split, scaled to run from -0.5
-    to +0.5, moved toward +1 by an equal step for each rival homeworld it
-    holds. With two civs this is +1, -1 or the citizens' share less a half."""
+    """The scored civ's margin: its share of the civs' citizens against an
+    even split, -1 with none, 0 at an even split and +1 with all of them.
+    Homeworlds count only by the citizens on them."""
     homes = g.homes
-    if g.planets[homes[me]].owner != me:
-        return -1.0
     k = len(homes)
     pop = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) for c in homes}
     total = sum(pop.values())
     share = pop[me] / total if total else 1 / k
-    base = 0.5 * (share - 1 / k) / (1 - 1 / k)
-    taken = sum(1 for c in homes if c != me and g.planets[homes[c]].owner == me)
-    return base + (1 - base) * taken / (k - 1)
+    even = 1 / k
+    return (share - even) / (1 - even) if share >= even else (share - even) / even
 
 
 def play(job):
