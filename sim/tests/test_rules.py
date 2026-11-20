@@ -396,6 +396,17 @@ def debt_checks():
     check('it loses a ship orbiting its own planet', any(o not in g.ships for o in home) or not home)
     check('then its costliest facility, then soldiers',
           (sum(q.facilities.values()) == built - 1, len(q.military) < 200), (True, True))
+    g = galaxy()
+    before = g.civs[DEMO].credits
+    want = rw.income_before_fleet(g, DEMO) - rw.fleet_upkeep(g, DEMO)
+    check("the reward's income is the economy step's, Wealth included",
+          ev.tk.tick(g).civs[DEMO].credits - before, want)
+    g = galaxy()
+    g.civs[DEMO].credits = 0
+    spent = rw.fleet_budget(g, DEMO)
+    g.civs[DEMO].credits = 100 * rw.K_TURNS
+    check('credits in hand pay for the fleet the reward counts, spread over K turns',
+          rw.fleet_budget(g, DEMO) - spent, 100)
 
 
 def unrest_checks():

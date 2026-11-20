@@ -2,7 +2,8 @@
 Dominance, the training reward's shaping term (docs/RL_Training_Plan.md).
 
     S   fleet strength: effective firepower times effective hitpoints, counting
-        only the share of the fleet the civ's income can keep paying for
+        only the share of the fleet the civ's income and credits in hand can
+        keep paying for over K turns
     T   ground strength: the same product for soldiers, stationed on the civ's
         planets and aboard its troop ships, by the manual's ground combat
     G   surge capacity: the strength the civ could add in K turns, building its
@@ -25,7 +26,6 @@ import math
 
 from . import combat
 from . import economy as ec
-from . import tables as tb
 from . import traits
 
 K_TURNS = 35                    # the median warship trip between rival homeworlds
@@ -60,21 +60,29 @@ def corruption(g, civ):
 
 
 def income_before_fleet(g, civ):
-    """A civ's credits a turn before fleet upkeep, after corruption."""
-    c = g.civs.get(civ)
-    citizen = ec.INCOME_PER_CITIZEN + traits.value(c, 1)
-    soldier = ec.CREW_UPKEEP + traits.value(c, 32)
-    lost = corruption(g, civ)
-    total = 0
-    for p in g.planets.values():
-        if p.owner != civ:
+    """A civ's credits a turn before fleet upkeep, as the economy step pays
+    them: income after corruption and the idle cut, Wealth from the planets
+    producing it, less facility and soldier upkeep."""
+    for c, working, bonus, empire, _idle, share in ec.empires(g):
+        if c.oid != civ:
             continue
-        jobs = p.jobs()
-        gross = citizen * len(p.citizens) + traits.pct(c, 37, ec.INCOME_PER_BANKER * jobs.get(ec.BANKER, 0))
-        total += ec.corrupted(gross, lost.get(p.oid, 0.0))
-        total -= sum(tb.FACILITIES[f].upkeep * n for f, n in p.facilities.items() if f < len(tb.FACILITIES))
-        total -= soldier * len(p.military)
-    return total
+        total = 0
+        for p in working:
+            lost = ec.corruption_of(p, c, bonus, empire)
+            total += ec.income_after(ec.gross_income(p, c), lost, share) - ec.planet_upkeep(p, c)
+            if p.production is not None and p.production.kind == 'WLTH':
+                made = ec.after_idle(ec.corrupted(p.jobs().get(ec.WORKER, 0) * ec.worker_yield(p, c), lost),
+                                     share)
+                total += ec.R(traits.pct(c, 40, made / ec.WEALTH_PER_CREDIT))
+        return total
+    return 0
+
+
+def fleet_budget(g, civ, k=K_TURNS):
+    """Credits a turn the civ can spend on its fleet over k turns: its income
+    before fleet upkeep and its credits in hand spread over them. Debt sheds
+    ships only once the credits are spent."""
+    return income_before_fleet(g, civ) + (g.civs[civ].credits or 0) / k
 
 
 def strength(g, civ):
@@ -89,7 +97,7 @@ def strength(g, civ):
             fire += f * (1 + combat.RANK_BONUS * combat.ship_rank(s))
             hp += h * s.condition
     upkeep = fleet_upkeep(g, civ)
-    budget = income_before_fleet(g, civ)
+    budget = fleet_budget(g, civ)
     sustain = 1.0 if upkeep <= max(budget, 0) else max(budget, 0) / upkeep
     return fire * hp * sustain
 
@@ -122,7 +130,7 @@ def surge(g, civ, k=K_TURNS):
     for have, need in zip(store, d.resources):
         if need:
             n = min(n, have / need)
-    headroom = income_before_fleet(g, civ) - fleet_upkeep(g, civ)
+    headroom = fleet_budget(g, civ, k) - fleet_upkeep(g, civ)
     upkeep = ec.design_upkeep(c, d)
     if upkeep:
         n = min(n, max(0.0, headroom) / upkeep)
