@@ -3,20 +3,26 @@ How well dominance's threat predicts the planets civs lose.
 
     py -3.14 -m sim.d_calibration MODEL [--suites SUITE ...]
     py -3.14 -m sim.d_calibration --again CALIBRATION.npz
+    py -3.14 -m sim.d_calibration --fit CALIBRATION.npz [...] [--test CALIBRATION.npz ...]
 
 MODEL is a run (its best.npz), a .npz path, or `yardstick`. The games are the
 assessment suites' (sim/assess.py), all of them unless --suites names some,
 played as assessment plays them. Every STRATEGY_EVERY turns each ordered pair
 of living civs (a, b) is a sample: reward.threat(a, b), the share of b's
-citizens a could take, against the share a does take within the next K turns,
-counted by the citizens on b's planets at the sample's turn. Each civ's
+citizens a would take at war, against the share a does take within the next K
+turns, counted by the citizens on b's planets at the sample's turn. Each civ's
 security is checked the same way against the share every rival together takes.
 Samples whose window runs past the game's end are left out.
 
-Threat is a capability, and planets fall only at war, so the samples are also
-reported at war by the window's end. The last table is how each civ ends: holding
-a planet, holding its homeworld, and its citizens over its most at any turn. The results are saved as a .npz in
-sim/corpus/d_calibration/.
+Planets fall only at war, so the samples are also reported at war by the
+window's end. The last table is how each civ ends: holding a planet, holding
+its homeworld, and its citizens over its most at any turn. The results are
+saved as a .npz in sim/corpus/d_calibration/.
+
+--fit refits reward.THREAT_BIAS and THREAT_SLOPE from saved samples: a
+logistic on the logit of reward.capability, over the pairs at war at the
+sample's turn, to the share taken within reward.THREAT_TURNS. --test reports
+the fit's reliability on other samples, the fitted ones by default.
 """
 import argparse
 import os
@@ -36,7 +42,7 @@ OUT = os.path.join(os.path.dirname(learn.OUT), 'd_calibration')
 HORIZONS = (10, 35, 100)            # turns a sample's window runs; 35 is reward.K_TURNS
 BINS = (0.0, 1e-9, 0.02, 0.05, 0.1, 0.2, 0.4, 1.0 + 1e-9)   # threat bins; the first holds exactly 0
 WINDOW = tuple(f'{x}_{k}' for x in ('war', 'taken', 'home') for k in HORIZONS)
-PAIR = ('turn', 'civs', 'a_learner', 'b_learner', 'threat', 'war') + WINDOW
+PAIR = ('turn', 'civs', 'a_learner', 'b_learner', 'threat', 'capability', 'war') + WINDOW
 CIV = ('turn', 'civs', 'learner', 'danger', 'war') + WINDOW
 END = ('civs', 'learner', 'alive', 'home', 'kept')
 
@@ -47,16 +53,17 @@ def alive_civs(g):
 
 
 def snapshot(g):
-    """The turn, planet owners and citizens, and every ordered pair's threat
-    and war."""
+    """The turn, planet owners and citizens, and every ordered pair's
+    capability, threat and war."""
     alive = alive_civs(g)
     space = {c: rw.strength(g, c) + rw.surge(g, c) for c in alive}
     troops = {c: rw.ground(g, c) if rw.can_land(g, c) else 0.0 for c in alive}
     owners = {oid: p.owner for oid, p in g.planets.items() if p.owner}
     people = {oid: len(p.citizens) for oid, p in g.planets.items() if p.owner}
-    threat = {(a, b): rw.threat(g, a, b, space[a], troops[a]) for a in alive for b in alive if a != b}
+    able = {(a, b): rw.capability(g, a, b, space[a], troops[a]) for a in alive for b in alive if a != b}
+    threat = {k: rw.calibrated(v) for k, v in able.items()}
     war = {(a, b): g.civs[a].stances.get(b) == combat.WAR for a, b in threat}
-    return dict(turn=g.turn, owners=owners, people=people, threat=threat, war=war)
+    return dict(turn=g.turn, owners=owners, people=people, capability=able, threat=threat, war=war)
 
 
 def game(job):
@@ -133,7 +140,8 @@ def game(job):
                     wars.append(war)
                     any_war[k] = any_war[k] or war
                 war_now = war_now or s['war'][a, b]
-                pairs.append((t, n, a == me, b == me, th, s['war'][a, b], *wars, *taken, *home))
+                pairs.append((t, n, a == me, b == me, th, s['capability'][a, b], s['war'][a, b],
+                              *wars, *taken, *home))
             civ_rows.append((t, n, b == me, 1.0 - danger, war_now, *[any_war[k] for k in HORIZONS],
                              *[any_taken[k] if w <= turns else np.nan for k, w in zip(HORIZONS, windows)],
                              *[any_home[k] if w <= turns else np.nan for k, w in zip(HORIZONS, windows)]))
@@ -219,12 +227,66 @@ def report(data, model):
     return '\n'.join(out) + '\n'
 
 
+def at_war(paths):
+    """(capability, share taken within THREAT_TURNS) of the pairs at war at
+    the sample's turn with some capability, over saved samples."""
+    pairs = np.concatenate([np.load(p, allow_pickle=False)['pairs'] for p in paths])
+    col = {k: i for i, k in enumerate(PAIR)}
+    taken = pairs[:, col[f'taken_{rw.THREAT_TURNS}']]
+    able = pairs[:, col['capability']]
+    keep = ~np.isnan(taken) & (pairs[:, col['war']] == 1) & (able > 0)
+    return able[keep], taken[keep]
+
+
+def logit(c):
+    c = np.clip(c, rw.CAPABILITY_CLIP, 1 - rw.CAPABILITY_CLIP)
+    return np.log(c / (1 - c))
+
+
+def fit(able, taken):
+    """(bias, slope) of the logistic on logit(capability) that best predicts
+    the share taken, by Newton's method on the fractional log-likelihood."""
+    x = np.stack([np.ones(len(able)), logit(able)], 1)
+    b = np.array([-4.0, 0.5])
+    for _ in range(50):
+        p = 1 / (1 + np.exp(-(x @ b)))
+        step = np.linalg.solve((x * (p * (1 - p))[:, None]).T @ x, x.T @ (taken - p))
+        b += step
+        if np.abs(step).max() < 1e-9:
+            break
+    return float(b[0]), float(b[1])
+
+
+def reliability(pred, taken):
+    """Rows comparing the mean prediction with the mean share taken, by
+    quantile of the prediction."""
+    edges = np.quantile(pred, (0, 0.5, 0.8, 0.9, 0.95, 0.99, 1))
+    lines = [f'Mean predicted {pred.mean():.4f}, taken {taken.mean():.4f}, '
+             f'AUC {auc(pred, taken > 0):.3f}, {len(pred)} samples.', '',
+             '| Predicted | samples | mean predicted | mean taken |', '|---|---|---|---|']
+    for lo, hi in zip(edges, edges[1:]):
+        m = (pred >= lo) & (pred <= hi)
+        lines.append(f'| {lo:.3f} to {hi:.3f} | {m.sum()} | {pred[m].mean():.4f} | {taken[m].mean():.4f} |')
+    return lines
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='How well dominance predicts the planets civs lose.')
     ap.add_argument('model', nargs='?', help='a run, a .npz, or yardstick')
     ap.add_argument('--suites', nargs='+', default=list(assess.suites()), metavar='SUITE')
     ap.add_argument('--again', metavar='CALIBRATION.npz', help='report saved results again')
+    ap.add_argument('--fit', nargs='+', metavar='CALIBRATION.npz', help='refit threat from saved samples')
+    ap.add_argument('--test', nargs='+', metavar='CALIBRATION.npz', help='samples to check the fit on')
     args = ap.parse_args(argv)
+    if args.fit:
+        bias, slope = fit(*at_war(args.fit))
+        able, taken = at_war(args.test or args.fit)
+        pred = 1 / (1 + np.exp(-(bias + slope * logit(able))))
+        now = np.array([rw.calibrated(c) for c in able])
+        print('\n'.join([f'THREAT_BIAS = {bias:.3f}', f'THREAT_SLOPE = {slope:.3f}', '',
+                         'The fit:'] + reliability(pred, taken) +
+                        ['', 'reward.threat as it stands:'] + reliability(now, taken)))
+        return
     if args.again:
         data = dict(np.load(args.again, allow_pickle=False))
         model = str(data.pop('model'))
