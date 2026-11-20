@@ -1020,11 +1020,21 @@ build or extend:
         and waits in that orbit for the rest of the game (`movement` clears the order only on
         landing): in one of the 43 hard games it waited 480 turns. The settler should give it
         a new target
-  - [ ] `sim.reward_parts` splits a model's training reward into D's factors (citizens'
-        share, own security, rivals' security), the discount, the final margin and the shaping
-        paid back, over its won and lost games. For `m8_s1` best over the 533 assessment
-        games, own security pays +1.94 and takes -1.95 a won game and rivals' security +1.57
-        and -1.55, against a final margin of +0.67: the threat estimates swing D up and down
-        from step to step and net to almost nothing. That swing is noise in every step's
-        reward. Smoothing security, or shaping on the citizens' share alone, may steady the
-        coach; either needs a training run to judge
+  - [ ] `sim.reward_parts` splits a model's training reward into D's four inputs (own
+        citizens and security, rivals' citizens and security), the discount, the final margin
+        and the shaping paid back, over its won and lost games. For `m8_s1` best over the 533
+        assessment games, net a game, won (502) and lost (31):
+
+        | Part | Won | Lost |
+        |---|---|---|
+        | Own citizens | +0.68 | +0.52 |
+        | Own security | -0.11 | -0.24 |
+        | Rivals' citizens | -0.44 | -0.70 |
+        | Rivals' security | +0.25 | +0.46 |
+        | Final margin | +0.67 | -0.29 |
+
+        A lost game still pays +0.46 for rivals' security, more than a won one. Rivals'
+        security falls when any civ can break a rival, the strategist's fleet or another
+        rival's, so the shaping may pay for a fleet that threatens and never attacks, or for
+        rivals fighting each other. Split rivals' security by whose threat it is before
+        changing the shaping
