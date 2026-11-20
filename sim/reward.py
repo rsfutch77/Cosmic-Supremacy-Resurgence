@@ -10,13 +10,17 @@ Dominance, the training reward's shaping term (docs/RL_Training_Plan.md).
         best design with its production after corruption, ship resources and
         upkeep headroom; reputation reaches it through corruption
     D   each civ's share of the galaxy's citizens times its security, the
-        chance no rival takes its people, normalised to sum to 1
+        share of its citizens it keeps against every rival, normalised to sum
+        to 1
 
-A rival threatens a planet by winning its orbit, S and G against the owner's
-S and the planet's turrets, and then its ground, T against the garrison; T
-counts only for a civ with a Troop Bay design. A civ no rival can break keeps
-its whole share, whether it holds by fleet, turrets or garrison, and a civ
-that can break its rivals lowers their D and so raises its own.
+A rival's capability against a planet is its odds of winning the orbit, S and
+G against the owner's S and the planet's turrets, times its odds of winning
+the ground, T against the garrison; T counts only for a civ with a Troop Bay
+design. Its threat is that capability calibrated to the share of the civ's
+citizens a rival at war takes within THREAT_TURNS, whatever the two civs'
+stance, so a strong neighbour at peace still counts. A civ no rival can break
+keeps its whole share, whether it holds by fleet, turrets or garrison, and a
+civ that can break its rivals lowers their D and so raises its own.
 
 Strength is a product so that a fleet twice the size counts four times, as it
 does in the manual's combat, where each side takes the other's hitpoints off at
@@ -30,6 +34,11 @@ from . import traits
 
 K_TURNS = 35                    # the median warship trip between rival homeworlds
 EPSILON = 1.0                   # keeps shares defined before anyone arms
+# Threat is a logistic on the logit of capability, fitted by `sim.d_calibration --fit`.
+THREAT_TURNS = 100              # the window threat is calibrated over
+THREAT_BIAS = -4.048
+THREAT_SLOPE = 0.455
+CAPABILITY_CLIP = 1e-4          # capability is held this far inside 0 and 1 before its logit
 
 
 def _fire(design):
@@ -190,11 +199,11 @@ def odds(attack, defence):
     return attack / (attack + defence) if attack > 0 else 0.0
 
 
-def threat(g, a, b, space=None, troops=None):
+def capability(g, a, b, space=None, troops=None):
     """How much of civ b's population civ a could take: for each of b's
-    planets, the chance a's fleet and surge win its orbit against b's fleet
-    and the planet's turrets, times the chance a's soldiers beat its garrison,
-    weighted by the planet's citizens."""
+    planets, a's odds of winning its orbit with its fleet and surge against
+    b's fleet and the planet's turrets, times its soldiers' odds against the
+    garrison, weighted by the planet's citizens."""
     space = space if space is not None else strength(g, a) + surge(g, a)
     troops = troops if troops is not None else (ground(g, a) if can_land(g, a) else 0.0)
     held = [p for p in g.planets.values() if p.owner == b]
@@ -209,9 +218,24 @@ def threat(g, a, b, space=None, troops=None):
     return taken
 
 
+def calibrated(c):
+    """The share of a civ's citizens a rival of capability c takes within
+    THREAT_TURNS at war; none at no capability."""
+    if c <= 0:
+        return 0.0
+    c = min(max(c, CAPABILITY_CLIP), 1 - CAPABILITY_CLIP)
+    return 1 / (1 + math.exp(-(THREAT_BIAS + THREAT_SLOPE * math.log(c / (1 - c)))))
+
+
+def threat(g, a, b, space=None, troops=None):
+    """The share of civ b's citizens civ a would take within THREAT_TURNS at
+    war, from its capability."""
+    return calibrated(capability(g, a, b, space, troops))
+
+
 def dominance(g, civs=None):
     """{civ: D} for the given civs: each civ's share of the galaxy's citizens
-    times its security, the chance no rival takes its people, normalised so
+    times its security, the share of its citizens no rival takes, normalised so
     the civs' D sum to 1. A civ no rival can break, by fleet, turrets or
     garrison, keeps its whole share; a civ that can break its rivals lowers
     theirs and so raises its own."""

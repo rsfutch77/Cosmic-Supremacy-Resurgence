@@ -407,6 +407,8 @@ def debt_checks():
     g.civs[DEMO].credits = 100 * rw.K_TURNS
     check('credits in hand pay for the fleet the reward counts, spread over K turns',
           rw.fleet_budget(g, DEMO) - spent, 100)
+    check('threat is capability calibrated: none without it, rising with it, below 1',
+          (rw.calibrated(0.0), rw.calibrated(0.5) < rw.calibrated(0.95) < rw.calibrated(1.0) < 1), (0.0, True))
 
 
 def unrest_checks():
