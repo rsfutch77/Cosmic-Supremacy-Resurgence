@@ -36,8 +36,8 @@ OUT = os.path.join(os.path.dirname(learn.OUT), 'd_calibration')
 HORIZONS = (10, 35, 100)            # turns a sample's window runs; 35 is reward.K_TURNS
 BINS = (0.0, 1e-9, 0.02, 0.05, 0.1, 0.2, 0.4, 1.0 + 1e-9)   # threat bins; the first holds exactly 0
 WINDOW = tuple(f'{x}_{k}' for x in ('war', 'taken', 'home') for k in HORIZONS)
-PAIR = ('turn', 'civs', 'a_learner', 'b_learner', 'threat') + WINDOW
-CIV = ('turn', 'civs', 'learner', 'danger') + WINDOW
+PAIR = ('turn', 'civs', 'a_learner', 'b_learner', 'threat', 'war') + WINDOW
+CIV = ('turn', 'civs', 'learner', 'danger', 'war') + WINDOW
 END = ('civs', 'learner', 'alive', 'home', 'kept')
 
 
@@ -112,6 +112,7 @@ def game(job):
                 continue
             danger = 1.0
             any_war = {k: False for k in HORIZONS}
+            war_now = False
             any_taken = {k: 0.0 for k in HORIZONS}
             any_home = {k: 0 for k in HORIZONS}
             for a in civs:
@@ -131,8 +132,9 @@ def game(job):
                     war = war_by[k].get((a, b), False)
                     wars.append(war)
                     any_war[k] = any_war[k] or war
-                pairs.append((t, n, a == me, b == me, th, *wars, *taken, *home))
-            civ_rows.append((t, n, b == me, 1.0 - danger, *[any_war[k] for k in HORIZONS],
+                war_now = war_now or s['war'][a, b]
+                pairs.append((t, n, a == me, b == me, th, s['war'][a, b], *wars, *taken, *home))
+            civ_rows.append((t, n, b == me, 1.0 - danger, war_now, *[any_war[k] for k in HORIZONS],
                              *[any_taken[k] if w <= turns else np.nan for k, w in zip(HORIZONS, windows)],
                              *[any_home[k] if w <= turns else np.nan for k, w in zip(HORIZONS, windows)]))
     ends = []
