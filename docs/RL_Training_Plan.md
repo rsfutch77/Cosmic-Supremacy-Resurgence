@@ -1020,3 +1020,11 @@ build or extend:
         and waits in that orbit for the rest of the game (`movement` clears the order only on
         landing): in one of the 43 hard games it waited 480 turns. The settler should give it
         a new target
+  - [ ] `sim.reward_parts` splits a model's training reward into D's factors (citizens'
+        share, own security, rivals' security), the discount, the final margin and the shaping
+        paid back, over its won and lost games. For `m8_s1` best over the 533 assessment
+        games, own security pays +1.94 and takes -1.95 a won game and rivals' security +1.57
+        and -1.55, against a final margin of +0.67: the threat estimates swing D up and down
+        from step to step and net to almost nothing. That swing is noise in every step's
+        reward. Smoothing security, or shaping on the citizens' share alone, may steady the
+        coach; either needs a training run to judge
