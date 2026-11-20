@@ -71,7 +71,7 @@ JUDGE_GALAXIES = 60                 # drawn galaxies per evaluation, seeds from 
 JUDGE_SEED = 1 << 30                # training draws seeds below this
 ASSESS_SEED = JUDGE_SEED + (1 << 20)    # assessment galaxies, which evaluation never plays
 # Modules a game's play does not depend on, left out of a model's code stamp.
-UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'film.py', 'oracle.py', 'pool.py', 'probes.py',
+UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'd_calibration.py', 'film.py', 'oracle.py', 'pool.py', 'probes.py',
              'reward_parts.py', 'trait_check.py', 'viewer.py', 'watch.py'}
 YARDSTICK = 'expand/hulls > war@120'    # the best fixed strategy in M2
 OUT = os.path.join(sweep.ROOT, 'sim', 'corpus', 'models')
