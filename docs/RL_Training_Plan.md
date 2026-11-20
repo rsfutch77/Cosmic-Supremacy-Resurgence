@@ -999,13 +999,13 @@ build or extend:
         and rivals that mass a fleet before war, would show where they differ
   - [x] In one film (`m7_s1` best, hard game 37, the median) the strategist declares war at
         turn 281 and its attacks are four lone ships, each lost, with no landing. Across the
-        43 hard games (`m7_s1` best, current code) warships never attack alone: of 894 battles
+        43 hard games (`m7_s1` best, current code) warships almost never attack alone: of 894 battles
         it starts at another civ's planet, 198 have more than one of its ships, 192 of them 4 to
         32, and one has a lone warship. The lone ships are scouts, 213 battles and 124 lost, the probes
         `UNKNOWN_DEFENCE = 'probe'` sends and explorers, and one colony ship. The film's four
         were probes. What holds the war back is the odds gate. In game 37 the fleet is 24
-        warships and 4 bombers from turn 300, against a homeworld of 8 turrets, 2 shield
-        generators and up to 101 soldiers; the wave's odds stay at 0.9, under `FLEET_GAMBLE`
+        warships and 4 bombers from turn 300, against a homeworld of 8 light turrets, 2 bunkers,
+        a shield generator from turn 380 and up to 101 soldiers; the wave's odds stay at 0.9, under `FLEET_GAMBLE`
         (1.2), so it never sails, and the fleet does not grow because the strategist stays in
         expand or grow. Against the turtle it is the same in 16 of 22 games: no warship
         fights, no planet is taken, and the margin is +0.78 from growth alone. The strategist
