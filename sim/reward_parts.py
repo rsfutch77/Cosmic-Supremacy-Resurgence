@@ -11,12 +11,13 @@ played as assessment plays them. Each game's reward is rebuilt as sim/learn.py
 pays it, a step every STRATEGY_EVERY turns of gamma x D next less D now and a
 last step of the margin less D now, and every step is split into parts:
 
-- Own citizens, own security, rivals' citizens, rivals' security: the change
-  in D, split between four inputs exactly (each input's Shapley share). D is
-  the civ's citizens times its security over the sum of every living civ's,
-  so own citizens and security are the civ's own term and rivals' citizens
-  and security are the rest of the sum: when rivals lose citizens or grow
-  less secure, D rises.
+- Own citizens, own security, rivals' citizens, rivals' security against the
+  civ, rivals' security against each other: the change in D, split between
+  five inputs exactly (each input's Shapley share). D is the civ's citizens
+  times its security over the sum of every living civ's, so own citizens and
+  security are the civ's own term and the rest is the rivals'. A rival's
+  security is the chance no other civ breaks it, the civ's threat times the
+  other rivals': when rivals lose citizens or grow less secure, D rises.
 - Discount: gamma x D next less D next, a small cost on every step.
 - Final margin: sim/sweep.py's outcome at the end.
 - Shaping paid back: less D at the last step, which cancels the shaping.
@@ -41,19 +42,20 @@ from . import reward as rw
 from .env import Env
 
 OUT = os.path.join(os.path.dirname(learn.OUT), 'reward_parts')
-INPUTS = ('citizens', 'security', 'rival_citizens', 'rivals')
+INPUTS = ('citizens', 'security', 'rival_citizens', 'rivals_mine', 'rivals_theirs')
 PARTS = INPUTS + ('discount', 'margin', 'payback')
 LABELS = {'citizens': 'Own citizens', 'security': 'Own security', 'rival_citizens': "Rivals' citizens",
-          'rivals': "Rivals' security", 'discount': 'Discount', 'margin': 'Final margin',
-          'payback': 'Shaping paid back'}
-COLOURS = ('#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6')  # one hue a part
+          'rivals_mine': "Rivals' security (own threat)", 'rivals_theirs': "Rivals' security (theirs)",
+          'discount': 'Discount', 'margin': 'Final margin', 'payback': 'Shaping paid back'}
+COLOURS = ('#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6',
+           '#e34948')  # one hue a part
 INK, MUTED, GRID, BASE, SURFACE = '#0b0b0b', '#898781', '#e1e0d9', '#c3c2b7', '#fcfcfb'
 
 
 def factors(g, me):
-    """(citizens, security, {rival: (citizens, security)}) for the civ `me`
-    and every other living civ, with D = citizens x security over the sum of
-    every living civ's, as reward.dominance builds it."""
+    """(citizens, security, {rival: (citizens, safe from me, safe from the
+    rest)}) for the civ `me` and every other living civ, with D = citizens x
+    security over the sum of every living civ's, as reward.dominance builds it."""
     everyone = list(g.civs)
     alive = {c for c in everyone if any(p.owner == c for p in g.planets.values())
              or any(x.owner == c for x in g.ships.values())}
@@ -61,46 +63,57 @@ def factors(g, me):
               for c in alive}
     space = {c: rw.strength(g, c) + rw.surge(g, c) for c in alive}
     troops = {c: rw.ground(g, c) if rw.can_land(g, c) else 0.0 for c in alive}
-    secure = {}
-    for b in alive:
-        secure[b] = 1.0
-        for a in alive:
-            if a != b:
-                secure[b] *= 1.0 - rw.threat(g, a, b, space[a], troops[a])
-    rivals = {c: (people[c], secure[c]) for c in alive if c != me}
+    safe = {(a, b): 1.0 - rw.threat(g, a, b, space[a], troops[a]) for a in alive for b in alive if a != b}
+    rivals = {}
+    for b in alive - {me}:
+        rest = 1.0
+        for a in alive - {me, b}:
+            rest *= safe[a, b]
+        rivals[b] = (people[b], safe.get((me, b), 1.0), rest)
     if me not in alive:
         return 0.0, None, rivals
-    return people[me], secure[me], rivals
+    security = 1.0
+    for a in alive - {me}:
+        security *= safe[a, me]
+    return people[me], security, rivals
 
 
-def dominance(mine, security, people, secure):
-    """D from the four inputs: own citizens and security, and the rivals'
-    {civ: citizens} and {civ: security}."""
+def dominance(mine, security, people, from_me, from_rest):
+    """D from the five inputs: own citizens and security, and the rivals'
+    {civ: citizens}, {civ: chance the civ `me` does not break it} and {civ:
+    chance no other rival does}."""
     own = mine * security
-    total = own + sum(people[c] * secure[c] for c in people)
+    total = own + sum(people[c] * from_me[c] * from_rest[c] for c in people)
     return own / total if total > 0 else 0.0
 
 
+def inputs(seen):
+    """dominance's arguments for one factors result."""
+    mine, security, rivals = seen
+    return (mine, security or 0.0, {c: v[0] for c, v in rivals.items()},
+            {c: v[1] for c, v in rivals.items()}, {c: v[2] for c, v in rivals.items()})
+
+
 def shapley(before, after):
-    """Each input's Shapley share of the change in D, over the four inputs: own
-    citizens, own security, rivals' citizens, rivals' security. A civ alive at
-    one end only has no citizens at the other and keeps its security, so its
-    rise or fall counts as citizens."""
+    """Each input's Shapley share of the change in D, over dominance's five
+    inputs. A civ alive at one end only has no citizens at the other and keeps
+    its security, so its rise or fall counts as citizens; so does the civ
+    `me`'s, and its own security keeps the other end's."""
     (m0, s0, r0), (m1, s1, r1) = before, after
     s0 = s1 if s0 is None else s0
     s1 = s0 if s1 is None else s1
     civs = set(r0) | set(r1)
-    sec0 = {c: (r0.get(c) or r1[c])[1] for c in civs}
-    sec1 = {c: (r1.get(c) or r0[c])[1] for c in civs}
-    pop0 = {c: r0[c][0] if c in r0 else 0.0 for c in civs}
-    pop1 = {c: r1[c][0] if c in r1 else 0.0 for c in civs}
-    ends = ((m0, m1), (s0 or 0.0, s1 or 0.0), (pop0, pop1), (sec0, sec1))
+    ends = [(m0, m1), (s0 or 0.0, s1 or 0.0),
+            ({c: r0[c][0] if c in r0 else 0.0 for c in civs},
+             {c: r1[c][0] if c in r1 else 0.0 for c in civs})]
+    for k in (1, 2):
+        ends.append(({c: (r0.get(c) or r1[c])[k] for c in civs},
+                     {c: (r1.get(c) or r0[c])[k] for c in civs}))
+    n = len(ends)
 
     def f(chosen):
-        m, s, pop, sec = (ends[i][1 if i in chosen else 0] for i in range(4))
-        return dominance(m, s, pop, sec)
+        return dominance(*(ends[i][1 if i in chosen else 0] for i in range(n)))
 
-    n = len(ends)
     out = []
     for i in range(n):
         others = [j for j in range(n) if j != i]
@@ -127,8 +140,7 @@ def game(job):
             seen.append(factors(g, me))
 
     r = learn.play(job, watch=watch)
-    phi = [dominance(m, s or 0.0, {c: p for c, (p, _x) in r.items()}, {c: x for c, (_p, x) in r.items()})
-           for m, s, r in seen]
+    phi = [dominance(*inputs(x)) for x in seen]
     pieces = {k: [] for k in PARTS}
     for i in range(len(seen) - 1):
         for k, v in zip(INPUTS, shapley(seen[i], seen[i + 1])):

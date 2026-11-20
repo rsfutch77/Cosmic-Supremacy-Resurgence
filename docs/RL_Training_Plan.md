@@ -1020,21 +1020,24 @@ build or extend:
         and waits in that orbit for the rest of the game (`movement` clears the order only on
         landing): in one of the 43 hard games it waited 480 turns. The settler should give it
         a new target
-  - [ ] `sim.reward_parts` splits a model's training reward into D's four inputs (own
-        citizens and security, rivals' citizens and security), the discount, the final margin
-        and the shaping paid back, over its won and lost games. For `m8_s1` best over the 533
-        assessment games, net a game, won (502) and lost (31):
+  - [x] `sim.reward_parts` splits a model's training reward into D's five inputs (own
+        citizens and security, rivals' citizens, rivals' security against the strategist and
+        against each other), the discount, the final margin and the shaping paid back, over
+        its won and lost games. For `m8_s1` best over the 533 assessment games, net a game,
+        won (502) and lost (31):
 
         | Part | Won | Lost |
         |---|---|---|
         | Own citizens | +0.68 | +0.52 |
         | Own security | -0.11 | -0.24 |
         | Rivals' citizens | -0.44 | -0.70 |
-        | Rivals' security | +0.25 | +0.46 |
+        | Rivals' security, own threat | +0.21 | +0.43 |
+        | Rivals' security, each other's | +0.04 | +0.03 |
         | Final margin | +0.67 | -0.29 |
 
-        A lost game still pays +0.46 for rivals' security, more than a won one. Rivals'
-        security falls when any civ can break a rival, the strategist's fleet or another
-        rival's, so the shaping may pay for a fleet that threatens and never attacks, or for
-        rivals fighting each other. Split rivals' security by whose threat it is before
-        changing the shaping
+        Rivals' security pays a lost game more than a won one, and almost all of it is the
+        strategist's own threat. It is not a fleet that never attacks: the strategist takes
+        planets in 21 of the 31 lost games, and those pay +0.55 for its threat against +0.19
+        in the 10 where it takes none. It loses by taking planets and losing more citizens
+        elsewhere, as m8 does with its homeworld. 20 of the 31 losses are on client galaxies
+        (`field, client` and `held out, client`)
