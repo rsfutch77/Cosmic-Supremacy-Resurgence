@@ -997,7 +997,26 @@ build or extend:
   - [ ] Hard no longer separates the models: every pick of m6, m7 and m8 scores +0.56 to
         +0.59 with seed spread 0.01 to 0.03. A harder suite, rivals that defend from the start
         and rivals that mass a fleet before war, would show where they differ
-  - [ ] In one film (`m7_s1` best, hard game 37, the median) the strategist declares war at
-        turn 281 and its attacks are four lone ships, each lost, with no landing. Check across
-        the hard suite whether wars send ships one at a time, and whether the war role should
-        wait for a fleet
+  - [x] In one film (`m7_s1` best, hard game 37, the median) the strategist declares war at
+        turn 281 and its attacks are four lone ships, each lost, with no landing. Across the
+        43 hard games (`m7_s1` best, current code) warships never attack alone: of 894 battles
+        it starts at another civ's planet, 198 have more than one of its ships, 192 of them 4 to
+        32, and one has a lone warship. The lone ships are scouts, 213 battles and 124 lost, the probes
+        `UNKNOWN_DEFENCE = 'probe'` sends and explorers, and one colony ship. The film's four
+        were probes. What holds the war back is the odds gate. In game 37 the fleet is 24
+        warships and 4 bombers from turn 300, against a homeworld of 8 turrets, 2 shield
+        generators and up to 101 soldiers; the wave's odds stay at 0.9, under `FLEET_GAMBLE`
+        (1.2), so it never sails, and the fleet does not grow because the strategist stays in
+        expand or grow. Against the turtle it is the same in 16 of 22 games: no warship
+        fights, no planet is taken, and the margin is +0.78 from growth alone. The strategist
+        chooses arm for 6% of its war turns against the turtle and 9% against the yardstick,
+        less than its 15 to 18% over the whole game: it arms before the war and stops once
+        at war. Against the yardstick it fights in 16 of 21 games and takes 13 planets
+  - [ ] The strategist sees the wave's odds as `target_odds`, odds over `SURE` (10), so the
+        launch thresholds 1.2 and 1.5 read as 0.12 and 0.15 and odds of 0.9 as 0.09. Odds over
+        `OUTNUMBER`, capped at 1, would put the threshold at the top of the scale. It changes
+        the model's input, so it needs a training run
+  - [ ] A colony ship whose target another civ takes before it lands keeps its Colonise order
+        and waits in that orbit for the rest of the game (`movement` clears the order only on
+        landing): in one of the 43 hard games it waited 480 turns. The settler should give it
+        a new target
