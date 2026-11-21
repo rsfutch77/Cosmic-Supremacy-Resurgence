@@ -398,7 +398,7 @@ def debt_checks():
           (sum(q.facilities.values()) == built - 1, len(q.military) < 200), (True, True))
     g = galaxy()
     before = g.civs[DEMO].credits
-    want = rw.income_before_fleet(g, DEMO) - rw.fleet_upkeep(g, DEMO)
+    want = ec.income_before_fleet(g, DEMO) - rw.fleet_upkeep(g, DEMO)
     check("the reward's income is the economy step's, Wealth included",
           ev.tk.tick(g).civs[DEMO].credits - before, want)
     g = galaxy()
@@ -567,7 +567,7 @@ def reputation_checks():
     by = {}
     for rep in (-20, 0, 20):
         g.civs[DEMO].reputation = rep
-        by[rep] = (rw.corruption(g, DEMO)[HOME], rw.income_before_fleet(g, DEMO))
+        by[rep] = (rw.corruption(g, DEMO)[HOME], ec.income_before_fleet(g, DEMO))
     check('reputation lowers the corruption the reward counts',
           by[-20][0] < by[0][0] < by[20][0] <= 0)
     check('and income follows it', by[-20][1] <= by[0][1] <= by[20][1])

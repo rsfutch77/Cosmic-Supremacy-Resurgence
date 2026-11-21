@@ -649,13 +649,10 @@ class Player:
     def spare_credits(self, g, c, mine):
         """Credits a turn the income leaves after the upkeep of the facilities,
         soldiers and fleet, and of the ships and facilities being built, plus
-        the credits in hand spread over DEBT_HORIZON turns. The empire screen
-        shows the same income and upkeep."""
-        working = [p for p in mine if p.food is not None and p.rates]
-        bonus = ec.space_bonus(c)
-        empire = ec.empire_corruption(len(working), c.reputation)
-        net = sum(ec.income_after(ec.gross_income(p, c), ec.corruption_of(p, c, bonus, empire), 0)
-                  - ec.planet_upkeep(p, c) for p in working) - ec.fleet_upkeep(g, self.civ)
+        the credits in hand spread over DEBT_HORIZON turns. The income is what
+        the economy step pays, Wealth included, which the civ sees in its own
+        treasury."""
+        net = ec.income_before_fleet(g, self.civ) - ec.fleet_upkeep(g, self.civ)
         for p in mine:
             prod = p.production
             if prod is None or prod.item is None:

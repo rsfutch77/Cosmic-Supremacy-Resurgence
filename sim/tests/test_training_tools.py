@@ -27,7 +27,7 @@ from sim import learn                                           # noqa: E402
 import numpy as np                                              # noqa: E402
 
 PASS, FAIL = [], []
-YARDSTICK_TAKES = 68                # a Single Player assessment game where the yardstick takes BadGuy's home
+YARDSTICK_TAKES = 69                # a Single Player assessment game where the yardstick takes the other civ's home
 
 
 def check(name, got, want=True):
@@ -123,8 +123,9 @@ def main():
     wars = [e for _t, e in events if e['kind'] == 'war']
     check('the war is declared once, by the civ whose goal it was', [e['by'] for e in wars][:1],
           [195])
+    them = next(c for c in wars[0]['civs'] if c != wars[0]['by'])
     check('an event reads as a line', viewer.describe(wars[0], film['names']).endswith(
-        'declares war on ' + film['names'][film['me']]), True)
+        'declares war on ' + film['names'][str(them)]), True)
 
     print('rewards')
     check('harm is none at every rival\'s peak and all for a rival with no citizens left',

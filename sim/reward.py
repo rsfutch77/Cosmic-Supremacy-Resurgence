@@ -30,7 +30,6 @@ import math
 
 from . import combat
 from . import economy as ec
-from . import traits
 
 K_TURNS = 35                    # the median warship trip between rival homeworlds
 EPSILON = 1.0                   # keeps shares defined before anyone arms
@@ -68,30 +67,11 @@ def corruption(g, civ):
     return {p.oid: ec.corruption_of(p, c, bonus, empire) for p in mine}
 
 
-def income_before_fleet(g, civ):
-    """A civ's credits a turn before fleet upkeep, as the economy step pays
-    them: income after corruption and the idle cut, Wealth from the planets
-    producing it, less facility and soldier upkeep."""
-    for c, working, bonus, empire, _idle, share in ec.empires(g):
-        if c.oid != civ:
-            continue
-        total = 0
-        for p in working:
-            lost = ec.corruption_of(p, c, bonus, empire)
-            total += ec.income_after(ec.gross_income(p, c), lost, share) - ec.planet_upkeep(p, c)
-            if p.production is not None and p.production.kind == 'WLTH':
-                made = ec.after_idle(ec.corrupted(p.jobs().get(ec.WORKER, 0) * ec.worker_yield(p, c), lost),
-                                     share)
-                total += ec.R(traits.pct(c, 40, made / ec.WEALTH_PER_CREDIT))
-        return total
-    return 0
-
-
 def fleet_budget(g, civ, k=K_TURNS):
     """Credits a turn the civ can spend on its fleet over k turns: its income
     before fleet upkeep and its credits in hand spread over them. Debt sheds
     ships only once the credits are spent."""
-    return income_before_fleet(g, civ) + (g.civs[civ].credits or 0) / k
+    return ec.income_before_fleet(g, civ) + (g.civs[civ].credits or 0) / k
 
 
 def strength(g, civ):
