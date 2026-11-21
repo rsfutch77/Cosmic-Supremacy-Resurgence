@@ -3,6 +3,7 @@ The learned strategist and its training (docs/RL_Training_Plan.md, M3).
 
     py -3.14 -m sim.learn train RUN [iterations] [--seed N] [--lr X] [--workers N] [--runs N]
                                     [--reward margin|aggressor|survival] [--turns N] [--suns LO HI]
+                                    [--rival MODEL.npz ...] [--rival-share X]
     py -3.14 -m sim.assess ...      judging, the hard score and replay checks
     py -3.14 -m sim.watch RUN ...   a live chart of runs' curves
 
@@ -28,13 +29,15 @@ Updates are PPO with a clipped ratio and an entropy bonus, Adam on both nets,
 the strategist's learning rate falling to LR_END of its start by the last
 iteration. Opponents are a league of past copies, random schedules
 (`random_plan`) and sim/sweep.py's fixed strategies, one drawn for each
-other seat.
+other seat, and a run's rivals, saved models it meets in a share of seats.
 
 Games are played on galaxies drawn by sim/galaxies.py, 2 to 4 civs in 10 to
-48 systems unless a run sets its own suns per civ, the learner in a random seat. The Single Player galaxy itself is
-left to assessment. Every EVAL_EVERY iterations the run plays the VALIDATION
-opponents greedily on the client-built judging galaxies, both seats, and on
-JUDGE_GALAXIES drawn ones of 2 to 4 civs, scores it the mean of the two, and keeps
+48 systems unless a run sets its own suns per civ, the learner in a random
+seat. The Single Player galaxy itself is left to assessment. Every
+EVAL_EVERY iterations the run plays the VALIDATION opponents greedily on the
+client-built judging galaxies, both seats, and on JUDGE_GALAXIES drawn ones
+of 2 to 4 civs, and with rivals the same drawn
+galaxies against the rivals alone, scores it the mean of those, and keeps
 the model (itNNN.npz), the best (best.npz) and the latest (last.npz), each
 with a .json of its iteration, its score and the code stamp.
 Picking on those games biases the pick, so sim/assess.py judges both models
@@ -537,10 +540,12 @@ def save(out, name, net, meta):
 
 
 def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
-          reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV):
+          reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV, rivals=(), rival_share=0.3):
     """Train RUN for `iterations`, appending a row a iteration to its
     curve.jsonl. `progress(done, total)` hears of each game finished. Games
-    run `turns` on drawn galaxies of `suns` per civ, scored by `reward`."""
+    run `turns` on drawn galaxies of `suns` per civ, scored by `reward`, and
+    `rival_share` of seats go to the saved models `rivals`."""
+    met = [load(path) for path in rivals]
     setup = {'reward': reward, 'turns': turns, 'suns': tuple(suns)}
     out = os.path.join(OUT, run)
     os.makedirs(out, exist_ok=True)
@@ -554,7 +559,9 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
     code = stamp()
     settings = {'seed': seed, 'lr': lr, 'games': GAMES, 'hidden': HIDDEN, 'entropy': ENTROPY,
                 'clip': CLIP, 'epochs': EPOCHS, 'lr_end': LR_END, 'random_share': RANDOM_SHARE,
-                'reward': reward, 'turns': turns, 'suns': list(suns), 'stamp': code}
+                'reward': reward, 'turns': turns, 'suns': list(suns),
+                'rivals': [os.path.abspath(path) for path in rivals], 'rival_share': rival_share if rivals else 0.0,
+                'stamp': code}
     with open(os.path.join(out, 'settings.json'), 'w') as f:
         json.dump(settings, f, indent=1)
     curve = open(os.path.join(out, 'curve.jsonl'), 'a')
@@ -566,7 +573,9 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
             for _i in range(GAMES):
                 opps = []
                 for _seat in range(3):
-                    if league and rng.random() < LEAGUE_SHARE:
+                    if met and rng.random() < rival_share:
+                        opps.append(met[rng.integers(len(met))])
+                    elif league and rng.random() < LEAGUE_SHARE:
                         opps.append(league[rng.integers(len(league))])
                     elif rng.random() < RANDOM_SHARE:
                         opps.append(random_plan(rng))
@@ -626,7 +635,11 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
             if it % EVAL_EVERY == EVAL_EVERY - 1 or it == iterations - 1:
                 row['judged_client'], _rows = judge(net, pool, list(VALIDATION), 'judge', game=setup)
                 row['judged_drawn'], _rows = judge(net, pool, list(VALIDATION), 'drawn', game=setup)
-                score = row['judged'] = (row['judged_client'] + row['judged_drawn']) / 2
+                parts = [row['judged_client'], row['judged_drawn']]
+                if met:
+                    row['judged_rivals'], _rows = judge(net, pool, met, 'drawn', game=setup)
+                    parts.append(row['judged_rivals'])
+                score = row['judged'] = float(np.mean(parts))
                 meta = dict(settings, iteration=it, judged=score)
                 save(out, f'it{it:03d}', net, meta)
                 save(out, 'last', net, meta)
@@ -670,10 +683,14 @@ def main(argv=None):
     t.add_argument('--turns', type=int, default=TURNS, help='turns a game')
     t.add_argument('--suns', type=int, nargs=2, default=galaxies.SUNS_PER_CIV, metavar=('LO', 'HI'),
                    help='suns per civ a drawn galaxy picks from')
+    t.add_argument('--rival', action='append', default=[], metavar='MODEL.npz',
+                   help='a saved model to meet in a share of seats; may repeat')
+    t.add_argument('--rival-share', type=float, default=0.3, help='the share of seats given to rivals')
     args = ap.parse_args(argv)
     bar = watch.Bar(args.run, args.iterations)
     train(args.run, args.iterations, args.seed, args.lr, args.workers, args.runs,
-          progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns)
+          progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns,
+          rivals=args.rival, rival_share=args.rival_share)
     bar.close()
 
 
