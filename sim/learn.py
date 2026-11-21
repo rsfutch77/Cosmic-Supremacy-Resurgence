@@ -541,7 +541,7 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
     """Train RUN for `iterations`, appending a row a iteration to its
     curve.jsonl. `progress(done, total)` hears of each game finished. Games
     run `turns` on drawn galaxies of `suns` per civ, scored by `reward`."""
-    game = {'reward': reward, 'turns': turns, 'suns': tuple(suns)}
+    setup = {'reward': reward, 'turns': turns, 'suns': tuple(suns)}
     out = os.path.join(OUT, run)
     os.makedirs(out, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -574,7 +574,7 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                         opps.append(names[rng.integers(len(names))])
                 jobs.append(dict(learner=net, opponents=opps,
                                  galaxy=int(rng.integers(JUDGE_SEED)), seat=int(rng.integers(4)),
-                                 seed=int(rng.integers(1 << 30)), sample=True, record=True, **game))
+                                 seed=int(rng.integers(1 << 30)), sample=True, record=True, **setup))
             games = []
             for game in pool.map(play, jobs, chunksize=2):
                 games.append(game)
@@ -624,8 +624,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
             if it % LEAGUE_EVERY == LEAGUE_EVERY - 1:
                 league = (league + [{k: v.copy() for k, v in net.items()}])[-LEAGUE_SIZE:]
             if it % EVAL_EVERY == EVAL_EVERY - 1 or it == iterations - 1:
-                row['judged_client'], _rows = judge(net, pool, list(VALIDATION), 'judge', game=game)
-                row['judged_drawn'], _rows = judge(net, pool, list(VALIDATION), 'drawn', game=game)
+                row['judged_client'], _rows = judge(net, pool, list(VALIDATION), 'judge', game=setup)
+                row['judged_drawn'], _rows = judge(net, pool, list(VALIDATION), 'drawn', game=setup)
                 score = row['judged'] = (row['judged_client'] + row['judged_drawn']) / 2
                 meta = dict(settings, iteration=it, judged=score)
                 save(out, f'it{it:03d}', net, meta)
