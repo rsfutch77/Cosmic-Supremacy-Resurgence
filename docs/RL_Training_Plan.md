@@ -621,7 +621,10 @@ build or extend:
         BadGuy's 314 out with 25. In those galaxies m6 scores +0.75 and +0.65 from DemoPlayer's
         seat and +0.19 and -0.14 from BadGuy's, against held-out rivals. Suites play both seats
 - [ ] **M4. Self-play.** A league of past copies, and the 3 and 6-civ galaxies
-- [ ] **M5. Learned roles.** Replace one role at a time, each with its own coach
+- [ ] **M5. Learned roles.** Replace one role at a time, each with its own coach. Once the
+      strategist's training stops paying, the roles stop being scripted by one of two routes
+      (Robert, 22 November 2026): a curriculum that hands a role from its script to a learner
+      in stages, or multi-agent training with the strategist and the roles learning together
 - [ ] **M6. The real client.** The client backend of the order interface (`sim/env.py` and
       `sim/orders.py` are the simulator's side; actions become `merge_orders` submissions),
       deferred until training is done and proven (Robert, 14 November 2026); then a trained
@@ -1125,5 +1128,6 @@ build or extend:
         62 to 135, against `m8_s1`'s 11 to 49 and 11 to 27. No learner lost every planet. mc1
         is not the base: two seeds, and behind on the client galaxies, the size New Game
         builds
-  - [ ] A 1,200-turn run on the standard sizes (6 to 12 systems a civ) would split what the
-        longer game teaches from what fitting small galaxies costs on the client ones
+  - [x] A 1,200-turn run on the standard sizes (6 to 12 systems a civ) would split what the
+        longer game teaches from what fitting small galaxies costs on the client ones. Not
+        run: Robert skipped it on 22 November 2026
