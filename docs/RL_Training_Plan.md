@@ -163,7 +163,9 @@ What the roles found about the game:
   only by its citizens, and citizens lost to war, starvation or rebellion all lower the
   margin alike. Until then a lost homeworld scored -1 outright and each rival homeworld held
   moved the margin toward +1; margins from earlier runs and assessments used that rule.
-  No term charges for ships lost: a fight is paid by what it wins (Rewards that went wrong)
+  No term charges for ships lost: a fight is paid by what it wins (Rewards that went wrong).
+  Threat in D is the chance a rival at war takes citizens within 100 turns, calibrated on
+  played games (section 8). `--reward` trains on an aggressor or survival reward instead
 - **The coach:** a critic over full-state numbers per civ (shares of S, T and G, planets,
   population, research, the turn's share of the horizon), fitted to TD(lambda) returns.
   Advantages are GAE on its values.
@@ -1041,3 +1043,87 @@ build or extend:
         in the 10 where it takes none. It loses by taking planets and losing more citizens
         elsewhere, as m8 does with its homeworld. 20 of the 31 losses are on client galaxies
         (`field, client` and `held out, client`)
+  - [x] Dominance's threat is calibrated (`sim/d_calibration.py`). The old threat ranked who
+        takes from whom well (AUC 0.83 to 0.86 over m8's games) but was no probability: at war,
+        a threat near 1 meant a 22% chance of losing any planet within 35 turns. A civ whose
+        income before fleet upkeep read 0 or less counted no threat, yet its fleet fought: 29%
+        of what `m7_s1` took came at a modelled threat of 0. The income left out Wealth, the
+        Banking Center bonus, the idle cut and the credits in hand; with them, no loss came at
+        a threat of 0. Robert chose threat as the chance a rival at war takes citizens within
+        100 turns: `reward.threat` is a logistic of the old threat (`reward.capability`),
+        fitted on m7 and m8 games and tested on others, where it predicted a mean 0.046
+        against 0.056 taken. Security is now a median 0.99 for the learner and 0.96 to 0.97
+        for its rivals, so D is close to the citizens' share
+  - [x] `sim.learn train` takes `--reward margin|aggressor|survival`, `--turns`, `--suns LO HI`
+        and `--rival MODEL.npz`, a saved model seated in `--rival-share` (0.3) of opponent seats
+        and judged against. Robert, 20 November 2026: dead means every planet lost, and a
+        homeworld never counts toward reward, score or winning. The aggressor scores the share
+        of rivals left with no planet, with the mean share of each rival's peak citizens lost
+        as potential; survival scores the share of turns the learner held a planet, unshaped
+  - [x] Pure survival has no signal. In 720 games of 1,200 turns on small galaxies (6 to 8
+        systems a civ), `m8_s1` best, `m7_s1` best and the yardstick against the training mix
+        or three `m8_s0`, no learner lost every planet; nor against an aggressor field
+        (`aggr1_s0`, the better of two seeds, the other did not learn). Three faults in the
+        scripted roles kept last planets alive:
+        - `spare_credits` left out Wealth and the idle cut: after turn 600 the roles saw a
+          median income of -53 a turn where the economy paid 1,988, so 76% of civ-turns held
+          back a fleet that was paid for, and credits piled up (median 100k at turn 900). It
+          now uses `economy.income_before_fleet`; credits at turn 1,200 fell to a median 3.7k
+        - `garrison` grew two scans' measured rate with no end: from turn 500 the troops
+          asked for were over three times the soldiers plus 5 in 34% of samples. A scanned
+          garrison now grows `GUESS_TURNS` (40) past its scan at most, and a scan that old is
+          renewed
+        - `defence` kept the most any battle report ever showed, so the odds against a
+          worn-down civ never recovered: 329 of 1,074 samples with a mission had 8 or more
+          idle warships held back. A report now counts for `INTEL_MEMORY` (50) turns
+
+        With all three, 1 learner game of 1,440 ended with every planet lost, the yardstick
+        against three m8s. Captures a century after turn 600 rose to 0.6 to 0.8, from 0.4 to
+        0.7, and scripted opponents lost every planet in 21 to 35% of 2-civ games, but m7 and
+        m8 never did. Untrained, the learner held a planet at least 99.4% of the time across
+        21,600 aggressor training games. No survival run was trained
+  - **Runs `mc1_s0`, `mc1_s1`,** the margin reward with calibrated security on the fixed
+        roles, 1,200 turns, 6 to 8 systems a civ and `aggr1_s0` in 30% of seats, 150
+        iterations at 0.01 in about 13 hours. Picks: `s0` at iteration 129 (judged 0.708), `s1`
+        at 149 (0.660). m7 and m8 were assessed again under the same code. Mean of the picks
+        (standard deviation between seeds):
+
+        | Suite | mc1 best (2) | m8 best (4) | m7 best (4) | Yardstick |
+        |---|---|---|---|---|
+        | Field, drawn (100) | +0.497 (0.01) | +0.444 (0.03) | +0.484 (0.02) | +0.160 |
+        | Field, source (70) | +0.622 (0.06) | +0.655 (0.02) | +0.672 (0.03) | +0.300 |
+        | Field, client (100) | +0.584 (0.02) | +0.593 (0.04) | +0.604 (0.02) | +0.257 |
+        | Held out, drawn (100) | +0.554 (0.02) | +0.545 (0.03) | +0.554 (0.02) | +0.176 |
+        | Held out, source (20) | +0.645 (0.03) | +0.716 (0.03) | +0.701 (0.04) | +0.247 |
+        | Held out, client (100) | +0.612 (0.01) | +0.648 (0.01) | +0.660 (0.04) | +0.220 |
+        | Hard (43) | +0.578 (0.00) | +0.576 (0.01) | +0.591 (0.02) | +0.186 |
+
+        mc1 leads on the field's drawn galaxies, is level held out drawn and on hard, and
+        trails by 0.04 to 0.07 on the source and client galaxies, 16 systems a civ against the
+        6 to 8 it trained on. It trades citizens far more. A game, mean of the picks:
+
+        | Suite | mc1 citizens lost, taken | m8 | m7 | mc1 planets taken | m8 | m7 |
+        |---|---|---|---|---|---|---|
+        | Held out, drawn | 41.6, 41.1 | 14.2, 30.0 | 6.0, 23.1 | 2.01 | 1.48 | 1.07 |
+        | Held out, source | 35.5, 34.9 | 11.4, 28.7 | 1.6, 17.7 | 1.65 | 1.32 | 0.75 |
+        | Held out, client | 36.9, 38.0 | 14.4, 30.3 | 4.5, 24.4 | 1.81 | 1.45 | 1.08 |
+        | Hard | 35.1, 27.0 | 13.3, 18.2 | 5.6, 13.9 | 1.37 | 0.91 | 0.67 |
+
+        On the games it trained for, small galaxies of 1,200 turns, it leads. 120 galaxies a
+        field, each learner from the same seat of the same draw; `m8_s1`'s mean margin, then
+        each other learner's lead over it (standard error about 0.02):
+
+        | Opponents | `m8_s1` | `mc1_s0` | `mc1_s1` | `m7_s1` | Yardstick |
+        |---|---|---|---|---|---|
+        | Three `m8_s0` | -0.004 | +0.095 | +0.000 | -0.004 | -0.726 |
+        | Mix, `m8_s0` league | +0.331 | +0.152 | +0.094 | +0.085 | -0.549 |
+        | Three `aggr1_s0` | +0.343 | +0.111 | +0.075 | +0.050 | -0.858 |
+        | Mix, `aggr1_s0` league | +0.469 | +0.145 | +0.094 | +0.085 | -0.558 |
+
+        mc1 keeps growing after turn 600: it adds 4 to 20 planets by turn 1,200 (median), where
+        `m8_s1` adds 2 to 7 and `m7_s1` 3 to 12, and takes 66 to 152 citizens a game and loses
+        62 to 135, against `m8_s1`'s 11 to 49 and 11 to 27. No learner lost every planet. mc1
+        is not the base: two seeds, and behind on the client galaxies, the size New Game
+        builds
+  - [ ] A 1,200-turn run on the standard sizes (6 to 12 systems a civ) would split what the
+        longer game teaches from what fitting small galaxies costs on the client ones
