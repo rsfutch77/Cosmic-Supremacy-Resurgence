@@ -1158,9 +1158,35 @@ build or extend:
     defending, and its war, declared in expand posture, mostly holds the rival in its defend
     habit. The strategist and the best schedule both play grow and defend, so the simulator
     may favour that over conquest.
-  - [ ] The heuristic is still the loser, by 0.03 to 0.06. The schedules stopped gaining after
-        the third round; the next heuristic reacts to the game (defends when attacked, goes
-        to war when the admiral's odds hold) instead of following the clock
+  - [x] A heuristic that reacts to the game instead of following the clock: `reactive` in
+        `sim/heuristic.py`, a side spec through `sweep.make`. It reads only what its civ sees
+        (visible ships, its own battle news, `Player.odds_against`). It plays H15's research
+        and postures, and while a rival at war has ships in a system it holds, or fought it
+        there, in the last `alarm` turns, it takes `alarm_posture` and `alarm_line`. At war it
+        arms once its ready wave at home reaches `arm_odds` of the launch odds. Three rounds
+        against `m7_s1` best:
+
+        | Reactive rules | Drawn | Client | Won |
+        |---|---|---|---|
+        | Expands through turns 110 to 200, alarm 30 turns of defend/defence | -0.275 | -0.267 | 5, 26 |
+        | Defends through 110 to 200 like H15, alarm 30 of defend/defence | -0.354 | -0.394 | 3, 18 |
+        | Same, alarm 10 of defend/defence | -0.215 | -0.325 | 14, 22 |
+        | Same, alarm 10 of defend/weapons | -0.217 | -0.319 | 16, 22 |
+        | Same, no alarm (H15 plus the arming rule) | -0.031 | -0.059 | 49, 51 |
+        | Same, alarm 10 of expand/defence | -0.025 | -0.049 | 58, 51 |
+        | Same, alarm 30 of expand/defence (the default) | -0.024 | -0.050 | 61, 52 |
+
+        Before the war nobody attacks, so the alarm first fires between turns 210 and 270;
+        defending through turns 110 to 200 has to stay on the clock. Defending once the war
+        has started costs 0.2 to 0.35, whatever is researched; switching research to defence
+        while still expanding is free. The arming rule almost never fires. Against other
+        models the default matches H15: -0.028 and -0.042 against `m8_s1` best, -0.047 and
+        -0.052 against `m7_s0` best. Reacting adds nothing measurable to H15, and the
+        heuristic is still the loser by 0.02 to 0.05, about two standard errors drawn and one
+        client
+  - [ ] The postures and lines are spent as heuristic levers. A better heuristic needs new
+        levers below the goals (build mix, which planets to settle or defend, mission
+        targets), or the loop turns to the strategist instead
   - [ ] Once a side wins, H15 or its successor joins the training field and the hard suite,
         so the strategist trains against it. That changes the field, so earlier assessments
         stop being comparable

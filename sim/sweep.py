@@ -95,6 +95,9 @@ def make(name, civ, plans):
         return type('B', (), {'act': staticmethod(lambda g: baseline.act(g, civ))})()
     if name == 'warlike':
         return Warlike(civ, attack_turn=120, fighters=6, bombers=3, troopers=3)
+    from . import heuristic
+    if name in heuristic.PRESETS:
+        return heuristic.Reactive(civ, heuristic.PRESETS[name])
     return Scripted(civ, plans[name])
 
 
