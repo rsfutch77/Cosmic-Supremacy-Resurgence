@@ -1131,3 +1131,36 @@ build or extend:
   - [x] A 1,200-turn run on the standard sizes (6 to 12 systems a civ) would split what the
         longer game teaches from what fitting small galaxies costs on the client ones. Not
         run: Robert skipped it on 22 November 2026
+- **Strategist against heuristic, improving the loser** (Robert, 22 November 2026). The
+  strategist and the heuristic play each other, and whichever loses is improved. Each round
+  is 100 drawn and 100 client galaxies with every rival seat the other side, greedy, at the
+  0d6e547fb43c8259 stamp.
+  - `m7_s1` best against the yardstick: +0.389 drawn, won 100 of 100, and +0.515 client, won
+    91. The heuristic lost.
+  - The strategist against the yardstick expands with economy and intel research until turn
+    100, defends with defence research once the yardstick declares war at 120, then expands
+    again, balanced late. In 143 of 200 games it never asks for a war. The yardstick holds
+    arm from turn 120 to the end and stops expanding.
+  - Three rounds of fixed schedules, each scored as the heuristic against `m7_s1` best:
+
+    | Heuristic | Schedule | Drawn | Client | Homeworlds lost |
+    |---|---|---|---|---|
+    | Yardstick | `expand/hulls > war@120` | -0.544 | -0.516 | 34, 34 |
+    | H1 | expand/economy, expand/intel@50, defend/defence@110, expand/defence war@200, balanced/weapons@300 | -0.168 | -0.188 | 1, 6 |
+    | H6 | H1 with no war | -0.097 | -0.169 | 0, 0 |
+    | H11 | expand/economy, expand/intel@50, defend/defence@110, expand/weapons war@160 | -0.027 | -0.065 | 12, 18 |
+    | H15 | H11 with the war at 200 | -0.029 | -0.060 | 2, 8 |
+
+    Standard errors are about 0.02 drawn and 0.045 client. H15 holds against other models:
+    -0.033 and -0.028 against `m8_s1` best, -0.047 and -0.037 against `m7_s0` best, and
+    against the yardstick +0.402 drawn and +0.481 client, as much as the strategist wins by.
+    It takes no homeworlds and 15 planets in 100 drawn games: it wins by growing and
+    defending, and its war, declared in expand posture, mostly holds the rival in its defend
+    habit. The strategist and the best schedule both play grow and defend, so the simulator
+    may favour that over conquest.
+  - [ ] The heuristic is still the loser, by 0.03 to 0.06. The schedules stopped gaining after
+        the third round; the next heuristic reacts to the game (defends when attacked, goes
+        to war when the admiral's odds hold) instead of following the clock
+  - [ ] Once a side wins, H15 or its successor joins the training field and the hard suite,
+        so the strategist trains against it. That changes the field, so earlier assessments
+        stop being comparable
