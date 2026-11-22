@@ -146,6 +146,21 @@ def main():
     pl.failed[186] = (130, 5)
     check('a failed landing after the scans restarts the estimate from what it left',
           round(pl.garrison(g, 186, 140)[0], 1), 7.0)
+    del pl.failed[186]
+    check('a scanned garrison grows GUESS_TURNS past its scan at most',
+          round(pl.garrison(g, 186, 120 + 10 * sg.GUESS_TURNS)[0], 1), round(14 + 0.2 * sg.GUESS_TURNS, 1))
+    g.civs[war['me']].scans[sg.PLANETARY] = 1
+    due = []
+    for g.turn in (119 + sg.GUESS_TURNS, 120 + sg.GUESS_TURNS):
+        due.append(pl.scan_due(g, 186, False))
+    check('a scan GUESS_TURNS old is renewed', due, [False, True])
+    pl.intel[186] = {'turn': 100, 'planet_hp': 0, 'defence_left': 0, 'lost': 0, 'enemy_ships': 9,
+                     'enemy_now': 0, 'fire_most': 500.0, 'hp_most': 900.0, 'planet_most': 0.0}
+    g.turn = 100 + sg.INTEL_MEMORY
+    fresh = pl.defence(g, 186)[0]
+    g.turn = 101 + sg.INTEL_MEMORY
+    check('a battle report counts INTEL_MEMORY turns, then the scan and ships seen do',
+          (fresh, pl.defence(g, 186)[0] < 500.0), (500.0, True))
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

@@ -45,12 +45,13 @@ def source(path=SOURCE):
     return _sources[path]
 
 
-def of(spec):
+def of(spec, suns=SUNS_PER_CIV):
+    """`suns` is the range of suns per civ a drawn galaxy picks from."""
     if spec is None:
         return source()
     if isinstance(spec, str):
         return source(os.path.join(CLIENT, spec + '.dat'))
-    return draw(spec)
+    return draw(spec, suns=suns)
 
 
 def client_names(kind='client'):
@@ -70,10 +71,10 @@ def capitals(g):
     return g
 
 
-def draw(seed, path=SOURCE):
+def draw(seed, path=SOURCE, suns=SUNS_PER_CIV):
     rng = random.Random(seed)
     civs = rng.choice(CIVS)
-    suns = max(MIN_SUNS, civs * rng.randint(*SUNS_PER_CIV))
+    suns = max(MIN_SUNS, civs * rng.randint(*suns))
     return make(seed, civs, suns, path)
 
 

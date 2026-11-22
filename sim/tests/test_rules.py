@@ -396,6 +396,19 @@ def debt_checks():
     check('it loses a ship orbiting its own planet', any(o not in g.ships for o in home) or not home)
     check('then its costliest facility, then soldiers',
           (sum(q.facilities.values()) == built - 1, len(q.military) < 200), (True, True))
+    g = galaxy()
+    before = g.civs[DEMO].credits
+    want = ec.income_before_fleet(g, DEMO) - rw.fleet_upkeep(g, DEMO)
+    check("the reward's income is the economy step's, Wealth included",
+          ev.tk.tick(g).civs[DEMO].credits - before, want)
+    g = galaxy()
+    g.civs[DEMO].credits = 0
+    spent = rw.fleet_budget(g, DEMO)
+    g.civs[DEMO].credits = 100 * rw.K_TURNS
+    check('credits in hand pay for the fleet the reward counts, spread over K turns',
+          rw.fleet_budget(g, DEMO) - spent, 100)
+    check('threat is capability calibrated: none without it, rising with it, below 1',
+          (rw.calibrated(0.0), rw.calibrated(0.5) < rw.calibrated(0.95) < rw.calibrated(1.0) < 1), (0.0, True))
 
 
 def unrest_checks():
@@ -554,7 +567,7 @@ def reputation_checks():
     by = {}
     for rep in (-20, 0, 20):
         g.civs[DEMO].reputation = rep
-        by[rep] = (rw.corruption(g, DEMO)[HOME], rw.income_before_fleet(g, DEMO))
+        by[rep] = (rw.corruption(g, DEMO)[HOME], ec.income_before_fleet(g, DEMO))
     check('reputation lowers the corruption the reward counts',
           by[-20][0] < by[0][0] < by[20][0] <= 0)
     check('and income follows it', by[-20][1] <= by[0][1] <= by[20][1])

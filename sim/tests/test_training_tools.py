@@ -27,7 +27,7 @@ from sim import learn                                           # noqa: E402
 import numpy as np                                              # noqa: E402
 
 PASS, FAIL = [], []
-YARDSTICK_TAKES = 68                # a Single Player assessment game where the yardstick takes BadGuy's home
+YARDSTICK_TAKES = 69                # a Single Player assessment game where the yardstick takes the other civ's home
 
 
 def check(name, got, want=True):
@@ -123,8 +123,27 @@ def main():
     wars = [e for _t, e in events if e['kind'] == 'war']
     check('the war is declared once, by the civ whose goal it was', [e['by'] for e in wars][:1],
           [195])
+    them = next(c for c in wars[0]['civs'] if c != wars[0]['by'])
     check('an event reads as a line', viewer.describe(wars[0], film['names']).endswith(
-        'declares war on ' + film['names'][film['me']]), True)
+        'declares war on ' + film['names'][str(them)]), True)
+
+    print('rewards')
+    check('harm is none at every rival\'s peak and all for a rival with no citizens left',
+          (learn.harm({1: 5, 2: 8}, {1: 5, 2: 8}, [1, 2]), learn.harm({1: 0, 2: 4}, {1: 5, 2: 8}, [1, 2])),
+          (0.0, 0.75))
+    g = learn.galaxies.of(learn.JUDGE_SEED - 5, (6, 6))
+    check('a run\'s suns per civ size its drawn galaxies', len(g.suns), max(learn.galaxies.MIN_SUNS, 6 * len(g.civs)))
+    check('judging games carry the run\'s game',
+          {j['reward'] for j in learn.judge_jobs('x', ['a'], 'judge', game={'reward': 'survival'})}, {'survival'})
+    net = learn.new_net(np.random.default_rng(0), learn.WIDTH, learn.HIDDEN)
+    base = dict(learner=net, opponents=['arm/weapons'], galaxy=learn.JUDGE_SEED - 3, seat=1,
+                seed=0, sample=True, record=True, turns=20)
+    games = {k: learn.play(dict(base, reward=k)) for k in learn.REWARDS}
+    check('each reward scores its own measure',
+          [games[k]['score'] for k in learn.REWARDS], [games['margin']['margin'], games['margin']['killed'], 1.0])
+    check('survival pays only at the end', list(games['survival']['rewards'][:-1]),
+          [0.0] * (len(games['survival']['rewards']) - 1))
+    check('the reward changes no play', len({(g['margin'], len(g['steps'])) for g in games.values()}), 1)
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

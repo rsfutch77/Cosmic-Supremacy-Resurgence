@@ -675,6 +675,25 @@ def build(p, made, g=None, civ=None):
     return 0
 
 
+def income_before_fleet(g, civ):
+    """A civ's credits a turn before fleet upkeep, as the economy step pays
+    them: income after corruption and the idle cut, Wealth from the planets
+    producing it, less facility and soldier upkeep."""
+    for c, working, bonus, empire, _idle, share in empires(g):
+        if c.oid != civ:
+            continue
+        total = 0
+        for p in working:
+            lost = corruption_of(p, c, bonus, empire)
+            total += income_after(gross_income(p, c), lost, share) - planet_upkeep(p, c)
+            if p.production is not None and p.production.kind == 'WLTH':
+                made = after_idle(corrupted(p.jobs().get(WORKER, 0) * worker_yield(p, c), lost),
+                                     share)
+                total += R(traits.pct(c, 40, made / WEALTH_PER_CREDIT))
+        return total
+    return 0
+
+
 def fleet_upkeep(g, civ_oid):
     """Design upkeep, raised by trait 15 (and 21 for battleships), and 3 a
     crew member."""

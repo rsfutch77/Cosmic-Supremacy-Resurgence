@@ -71,6 +71,8 @@ PRIOR_RATE = 0.1                # soldiers a turn a garrison grows by with no sc
 MOST_FOOD_RATE = 40             # the best farmer rate a generated planet has
 PLANETARY = 0                   # scans.SCANS id of the planetary scan
 RESCAN = 10                     # turns before a held target is scanned again
+GUESS_TURNS = 40                # turns past its newest scan a garrison is projected; a scan this old is renewed
+INTEL_MEMORY = 50               # turns a battle report's defence counts before ships seen and scans take over
 BOMBERS = 4                     # in the wave, to knock out the defence
 MAX_BOMBERS = 12
 BOMB_TURNS = 3                  # turns the bombers should take to bring a reported defence down
@@ -229,7 +231,8 @@ class Player:
         could feed at full recruitment, or its average since first seen
         owned if slower. With no scan, PRIOR_RATE a turn since the start for
         a homeworld and since it was first seen owned for a colony. A failed
-        landing since restarts the count from the soldiers it left."""
+        landing since restarts the count from the soldiers it left. A scanned
+        garrison grows for GUESS_TURNS past the count it starts from at most."""
         scans = self.scans_of(g, planet)
         if scans:
             last = scans[-1]
@@ -248,16 +251,21 @@ class Player:
         f_turn, left = self.failed.get(planet, (0, 0))
         if f_turn > since:
             since, base = f_turn, left
-        return base + rate * max(0, turn - since), rate, fac.get(BUNKER, 0), fac.get(FORTRESS, 0)
+        grown = max(0, turn - since)
+        if scans:
+            grown = min(grown, GUESS_TURNS)
+        return base + rate * grown, rate, fac.get(BUNKER, 0), fac.get(FORTRESS, 0)
 
     def scan_due(self, g, target, holding):
         """Scan the target when a scan is in stock: once, again RESCAN turns
-        later to measure its growth, and every RESCAN turns while the orbit is
-        held, to count the garrison before a landing."""
+        later to measure its growth, every RESCAN turns while the orbit is
+        held, to count the garrison before a landing, and whenever the newest
+        scan is GUESS_TURNS old."""
         if g.civs[self.civ].scans.get(PLANETARY, 0) < 1:
             return False
         scans = self.scans_of(g, target)
-        return not scans or ((holding or len(scans) < 2) and scans[-1]['turn'] <= g.turn - RESCAN)
+        return not scans or ((holding or len(scans) < 2) and scans[-1]['turn'] <= g.turn - RESCAN) \
+            or scans[-1]['turn'] <= g.turn - GUESS_TURNS
 
     def troops_needed(self, g, planet, turn):
         est, _rate, bunkers, forts = self.garrison(g, planet, turn)
@@ -304,11 +312,14 @@ class Player:
 
     def defence(self, g, target):
         """(firepower, ships' hitpoints, defence hitpoints) the target is
-        expected to fight with: the most its battle reports showed, the
-        turrets of the newest planetary scan, and the ships last seen in its
-        orbit. An unknown defence is ASSUMED_TURRETS light turrets when
-        `assumes` says so, else none."""
+        expected to fight with: the most its battle reports showed while the
+        newest is under INTEL_MEMORY turns old, the turrets of the newest
+        planetary scan, and the ships last seen in its orbit. An unknown
+        defence is ASSUMED_TURRETS light turrets when `assumes` says so, else
+        none."""
         r = self.intel.get(target)
+        if r is not None and r['turn'] < g.turn - INTEL_MEMORY:
+            r = None
         scans = self.scans_of(g, target)
         fac = scans[-1]['facilities'] if scans else {}
         if r is None and not scans and self.assumes(g, target):
@@ -649,13 +660,10 @@ class Player:
     def spare_credits(self, g, c, mine):
         """Credits a turn the income leaves after the upkeep of the facilities,
         soldiers and fleet, and of the ships and facilities being built, plus
-        the credits in hand spread over DEBT_HORIZON turns. The empire screen
-        shows the same income and upkeep."""
-        working = [p for p in mine if p.food is not None and p.rates]
-        bonus = ec.space_bonus(c)
-        empire = ec.empire_corruption(len(working), c.reputation)
-        net = sum(ec.income_after(ec.gross_income(p, c), ec.corruption_of(p, c, bonus, empire), 0)
-                  - ec.planet_upkeep(p, c) for p in working) - ec.fleet_upkeep(g, self.civ)
+        the credits in hand spread over DEBT_HORIZON turns. The income is what
+        the economy step pays, Wealth included, which the civ sees in its own
+        treasury."""
+        net = ec.income_before_fleet(g, self.civ) - ec.fleet_upkeep(g, self.civ)
         for p in mine:
             prod = p.production
             if prod is None or prod.item is None:
