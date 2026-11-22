@@ -525,10 +525,36 @@ the played arm one of its four founding farmers. The rest follows: the next citi
 turns 119, 130, 143 and 160 loaded and 120, 132, 148 and 170 played, the food store reads 2,554
 against 1,040, and the credits differ by 110. So the played client carries state into that
 battle that its fork blob does not hold.
-- [ ] **What the played client knows at the fork that the blob does not.** Next step: load
-  `war_fork.dat`, tick once with the double that `0x00522EF0` formats read live, and compare it
-  with the same read in a client that played up to turn 110. Done when the field
-  behind the 11% is named and either saved or shown to be rebuilt the same way on load.
+- [x] **What the played client knows at the fork that the blob does not: the C runtime's
+  random state.** The percent is `100 * (before - after) / before` of the planet's defence
+  hitpoints, read from the battle record that the map at `0x0085785C` returns (`+0x28` before,
+  `+0x60` after), and the engine's combat draws on the statically linked `rand` (`0x006719A4`,
+  97 call sites). Its state is `holdrand`, the dword at `+0x14` of the calling thread's CRT
+  per-thread block (`_tiddata`, 0x214 bytes, created holding 1). The only `srand` call
+  (`0x004D0737`) seeds it with `timeGetTime()` while creating a galaxy, and loading does not seed
+  it. A played client therefore carries a state that follows from its creation time and every
+  draw since; a loaded one starts from 1. The blob does not hold it.
+
+  Measured on 22 November 2026 with `war_fork.dat` in the Resurgence client, prepared as
+  `referee.tick` prepares it, writing only the main thread's `holdrand` before one tick. Five
+  loads, two galaxies:
+
+  - Loaded, the main thread's state is always 752,224,798, which is 1 advanced 7 draws; another
+    galaxy loads at 1 advanced 1. One tick of the fork takes about 4,312 draws.
+  - Left as loaded, the report reads `12% (1 Citizen Killed)`, as in the loaded arm.
+  - Over 15 written states the same blob gives `12% (1 Citizen Killed)` 6 times, `12%` with no
+    kill 3 times, `11%` with no kill 4 times, and `11% (1 Citizen Killed)`, the played arm's
+    line, 3 times (seeds 2,718,281, 3,141,592 and 123,456,789).
+
+  So the played arm's battle is one the loaded arm can roll; nothing else differs. A load is
+  reproducible because it always restarts the state from 1, which is why loaded against loaded
+  agrees and why the referee is unaffected. The peace control staying identical suggests that
+  without a battle no draw changes what is saved; that has not been measured.
+- [ ] An AI-played galaxy (`duel.py`) reproducible from its blobs needs the random state
+  handled. One option is a driver that writes `holdrand` before every tick from what the blob
+  holds (the galaxy and the turn), so played and loaded agree. The other is a section that
+  carries it in the blob. Both change the engine's dice only where a tool drives the client,
+  and neither has been tried
 
 #### The original client's online path (November 2026)
 
