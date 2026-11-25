@@ -1187,6 +1187,49 @@ build or extend:
   - [ ] The postures and lines are spent as heuristic levers. A better heuristic needs new
         levers below the goals (build mix, which planets to settle or defend, mission
         targets), or the loop turns to the strategist instead
-  - [ ] Once a side wins, H15 or its successor joins the training field and the hard suite,
-        so the strategist trains against it. That changes the field, so earlier assessments
-        stop being comparable
+  - [x] Once a side wins, H15 or its successor joins the training field and the hard suite,
+        so the strategist trains against it. `sim.learn train --heuristic NAME` gives a quarter
+        of the non-rival seats to the named heuristics (`--heuristic-share`), and the judged
+        score adds drawn games against them alone as a third part. The hard suite adds 20
+        drawn galaxies with every rival `reactive` and `reactive` in BadGuy's seat of the
+        Single Player galaxy, 64 matches, the first 43 as before
+  - **Runs `m9_s0` to `m9_s3`,** m8's settings with `reactive` and H15 in the field, 150
+        iterations in about 9 hours, stamp a5036174b2b4392d. Picks at iterations 109, 139,
+        129 and 129. Judged against the heuristics alone the net went from -0.36 untrained to
+        +0.07 to +0.10. m8 and m7 were assessed again under the same code; their scores off
+        the hard suite match the mc1 entry. Mean of four seeds (standard deviation between
+        seeds):
+
+        | Suite | m9 best | m9 last | m8 best | m7 best | Yardstick |
+        |---|---|---|---|---|---|
+        | Field, drawn (100) | +0.495 (0.01) | +0.501 (0.01) | +0.444 (0.02) | +0.484 (0.01) | +0.160 |
+        | Field, source (70) | +0.642 (0.04) | +0.648 (0.05) | +0.655 (0.02) | +0.672 (0.02) | +0.300 |
+        | Field, client (100) | +0.583 (0.02) | +0.594 (0.01) | +0.593 (0.04) | +0.604 (0.02) | +0.257 |
+        | Held out, drawn (100) | +0.561 (0.01) | +0.567 (0.01) | +0.545 (0.03) | +0.554 (0.02) | +0.176 |
+        | Held out, source (20) | +0.690 (0.04) | +0.638 (0.08) | +0.716 (0.02) | +0.701 (0.04) | +0.247 |
+        | Held out, client (100) | +0.624 (0.06) | +0.596 (0.04) | +0.648 (0.01) | +0.660 (0.03) | +0.220 |
+        | Hard (64) | +0.400 (0.01) | +0.410 (0.01) | +0.386 (0.02) | +0.405 (0.02) | -0.024 |
+        | Hard, the first 43 | +0.571 (0.02) | +0.585 (0.01) | +0.576 (0.01) | +0.591 (0.01) | +0.186 |
+        | Hard, against `reactive` (21) | +0.051 (0.02) | +0.052 (0.01) | -0.003 (0.04) | +0.024 (0.02) | -0.456 |
+
+        Off the heuristics m9 is level with m7 and m8: it leads on drawn galaxies by up to
+        0.05 and trails held out on source and client by 0.01 to 0.04, within the spread
+        between seeds. Against `reactive` in the hard suite it leads m7 by 0.03 and m8 by
+        0.05, about two standard errors. Like mc1 it trades more citizens: held out drawn it
+        loses 38.4 and takes 42.1 a game, where m7 loses 6.0 and takes 23.1, and takes 2.07
+        planets to m7's 1.07, losing its homeworld in 0.19 of games to m7's 0.09
+  - The round against m9, each heuristic as the scored side against each m9 pick, 100 drawn
+    and 100 client galaxies:
+
+    | Heuristic | `m9_s0` | `m9_s1` | `m9_s2` | `m9_s3` |
+    |---|---|---|---|---|
+    | H15, drawn | -0.130 | -0.134 | -0.102 | -0.145 |
+    | H15, client | -0.085 | -0.112 | -0.087 | -0.127 |
+    | `reactive`, drawn | -0.131 | -0.133 | -0.138 | -0.148 |
+    | `reactive`, client | -0.120 | -0.113 | -0.092 | -0.124 |
+
+    Standard errors are about 0.02 drawn and 0.05 client. Against m7 and m8 the heuristics
+    lost by 0.02 to 0.05; against m9 they lose by 0.09 to 0.15 and win 29 to 39 drawn games
+    of 100, where against `m7_s1` best they won 49 to 61. The strategist learned to beat the heuristics without
+    losing ground elsewhere, and the heuristic is the loser again, by about three times as
+    much
