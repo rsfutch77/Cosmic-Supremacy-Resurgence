@@ -16,8 +16,9 @@ The hard matches are the ones a learner finds hardest, as gsbp judged by Red
 against the general and Blue against the passive side: BadGuy's seat of the
 Single Player galaxy against the yardstick, both seats there against the
 turtle (a civ that defends and never builds a fleet), and HARD_GALAXIES drawn
-galaxies with every rival the yardstick, and as many with every rival the
-turtle.
+galaxies with every rival the yardstick, as many with every rival the turtle,
+and as many with every rival the reactive heuristic (sim/heuristic.py), which
+also plays BadGuy's seat of the Single Player galaxy.
 
 With --base, the two named runs are the same settings on different seeds, and
 the gap between their best models' hard scores is the bar: a run beats the
@@ -42,6 +43,7 @@ ASSESS_GALAXIES = 100
 HARD_GALAXIES = 20
 HARD_SEED = learn.ASSESS_SEED + (1 << 16)
 TURTLE = 'defend/defence'
+HEURISTIC = 'reactive'              # the strategist's equal in section 8's rounds
 BADGUY_SEAT = 1                     # 195, the second civ in id order
 YARDSTICK_FILE = os.path.join(learn.OUT, 'yardstick.assess.json')
 
@@ -60,11 +62,11 @@ def hard_jobs(learner):
         return dict(learner=learner, opponents=opps, galaxy=galaxy, seat=seat, seed=0,
                     sample=False, record=False)
     jobs = [job([learn.YARDSTICK], None, BADGUY_SEAT)] + [job([TURTLE], None, s) for s in (0, 1)]
-    for k, rival in enumerate((learn.YARDSTICK, TURTLE)):
+    for k, rival in enumerate((learn.YARDSTICK, TURTLE, HEURISTIC)):
         for i in range(HARD_GALAXIES):
             seed = HARD_SEED + k * HARD_GALAXIES + i
             jobs.append(job([rival], seed, int(np.random.default_rng(seed).integers(4))))
-    return jobs
+    return jobs + [job([HEURISTIC], None, BADGUY_SEAT)]
 
 
 def jobs_for(learner, suite):

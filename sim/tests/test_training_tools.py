@@ -71,7 +71,7 @@ def main():
     check('assessment galaxies are not the evaluation ones', evals & assessed, set())
     check('nor are the hard ones', (evals | assessed) & hard, set())
     check('training never draws them', min(evals | assessed | hard) >= learn.JUDGE_SEED)
-    check('the hard matches number 43', len(assess.hard_jobs('x')), 43)
+    check('the hard matches number 64', len(assess.hard_jobs('x')), 64)
     client = assess.jobs_for('x', 'held out, client')
     names = learn.galaxies.client_names()
     check('each client-built galaxy is played from both seats',

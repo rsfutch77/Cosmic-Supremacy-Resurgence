@@ -4,6 +4,7 @@ The learned strategist and its training (docs/RL_Training_Plan.md, M3).
     py -3.14 -m sim.learn train RUN [iterations] [--seed N] [--lr X] [--workers N] [--runs N]
                                     [--reward margin|aggressor|survival] [--turns N] [--suns LO HI]
                                     [--rival MODEL.npz ...] [--rival-share X]
+                                    [--heuristic NAME ...] [--heuristic-share X]
     py -3.14 -m sim.assess ...      judging, the hard score and replay checks
     py -3.14 -m sim.watch RUN ...   a live chart of runs' curves
 
@@ -29,15 +30,17 @@ Updates are PPO with a clipped ratio and an entropy bonus, Adam on both nets,
 the strategist's learning rate falling to LR_END of its start by the last
 iteration. Opponents are a league of past copies, random schedules
 (`random_plan`) and sim/sweep.py's fixed strategies, one drawn for each
-other seat, and a run's rivals, saved models it meets in a share of seats.
+other seat, a run's rivals, saved models it meets in a share of seats, and a
+run's heuristics (HEURISTICS or sim/heuristic.py's presets) in another share.
 
 Games are played on galaxies drawn by sim/galaxies.py, 2 to 4 civs in 10 to
 48 systems unless a run sets its own suns per civ, the learner in a random
 seat. The Single Player galaxy itself is left to assessment. Every
 EVAL_EVERY iterations the run plays the VALIDATION opponents greedily on the
 client-built judging galaxies, both seats, and on JUDGE_GALAXIES drawn ones
-of 2 to 4 civs, and with rivals the same drawn
-galaxies against the rivals alone, scores it the mean of those, and keeps
+of 2 to 4 civs, with rivals the same drawn galaxies against the rivals
+alone and with heuristics against the heuristics alone, scores it the mean of
+those, and keeps
 the model (itNNN.npz), the best (best.npz) and the latest (last.npz), each
 with a .json of its iteration, its score and the code stamp.
 Picking on those games biases the pick, so sim/assess.py judges both models
@@ -116,6 +119,13 @@ VALIDATION = {
     'expand/hulls > war@145': [(0, 'expand', 'hulls', False), (145, 'arm', 'hulls', True)],
     'grow/hulls > defend@90 > war@170': [(0, 'grow', 'hulls', False), (90, 'defend', 'defence', False),
                                          (170, 'arm', 'weapons', True)],
+}
+
+# Heuristics a run may train and pick against (section 8); sim/heuristic.py's presets join them by name.
+HEURISTICS = {
+    'expand/economy > intel@50 > defend@110 > war@200': [   # H15, the best schedule against the strategist
+        (0, 'expand', 'economy', False), (50, 'expand', 'intel', False),
+        (110, 'defend', 'defence', False), (200, 'expand', 'weapons', True)],
 }
 
 # -- features ----------------------------------------------------------------
@@ -355,7 +365,7 @@ def play(job, watch=None):
     civs took, counted the turn before each fell, and with record on
     the learner's steps, coach rows and rewards. `watch(g, sides, me)` is
     called after each turn, for sim/film.py."""
-    plans = dict(sweep.strategies(), **HELD_OUT, **VALIDATION)
+    plans = dict(sweep.strategies(), **HELD_OUT, **VALIDATION, **HEURISTICS)
     g0 = galaxies.of(job['galaxy'], job.get('suns', galaxies.SUNS_PER_CIV))
     civs = sorted(g0.civs)
     me = civs[job['seat'] % len(civs)]
@@ -540,12 +550,18 @@ def save(out, name, net, meta):
 
 
 def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
-          reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV, rivals=(), rival_share=0.3):
+          reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV, rivals=(), rival_share=0.3,
+          heuristics=(), heuristic_share=0.25):
     """Train RUN for `iterations`, appending a row a iteration to its
     curve.jsonl. `progress(done, total)` hears of each game finished. Games
-    run `turns` on drawn galaxies of `suns` per civ, scored by `reward`, and
-    `rival_share` of seats go to the saved models `rivals`."""
+    run `turns` on drawn galaxies of `suns` per civ, scored by `reward`,
+    `rival_share` of seats go to the saved models `rivals`, and
+    `heuristic_share` of the rest to the named `heuristics`."""
     met = [load(path) for path in rivals]
+    from . import heuristic
+    unknown = [h for h in heuristics if h not in HEURISTICS and h not in heuristic.PRESETS]
+    if unknown:
+        raise SystemExit(f'unknown heuristics: {unknown}; known: {sorted(HEURISTICS) + sorted(heuristic.PRESETS)}')
     setup = {'reward': reward, 'turns': turns, 'suns': tuple(suns)}
     out = os.path.join(OUT, run)
     os.makedirs(out, exist_ok=True)
@@ -561,6 +577,7 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 'clip': CLIP, 'epochs': EPOCHS, 'lr_end': LR_END, 'random_share': RANDOM_SHARE,
                 'reward': reward, 'turns': turns, 'suns': list(suns),
                 'rivals': [os.path.abspath(path) for path in rivals], 'rival_share': rival_share if rivals else 0.0,
+                'heuristics': list(heuristics), 'heuristic_share': heuristic_share if heuristics else 0.0,
                 'stamp': code}
     with open(os.path.join(out, 'settings.json'), 'w') as f:
         json.dump(settings, f, indent=1)
@@ -575,6 +592,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 for _seat in range(3):
                     if met and rng.random() < rival_share:
                         opps.append(met[rng.integers(len(met))])
+                    elif heuristics and rng.random() < heuristic_share:
+                        opps.append(heuristics[rng.integers(len(heuristics))])
                     elif league and rng.random() < LEAGUE_SHARE:
                         opps.append(league[rng.integers(len(league))])
                     elif rng.random() < RANDOM_SHARE:
@@ -639,6 +658,9 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 if met:
                     row['judged_rivals'], _rows = judge(net, pool, met, 'drawn', game=setup)
                     parts.append(row['judged_rivals'])
+                if heuristics:
+                    row['judged_heuristics'], _rows = judge(net, pool, list(heuristics), 'drawn', game=setup)
+                    parts.append(row['judged_heuristics'])
                 score = row['judged'] = float(np.mean(parts))
                 meta = dict(settings, iteration=it, judged=score)
                 save(out, f'it{it:03d}', net, meta)
@@ -686,11 +708,16 @@ def main(argv=None):
     t.add_argument('--rival', action='append', default=[], metavar='MODEL.npz',
                    help='a saved model to meet in a share of seats; may repeat')
     t.add_argument('--rival-share', type=float, default=0.3, help='the share of seats given to rivals')
+    t.add_argument('--heuristic', action='append', default=[], metavar='NAME',
+                   help='a HEURISTICS schedule or sim/heuristic.py preset to meet in a share of seats; may repeat')
+    t.add_argument('--heuristic-share', type=float, default=0.25,
+                   help='the share of seats not given to rivals that go to heuristics')
     args = ap.parse_args(argv)
     bar = watch.Bar(args.run, args.iterations)
     train(args.run, args.iterations, args.seed, args.lr, args.workers, args.runs,
           progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns,
-          rivals=args.rival, rival_share=args.rival_share)
+          rivals=args.rival, rival_share=args.rival_share,
+          heuristics=args.heuristic, heuristic_share=args.heuristic_share)
     bar.close()
 
 
