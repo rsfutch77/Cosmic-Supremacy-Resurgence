@@ -1344,4 +1344,10 @@ build or extend:
   - [ ] Give the strategist the colony ships: raise COLONY_SHIPS for expand, or a head for
         them, and train m10 against `settler` (`--heuristic settler`). Either changes the
         strategist's games, so m9 and earlier no longer replay; whether `settler` replaces
-        `reactive` in the hard suite is a choice for that run
+        `reactive` in the hard suite is a choice for that run. Robert chose the table:
+        COLONY_SHIPS for expand is 30, for every side
+- **Thirty colony ships for every side** (Robert, 25 November 2026). Under the raised table,
+  `m9_s1` best untrained scores against `guarded` -0.149 drawn and -0.076 client, and
+  against `settler` -0.076 and -0.006 (standard errors 0.02 drawn, 0.05 client): the table
+  alone gives the strategist back most of the lead. `settler` keeps +0.073 (0.009) drawn and
+  +0.070 (0.017) client over `guarded`, from the nearest target and alarm research in hulls
