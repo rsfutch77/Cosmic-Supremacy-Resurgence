@@ -58,6 +58,7 @@ RECRUIT = {'expand': 20, 'grow': 10, 'arm': 99, 'defend': 99, 'balanced': 15}  #
 MINERS = {'arm': 2}             # per planet with ore, from six citizens; 1 otherwise
 LOW_CREDITS = 200               # below this a tenth of the free citizens bank
 RESERVE_CREDITS = 1000          # kept back from hurrying, for upkeep
+SETTLE_REACH = 50              # distance at which a colony target is worth half as much
 COLONY_SHIPS = {'expand': 3, 'grow': 1, 'arm': 0, 'defend': 0, 'balanced': 1}  # in hand at once
 WARSHIPS_PER_PLANET = {'expand': 0, 'grow': 0, 'arm': 99, 'defend': 1, 'balanced': 1}
 TROOPERS = 6                    # kept for a mission at the least
@@ -172,6 +173,9 @@ class Player:
         self.spare = None           # credits a turn left after upkeep, this turn
         self.postures = {}          # planet -> a posture for its jobs and builds over the goals'
         self.guard = None           # a planet of its own the idle fleet guards; None is the rally
+        self.builds = {}            # posture -> builds over BUILDS
+        self.colony_ships = {}      # posture -> colony ships in hand over COLONY_SHIPS
+        self.settle_reach = SETTLE_REACH
 
     # -- what the civ can see --------------------------------------------
 
@@ -561,7 +565,8 @@ class Player:
         free = od.free_space(g, p)
         mine = [q for q in g.planets.values() if q.owner == self.civ]
         yards = sum(1 for q in mine if q.facilities.get(SHIPYARD))
-        for kind, n in BUILDS[self.postures.get(p.oid, self.goals.posture)]:
+        posture = self.postures.get(p.oid, self.goals.posture)
+        for kind, n in self.builds.get(posture, BUILDS[posture]):
             if kind == SHIPYARD and (len(p.citizens) < SHIPYARD_POP
                                      or yards >= 1 + len(mine) // PLANETS_PER_SHIPYARD):
                 continue
@@ -608,7 +613,7 @@ class Player:
                 building[k] = building.get(k, 0) + 1
         targets = len(self.colony_targets(g, mine))
         want = {
-            'colony': min(COLONY_SHIPS[posture], targets),
+            'colony': min(self.colony_ships.get(posture, COLONY_SHIPS[posture]), targets),
             'scout': self.scouts_wanted(g),
             'warship': WARSHIPS_PER_PLANET[posture] * len(mine) if posture != 'arm' else 10 ** 6,
             'trooper': self.troopers_wanted(g, designs) if self.goals.mission is not None else 0,
@@ -769,7 +774,7 @@ class Player:
             if owner or q is None or not q.rates:
                 continue
             near = min(math.dist(q.pos, h) for h in home)
-            out.append((sum(q.rates) / (1 + near / 50), oid))
+            out.append((sum(q.rates) / (1 + near / self.settle_reach), oid))
         return [oid for _v, oid in sorted(out, reverse=True)]
 
     def settler(self, g, c, mine, groups):

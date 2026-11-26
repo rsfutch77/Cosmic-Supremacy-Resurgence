@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
 from sim import baseline                                        # noqa: E402
+from sim import heuristic                                       # noqa: E402
 from sim import reward as rw                                    # noqa: E402
 from sim import strategy as sg                                  # noqa: E402
 from sim.env import Env                                         # noqa: E402
@@ -182,6 +183,23 @@ def main():
     moves = {o[2] for o in pl.act(g) if o[0] == 'move' and o[1] in g.ships
              and sg.kind_of(g.designs[g.ships[o[1]].design]) in ('warship', 'bomber')}
     check('without a mission the idle fleet goes to the guard post', moves, {186})
+
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.builds = {'expand': sg.BUILDS['defend']}
+    check("a posture's own builds replace the table's", pl.facility(g, c, one), defend.facility(g, c, one))
+    colonies = lambda p: [o for o in p.act(g) if o[0] == 'ship' and sg.kind_of(g.designs[o[2]]) == 'colony']
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.colony_ships = {'expand': 0}
+    check('no colony ships in hand builds none', colonies(pl), [])
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.settle_reach = 1e12
+    rates = lambda oid: sum(g.planets[oid].rates)
+    got = pl.colony_targets(g, mine)
+    check('settlers that reach everywhere rank targets by their rates alone',
+          [rates(o) for o in got], sorted((rates(o) for o in got), reverse=True))
+    r = heuristic.Reactive(me, heuristic.Rules(colony_ships=30, settle_reach=80)).player
+    check('the heuristic hands its colony ships and reach to the player',
+          (r.colony_ships, r.settle_reach), ({'expand': 30}, 80))
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

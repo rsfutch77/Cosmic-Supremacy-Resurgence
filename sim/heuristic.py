@@ -16,7 +16,12 @@ threatened planet takes `threatened_posture` for the `alarm` turns, and from
 With `fleet_guards`, while a planet of its own is threatened, the fleet
 drops the mission and waits at the newest threatened planet instead of the
 rally (Player.guard).
+
+It can also change what a posture builds (`expand_builds`, `defend_builds`),
+how many colony ships it keeps in hand while expanding, how far settlers
+reach, and which of the rival's planets the mission takes (`target`).
 """
+import math
 from dataclasses import dataclass
 
 from . import combat
@@ -39,11 +44,18 @@ class Rules:
     outpost_posture: str = None     # posture of planets outside the home system; None keeps the civ's
     outposts_from: int = 200        # turn outposts take outpost_posture
     fleet_guards: bool = False      # the fleet drops the mission to guard the newest threatened planet
+    target: str = 'home'            # 'home' once seen, else nearest; 'nearest'; or 'populous', most citizens seen
+    settle_reach: float = sg.SETTLE_REACH   # distance at which a colony target is worth half
+    colony_ships: int = None        # colony ships in hand while expanding; None keeps sg.COLONY_SHIPS
+    expand_builds: tuple = None     # (facility, how many) while expanding; None keeps sg.BUILDS
+    defend_builds: tuple = None     # (facility, how many) while defending; None keeps sg.BUILDS
 
 
 PRESETS = {
     'reactive': Rules(),
     'guarded': Rules(settle_from=160, threatened_posture='defend'),    # defends 160 to 200 and where threatened
+    'settler': Rules(settle_from=160, threatened_posture='defend', colony_ships=30,
+                     target='nearest', alarm_line='hulls'),     # guarded, with 30 colony ships in hand
 }
 
 
@@ -52,6 +64,13 @@ class Reactive:
 
     def __init__(self, civ, rules=Rules()):
         self.player, self.rules = sg.Player(civ), rules
+        pl = self.player
+        pl.settle_reach = rules.settle_reach
+        if rules.colony_ships is not None:
+            pl.colony_ships = {'expand': rules.colony_ships}
+        for posture, builds in (('expand', rules.expand_builds), ('defend', rules.defend_builds)):
+            if builds is not None:
+                pl.builds[posture] = tuple(tuple(b) for b in builds)
         self.alarmed = None     # the last turn a rival at war was in its systems
         self.read = 0           # news items already read
         self.threats = {}       # planet -> the last turn it was threatened
@@ -97,6 +116,20 @@ class Reactive:
         newest = [oid for oid in live if g.planets[oid].owner == pl.civ]
         pl.guard = max(newest, key=lambda oid: (live[oid], oid)) if r.fleet_guards and newest else None
 
+    def aim(self, g, rival, target):
+        """The rival's planet the mission takes, by `target`."""
+        r, pl = self.rules, self.player
+        if rival is None or r.target == 'home':
+            return target
+        seen = [(oid, pop) for oid, (owner, pop, _turn) in pl.seen_planets(g).items() if owner == rival]
+        base = g.planets.get(pl.home) or sg.rally([p for p in g.planets.values() if p.owner == pl.civ])
+        far = lambda oid: math.dist(g.planets[oid].pos, base.pos)
+        if not seen:
+            return target
+        if r.target == 'nearest':
+            return min(seen, key=lambda x: (far(x[0]), x[0]))[0]
+        return max(seen, key=lambda x: (x[1], -far(x[0]), -x[0]))[0]
+
     def odds(self, g, target):
         """The ready warships and bombers at home against the target."""
         pl, civ = self.player, g.civs[self.player.civ]
@@ -112,6 +145,7 @@ class Reactive:
         if self.threatened(g):
             self.alarmed = turn
         rival, target = foe(g, pl) if turn >= r.war_from else (None, None)
+        target = self.aim(g, rival, target)
         if self.alarmed is not None and turn - self.alarmed < r.alarm:
             posture, line = r.alarm_posture, r.alarm_line
         elif rival is not None:

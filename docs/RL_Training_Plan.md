@@ -1279,8 +1279,69 @@ build or extend:
     half the gap to m9, which still wins by 0.05 to 0.10 drawn. It loses almost no citizens.
     `guarded` is a preset in `sim/heuristic.py`; `reactive` is unchanged, so the hard suite
     still compares with the m9 assessment
-  - [ ] Train the strategist against `guarded` (`--heuristic guarded`) and see whether it
-        widens the gap again; whether `guarded` then replaces `reactive` in the hard suite is
-        a choice for that run, since it breaks comparison with m9
-  - [ ] Still unused as heuristic levers: build mix within a posture, which planets to
+  - [x] Still unused as heuristic levers: build mix within a posture, which planets to
         settle, and mission targets
+- **Colony ships in hand** (Robert, 25 November 2026). `Player.builds` replaces a posture's
+  BUILDS, `Player.colony_ships` its COLONY_SHIPS, and `Player.settle_reach` is the distance
+  at which a colony target is worth half (SETTLE_REACH, 50). All default to the tables;
+  replaying `m9_s1` best's 554 assessment games changed none. `Reactive` sets them through
+  `expand_builds`, `defend_builds`, `colony_ships` and `settle_reach`, and `target` picks the
+  mission's planet: the rival's homeworld once seen (as before), its nearest seen planet, or
+  its most populous.
+  - Against `m9_s1` best on client galaxies, `guarded` held 7.6 planets to m9's 8.6 at turn
+    150 and 9.5 to 12.0 at 200: defend builds no colony ships, and both sides kept about two
+    in hand while expanding, under a cap of three. After 200 it researched defence on 95% of
+    turns, alarmed; it finished one economy tech all game and never the Factory, where m9 had
+    four by turn 400.
+  - Rounds against `m9_s1` best, paired on the same 100 drawn and 100 client galaxies, as
+    gaps over `guarded` (standard errors in brackets):
+
+    | Candidate | Drawn | Client |
+    |---|---|---|
+    | Alarm research economy | +0.009 (0.004) | -0.004 (0.004) |
+    | Alarm research hulls | +0.011 (0.005) | +0.019 (0.012) |
+    | War research economy | -0.096 (0.020) | -0.094 (0.021) |
+    | Target the nearest seen planet | +0.026 (0.009) | +0.032 (0.012) |
+    | Target the most populous seen planet | -0.018 (0.008) | -0.008 (0.009) |
+    | Settle reach 30 or 100 | -0.005 to -0.003 | -0.005 to +0.000 |
+    | Expand builds adding factories, a university, a mine and banking | -0.024 (0.012) | +0.011 (0.017) |
+    | Defend builds of fewer turrets | -0.029 (0.009) | -0.020 (0.010) |
+
+    Researching economy at war takes no homeworld, where `guarded` took 40 in 100 drawn
+    games. Colony ships in hand while expanding, as margins:
+
+    | Colony ships | Drawn | Client |
+    |---|---|---|
+    | 3 (`guarded`) | -0.057 | -0.045 |
+    | 5 | +0.046 | +0.103 |
+    | 10 | +0.154 | +0.266 |
+    | 20 | +0.240 | +0.419 |
+    | 30 | +0.269 | +0.470 |
+    | 50 | +0.288 | +0.506 |
+    | No cap | +0.296 | +0.513 |
+
+    Thirty with the nearest target and alarm research in hulls (`settler`) scores +0.317
+    drawn and +0.556 client, +0.048 (0.010) and +0.086 (0.020) over thirty alone, and wins
+    100 drawn games of 100 and 96 client. With more colony ships, dropping the defence from
+    160 to 200 still costs about 0.04 drawn, as does defending from 110.
+  - `settler` against `guarded` on other models, paired:
+
+    | Model | `guarded` drawn | `settler` | `guarded` client | `settler` |
+    |---|---|---|---|---|
+    | `m9_s0` best | -0.091 | +0.316 | -0.014 | +0.560 |
+    | `m9_s2` best | -0.097 | +0.312 | -0.054 | +0.551 |
+    | `m9_s3` best | -0.075 | +0.303 | -0.080 | +0.501 |
+    | `m8_s1` best | -0.002 | +0.352 | +0.014 | +0.593 |
+    | `m7_s1` best | -0.036 | +0.371 | -0.012 | +0.565 |
+
+    Gaps are +0.35 to +0.41 drawn and +0.57 to +0.61 client, standard errors 0.02 to 0.03;
+    it wins 99 or 100 drawn games of 100 and 94 to 100 client. Against `m9_s0` and `m9_s2`
+    it loses 28 and 34 citizens a drawn game, and three to six homeworlds in 100 against
+    m7 and m8. The strategist is the loser now, by far. Its expand posture keeps three
+    colony ships in hand through the shared COLONY_SHIPS table, and no head changes that.
+    `settler` is a preset in `sim/heuristic.py`; `reactive` is unchanged, so the hard suite
+    still compares with the m9 assessment
+  - [ ] Give the strategist the colony ships: raise COLONY_SHIPS for expand, or a head for
+        them, and train m10 against `settler` (`--heuristic settler`). Either changes the
+        strategist's games, so m9 and earlier no longer replay; whether `settler` replaces
+        `reactive` in the hard suite is a choice for that run
