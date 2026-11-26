@@ -162,6 +162,27 @@ def main():
     check('a battle report counts INTEL_MEMORY turns, then the scan and ships seen do',
           (fresh, pl.defence(g, 186)[0] < 500.0), (500.0, True))
 
+    me, c = war['me'], g.civs[war['me']]
+    mine = sorted((q for q in g.planets.values() if q.owner == me), key=lambda q: -len(q.citizens))
+    one, rest = mine[0], mine[1:]
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    plain = [(pl.facility(g, c, q), pl.steward_jobs(g, c, q)) for q in rest]
+    expand = (pl.facility(g, c, one), pl.steward_jobs(g, c, one))
+    pl.postures = {one.oid: 'defend'}
+    check('defend asks the biggest planet for other builds or jobs than expand',
+          (pl.facility(g, c, one), pl.steward_jobs(g, c, one)) != expand)
+    defend = sg.Player(me, sg.Goals('defend', 'economy'))
+    check("a planet's own posture sets its builds and jobs as the civ's posture would",
+          (pl.facility(g, c, one), pl.steward_jobs(g, c, one)),
+          (defend.facility(g, c, one), defend.steward_jobs(g, c, one)))
+    check('and leaves the other planets on the goals',
+          [(pl.facility(g, c, q), pl.steward_jobs(g, c, q)) for q in rest], plain)
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.guard = 186
+    moves = {o[2] for o in pl.act(g) if o[0] == 'move' and o[1] in g.ships
+             and sg.kind_of(g.designs[g.ships[o[1]].design]) in ('warship', 'bomber')}
+    check('without a mission the idle fleet goes to the guard post', moves, {186})
+
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 

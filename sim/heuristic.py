@@ -9,6 +9,13 @@ target reach `arm_odds` of the launch odds. While a rival at war has ships in a
 system it holds, or fought it there, within the last `alarm` turns, it takes
 `alarm_posture` and `alarm_line` instead. A side's spec is a PRESETS name
 (sweep.make).
+
+Below the goals it can set postures planet by planet (Player.postures): a
+threatened planet takes `threatened_posture` for the `alarm` turns, and from
+`outposts_from` every planet outside the home system takes `outpost_posture`.
+With `fleet_guards`, while a planet of its own is threatened, the fleet
+drops the mission and waits at the newest threatened planet instead of the
+rally (Player.guard).
 """
 from dataclasses import dataclass
 
@@ -28,9 +35,16 @@ class Rules:
     alarm_posture: str = 'expand'   # posture while alarmed; defend costs about 0.3 of margin
     alarm_line: str = 'defence'     # research while alarmed
     arm_odds: float = 0.8       # share of sg.OUTNUMBER the wave's odds must reach to arm
+    threatened_posture: str = None  # a threatened planet's own posture; None keeps the civ's
+    outpost_posture: str = None     # posture of planets outside the home system; None keeps the civ's
+    outposts_from: int = 200        # turn outposts take outpost_posture
+    fleet_guards: bool = False      # the fleet drops the mission to guard the newest threatened planet
 
 
-PRESETS = {'reactive': Rules()}
+PRESETS = {
+    'reactive': Rules(),
+    'guarded': Rules(settle_from=160, threatened_posture='defend'),    # defends 160 to 200 and where threatened
+}
 
 
 class Reactive:
@@ -40,23 +54,48 @@ class Reactive:
         self.player, self.rules = sg.Player(civ), rules
         self.alarmed = None     # the last turn a rival at war was in its systems
         self.read = 0           # news items already read
+        self.threats = {}       # planet -> the last turn it was threatened
 
     def threatened(self, g):
-        """A rival at war has a ship in a system the civ holds, or a battle
-        report came from one of its planets since the last look."""
+        """A rival at war has a ship in a system the civ holds, which
+        threatens every planet it holds there, or a battle report came from
+        one of its planets since the last look, which threatens that planet."""
         pl, civ = self.player, self.player.civ
-        held = {p.system for p in g.planets.values() if p.owner == civ}
+        held = {}
+        for p in g.planets.values():
+            if p.owner == civ:
+                held.setdefault(p.system, []).append(p.oid)
+        hit = set()
         for s in fog.visible_ships(g, civ):
             orbit = g.planets.get(s.orbit)
             system = orbit.system if orbit is not None else s.orbit
             if system in held and pl.at_war(g, s.owner):
-                return True
+                hit.update(held[system])
         news = g.civs[civ].news
-        fought = any(what[0] == 'battle' and g.planets.get(what[1]['planet']) is not None
-                     and g.planets[what[1]['planet']].owner == civ
-                     for _turn, what in news[self.read:])
+        for _turn, what in news[self.read:]:
+            planet = g.planets.get(what[1]['planet']) if what[0] == 'battle' else None
+            if planet is not None and planet.owner == civ:
+                hit.add(planet.oid)
         self.read = len(news)
-        return fought
+        for oid in hit:
+            self.threats[oid] = g.turn
+        return bool(hit)
+
+    def local(self, g):
+        """Postures planet by planet and the fleet's guard post."""
+        r, pl, turn = self.rules, self.player, g.turn
+        mine = [p for p in g.planets.values() if p.owner == pl.civ]
+        home = g.planets.get(pl.home)
+        postures = {}
+        if r.outpost_posture is not None and turn >= r.outposts_from and home is not None:
+            postures.update((p.oid, r.outpost_posture) for p in mine if p.system != home.system)
+        live = {oid: t for oid, t in self.threats.items() if turn - t < r.alarm}
+        if r.threatened_posture is not None:
+            postures.update((oid, r.threatened_posture) for oid in live
+                            if g.planets[oid].owner == pl.civ)
+        pl.postures = postures
+        newest = [oid for oid in live if g.planets[oid].owner == pl.civ]
+        pl.guard = max(newest, key=lambda oid: (live[oid], oid)) if r.fleet_guards and newest else None
 
     def odds(self, g, target):
         """The ready warships and bombers at home against the target."""
@@ -84,5 +123,7 @@ class Reactive:
             posture, line = 'expand', 'intel'
         else:
             posture, line = 'expand', 'economy'
-        pl.goals = sg.Goals(posture=posture, line=line, war=rival, mission=target)
+        self.local(g)
+        pl.goals = sg.Goals(posture=posture, line=line, war=rival,
+                            mission=None if pl.guard is not None else target)
         return pl.act(g)

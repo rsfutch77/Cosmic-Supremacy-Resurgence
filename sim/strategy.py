@@ -170,6 +170,8 @@ class Player:
         self.landing_patience = LANDING_PATIENCE
         self.upkeep_check = True    # builds and recruits only what the income can carry
         self.spare = None           # credits a turn left after upkeep, this turn
+        self.postures = {}          # planet -> a posture for its jobs and builds over the goals'
+        self.guard = None           # a planet of its own the idle fleet guards; None is the rally
 
     # -- what the civ can see --------------------------------------------
 
@@ -527,7 +529,7 @@ class Player:
 
     def steward_jobs(self, g, c, p):
         out = []
-        posture = self.goals.posture
+        posture = self.postures.get(p.oid, self.goals.posture)
         pop = len(p.citizens)
         cap = od.RECRUIT_BASE + od.RECRUIT_CAMP * p.facilities.get(ec.MILITARY_CAMP, 0)
         rate = min(RECRUIT[posture], cap)
@@ -559,7 +561,7 @@ class Player:
         free = od.free_space(g, p)
         mine = [q for q in g.planets.values() if q.owner == self.civ]
         yards = sum(1 for q in mine if q.facilities.get(SHIPYARD))
-        for kind, n in BUILDS[self.goals.posture]:
+        for kind, n in BUILDS[self.postures.get(p.oid, self.goals.posture)]:
             if kind == SHIPYARD and (len(p.citizens) < SHIPYARD_POP
                                      or yards >= 1 + len(mine) // PLANETS_PER_SHIPYARD):
                 continue
@@ -865,9 +867,11 @@ class Player:
                     spare[best] -= od.seats_of(d) - len(s.crew)
                     out.append(('move', s.oid, best))
         if target is None:
+            guard = g.planets.get(self.guard)
+            post = guard.oid if guard is not None and guard.owner == self.civ else home.oid
             for s in ready:
-                if s.orbit != home.oid:
-                    out.append(('move', s.oid, home.oid))
+                if s.orbit != post:
+                    out.append(('move', s.oid, post))
             return out
         at_home = [s for s in ready if s.orbit == home.oid and s.oid not in self.launch]
         for s in ready:

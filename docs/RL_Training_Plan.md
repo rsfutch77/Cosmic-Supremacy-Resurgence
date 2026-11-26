@@ -1184,9 +1184,10 @@ build or extend:
         -0.052 against `m7_s0` best. Reacting adds nothing measurable to H15, and the
         heuristic is still the loser by 0.02 to 0.05, about two standard errors drawn and one
         client
-  - [ ] The postures and lines are spent as heuristic levers. A better heuristic needs new
+  - [x] The postures and lines are spent as heuristic levers. A better heuristic needs new
         levers below the goals (build mix, which planets to settle or defend, mission
-        targets), or the loop turns to the strategist instead
+        targets), or the loop turns to the strategist instead. Done after m9: postures planet
+        by planet and a fleet guard post, below
   - [x] Once a side wins, H15 or its successor joins the training field and the hard suite,
         so the strategist trains against it. `sim.learn train --heuristic NAME` gives a quarter
         of the non-rival seats to the named heuristics (`--heuristic-share`), and the judged
@@ -1233,3 +1234,53 @@ build or extend:
     of 100, where against `m7_s1` best they won 49 to 61. The strategist learned to beat the heuristics without
     losing ground elsewhere, and the heuristic is the loser again, by about three times as
     much
+- **Levers below the goals** (Robert, 25 November 2026). `Player.postures` gives a planet its
+  own posture for jobs and builds over the goals', and `Player.guard` is where the idle fleet
+  waits instead of the rally. Both default off; replaying `m9_s1` best's 554 assessment
+  games changed none. `Reactive` uses them through new rules: `threatened_posture` for a
+  planet in a system where a rival at war has ships, or where it fought, for the `alarm`
+  turns; `outpost_posture` from `outposts_from` for every planet outside the home system;
+  and `fleet_guards`, which drops the mission while a planet is threatened and guards it.
+  - Against `m9_s1` best the reactive heuristic lost 40 planets in 20 drawn games, all
+    colonies outside the home system, after turn 300, alarmed in expand posture, none with a
+    turret and most with under 8 soldiers. Its planets stood at 10.0 from turn 150 to 200,
+    defending on the clock, while m9's grew from 12.7 to 17.7; against `m7_s1` best it fell
+    behind more slowly (11.85 to 15.65).
+  - Rounds against `m9_s1` best, paired game by game on the same 100 drawn and 100 client
+    galaxies: a lever alone as its gap over `reactive`, a combination as its gap over
+    threatened planets defending (standard errors in brackets):
+
+    | Candidate | Drawn | Client | Citizens lost, drawn |
+    |---|---|---|---|
+    | `reactive` | -0.133 | -0.113 | 24.7 |
+    | Threatened planets defend | +0.019 (0.006) | +0.036 (0.008) | 0.4 |
+    | Outposts defend from 200 or 250, alone | +0.000 to +0.015 | -0.002 to +0.001 | 0.6 to 1.0 |
+    | Outposts balanced from 200, alone | -0.013 (0.007) | -0.009 (0.007) | 5.0 |
+    | Fleet guards, alone | -0.004 (0.004) | +0.003 (0.007) | 18.2 |
+    | Threatened planets arm, alone | -0.000 (0.004) | +0.010 (0.004) | 24.1 |
+    | Threatened defend, and expand through 110 to 200 | +0.011 (0.012) | +0.024 (0.021) | 0.4 |
+    | Threatened defend, and defend only 160 to 200 (`guarded`) | +0.057 (0.012) | +0.032 (0.020) | 0.4 |
+
+    Fleet guarding and a longer alarm add nothing to threatened planets defending; balanced
+    or grow through 110 to 200, a later war and later intel research cost 0.01 to 0.04.
+    Defending from 175 or 185 instead of 160 is level within noise, from 140 costs 0.03.
+    `guarded` scores -0.057 drawn and -0.045 client against `m9_s1` best.
+  - `guarded` against `reactive` on other models, paired:
+
+    | Model | `reactive` drawn | `guarded` gap | `reactive` client | `guarded` gap |
+    |---|---|---|---|---|
+    | `m9_s0` best | -0.130 | +0.039 (0.011) | -0.120 | +0.106 (0.018) |
+    | `m9_s2` best | -0.138 | +0.041 (0.011) | -0.092 | +0.038 (0.019) |
+    | `m9_s3` best | -0.148 | +0.073 (0.013) | -0.124 | +0.044 (0.014) |
+    | `m8_s1` best | -0.028 | +0.026 (0.014) | -0.041 | +0.055 (0.018) |
+    | `m7_s1` best | -0.025 | -0.011 (0.009) | -0.050 | +0.037 (0.017) |
+
+    It gains on nine of ten, levels with m8 (-0.002 drawn, +0.014 client) and closes about
+    half the gap to m9, which still wins by 0.05 to 0.10 drawn. It loses almost no citizens.
+    `guarded` is a preset in `sim/heuristic.py`; `reactive` is unchanged, so the hard suite
+    still compares with the m9 assessment
+  - [ ] Train the strategist against `guarded` (`--heuristic guarded`) and see whether it
+        widens the gap again; whether `guarded` then replaces `reactive` in the hard suite is
+        a choice for that run, since it breaks comparison with m9
+  - [ ] Still unused as heuristic levers: build mix within a posture, which planets to
+        settle, and mission targets
