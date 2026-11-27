@@ -217,6 +217,30 @@ second app for iOS.
   summary. Measure on a low-end Android phone: app size, time from tap to summary on a cold
   start and a warm one, and memory. Done when the numbers are written here and Robert finds
   them acceptable; if not, `summary.py` moves to the relay or a worker (§2).
+  - [x] The spike app is built (`mobile/app`, Capacitor 8.6.2, Pyodide 314.0.8, which runs
+    Python 3.14 as the project does). It reads a bundled sample view rather than downloading
+    one, since sign-in comes later. The sample is GoodGuy's view of turn 129 of a two-civ
+    Single Player capture (`capture_live_mix_t0128`): 137 KB decoded, 40 KB in wire form.
+  - [x] Measured on a PC, the Pixel 8 emulator and a Pixel 8 phone (26 November 2026),
+    three cold starts on the phone. The debug APK is 11.2 MB, of which Pyodide's runtime is
+    most. After a summary the emulator held 78 MB (PSS) and the phone 231 MB.
+
+    | Step | Python on the PC | Pyodide in Node, PC | Pixel 8 emulator | Pixel 8 phone |
+    |---|---|---|---|---|
+    | Start Pyodide | | 1.2 s | 4.5 to 12.9 s | 2.3 to 2.5 s |
+    | Import `summary.py` | 0.07 s | 0.3 s | 0.9 to 2.9 s | 0.5 s |
+    | First summary of a view | 0.57 s | 0.87 s | 4.5 to 9.2 s | 1.7 to 2.1 s |
+    | Same view again (cached) | 0.007 s | 0.014 s | 0.09 to 0.26 s | 0.02 to 0.04 s |
+    | Tap to summary | | | | 5.3 s |
+
+    The emulator ran a plain JavaScript loop at about half the PC's speed but Python in
+    WebAssembly at a fifth to a tenth, so its numbers say little about a phone. The phone
+    ran the JavaScript loop at about the PC's speed and Python at about half.
+  - [ ] Measured on a low-end Android phone. The Pixel 8 is a flagship; a budget phone may
+    take two to three times as long.
+  - [ ] News titles carry the client's `<|clickable>` link marker; `summary.py` strips it.
+  - Whatever the phone shows, the app opens on the last summary it kept and only parses when
+    `/state` shows a newer turn, so the wait is once per turn, not once per open.
 - [ ] **The project lives in `mobile/app`**, with a build script beside `mobile/build_art.py`
   that copies in the cut art and the Python modules `summary.py` needs (as
   `functions/bundle.py` does for the relay). The art is the original client's, which Erwin

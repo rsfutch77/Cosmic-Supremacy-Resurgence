@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CS Companion</string>
+    <string name="title_activity_main">CS Companion</string>
+    <string name="package_name">com.cosmicresurgence.companion</string>
+    <string name="custom_url_scheme">com.cosmicresurgence.companion</string>
+</resources>
