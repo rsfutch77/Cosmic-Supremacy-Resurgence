@@ -1,13 +1,14 @@
 """Copies what the companion app runs into mobile/app/www.
 
-    py -3.14 mobile\\bundle_app.py [view.b64 ...]
+    py -3.14 mobile\\bundle_app.py [civ=view.b64 ...]
 
 - www/pyodide/: the Pyodide runtime from node_modules (run `npm install` in
   mobile/app first).
 - www/py.zip: server/summary.py and every project module it imports, at their
   repo paths, found by importing it rather than by a hand-kept list.
-- www/samples/: any views named on the command line, in wire form, for the
-  spike's timing run. Real views are player data; keep test captures here.
+- www/samples/: any views named on the command line, in wire form, each with
+  the civ it is the view of, for the spike's timing run. `index.txt` lists
+  them as file, tab, civ. Real views are player data; keep test captures here.
 
 All three are build products and gitignored.
 """
@@ -75,17 +76,21 @@ def copy_pyodide():
 
 
 def copy_samples(views):
+    """Copy each `civ=path` view; a view does not say whose it is."""
     dst = os.path.join(WWW, 'samples')
     os.makedirs(dst, exist_ok=True)
-    names = []
-    for src in views:
+    rows = []
+    for arg in views:
+        civ, sep, src = arg.partition('=')
+        if not sep or not civ:
+            raise SystemExit(f'{arg}: name the civ, as civ=view.b64')
         name = os.path.basename(src)
         shutil.copyfile(src, os.path.join(dst, name))
-        names.append(name)
-    if names:
+        rows.append(f'{name}\t{civ}')
+    if rows:
         with open(os.path.join(dst, 'index.txt'), 'w', encoding='ascii') as f:
-            f.write('\n'.join(names) + '\n')
-    return names
+            f.write('\n'.join(rows) + '\n')
+    return rows
 
 
 def main(argv):

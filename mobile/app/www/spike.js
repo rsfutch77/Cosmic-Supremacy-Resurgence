@@ -46,12 +46,14 @@ async function main() {
   });
   await step('Import summary.py', () => py.runPythonAsync(
     "import sys, json; sys.path.insert(0, '/cs/server'); import summary"));
-  const names = (await (await fetch('./samples/index.txt')).text()).trim().split('\n');
-  const wire = await step(`Read ${names[0]}`, async () =>
-    (await fetch(`./samples/${names[0]}`)).text());
+  const rows = (await (await fetch('./samples/index.txt')).text()).trim().split('\n');
+  const [name, civ] = rows[0].split('\t');
+  const wire = await step(`Read ${name}`, async () =>
+    (await fetch(`./samples/${name}`)).text());
   row(times, 'View size', `${(wire.length / 1024).toFixed(0)} KB`);
   py.globals.set('WIRE', wire);
-  const run = () => JSON.parse(py.runPython('json.dumps(summary.summarize(WIRE))'));
+  py.globals.set('CIV', civ);
+  const run = () => JSON.parse(py.runPython('json.dumps(summary.summarize(WIRE, CIV))'));
   const out = await step('Summarize (first)', run);
   await step('Summarize (second)', run);
   row(times, 'Tap to summary', `${Math.round(performance.now() - t0)} ms`);
@@ -62,11 +64,14 @@ async function main() {
 function show(s) {
   document.getElementById('title').textContent = `${s.civ}, turn ${s.turn}`;
   const tb = document.querySelector('#summary tbody');
-  for (const k of ['credits', 'planets', 'citizens', 'ships', 'fleets']) {
+  for (const k of ['credits', 'reputation', 'planets', 'ships', 'fleets']) {
     if (k in s) row(tb, k, String(s[k]));
   }
-  row(tb, 'news items', String(s.news.length));
-  for (const n of s.news.slice(-3)) row(tb, `turn ${n.turn}`, n.title);
+  for (const [job, n] of Object.entries(s.population.jobs)) row(tb, job, String(n));
+  for (const r of s.scores || []) row(tb, `score ${r.civ}`, String(r.score));
+  const items = s.news || [];
+  row(tb, 'news items', String(items.length));
+  for (const n of items.slice(-3)) row(tb, `turn ${n.turn}`, n.title);
 }
 
 main().catch((e) => say(`Failed: ${e && e.stack || e}`));

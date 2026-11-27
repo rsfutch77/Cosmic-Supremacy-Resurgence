@@ -149,7 +149,9 @@ relay or a worker later unchanged if phone startup proves too slow.
 One JSON object per civ per turn, built on the phone from that civ's view only. Fields
 follow the features in §1 and come from what `sim/state.py` already parses:
 
-- `turn`, `civ`, `credits`, population by job, reputation, and the score table
+- `turn`, `civ`, `credits`, `reputation`, `population` (citizens by job, soldiers stationed
+  on planets, crew on ships, as the Overview splits them), and `scores`, the highscore list
+  as the view saves it, highest first
 - `planets`: own planets with `oid`, `name`, number, citizens count, `facilities`,
   `production` (`kind`, `item`, `progress`)
 - `fleets` and lone `ships`: `oid`, `name`, location, ship count, `condition`, `order`
@@ -158,7 +160,8 @@ follow the features in §1 and come from what `sim/state.py` already parses:
   owner, system and coordinates, population, and the turn the system was last seen
 - `recon.ships`: each rival ship or fleet the sight rule reaches, with owner, location,
   destination, and whether its owner is at war with or neutral to the civ
-- `news`: this turn's news items for the civ, as type, text and the object they name
+- `news`: every news item the civ holds, oldest first, as type, turn, title and text as the
+  client draws them without their markup, and the ids of the objects they name
 
 Where the client works a value out on screen (an ETA, a planet's number), the summary carries
 what the client would show. A field the view does not hold is left out, never filled in.
@@ -171,13 +174,21 @@ what the client would show. A field the view does not hold is left out, never fi
   uid-to-civ mapping `PRIVATE_FIELDS` keeps out of `/state`. Serve a seated caller only its
   own lines, or drop the route if only the operator uses it. This is a fix in its own right,
   needed before a second client calls the relay.
-- [ ] **`GET /me` lists the account's seats.** For each galaxy whose `seats` holds the
-  token's uid: galaxy id, name, civ, turn, deadline, and whether that civ has submitted. The
-  launcher can use it too, in place of `joined.json`.
+- [x] **`GET /_me` lists the account's seats** (27 November 2026). Underscored like
+  `/_logs` and `/_guest`, so no galaxy id can take its name. For each galaxy whose `seats`
+  holds the token's uid: galaxy id, name, civ, turn, deadline, turn length, status, whether
+  that civ has submitted, and whether the seat was reclaimed. It names no other civ and no
+  uid, and leaves out a galaxy that refuses the caller as a guest. Tested in
+  `test_relay_function.py`. The launcher can use it too, in place of `joined.json`.
 - [ ] **`server/summary.py`**, with the sight rule from §1, and its tests on the PC: a
   summary never names an object the civ's view does not hold, and its recon ships match the
   client's seen byte.
-- [ ] **Devices register for the turn alert.** `POST /me/device` stores an FCM token under
+  - [x] The Overview and the News (27 November 2026), tested in `test_summary.py` on both
+    civs' views of the turn-181 fixture. The caller names the civ: a view keeps the whole
+    turn's player field, so it does not say whose view it is.
+  - [ ] Planets and Ships.
+  - [ ] Recon, with the sight rule.
+- [ ] **Devices register for the turn alert.** `POST /_me/device` stores an FCM token under
   the uid (a new `beta_devices/<uid>` document, written by the relay only, rules unchanged).
   `DELETE` removes it on sign-out.
 - [ ] **The referee worker sends the alert.** After it publishes a turn, beside its
@@ -238,7 +249,8 @@ second app for iOS.
     ran the JavaScript loop at about the PC's speed and Python at about half.
   - [ ] Measured on a low-end Android phone. The Pixel 8 is a flagship; a budget phone may
     take two to three times as long.
-  - [ ] News titles carry the client's `<|clickable>` link marker; `summary.py` strips it.
+  - [x] News titles carry the client's `<|clickable>` link marker; `summary.py` strips it,
+    with the rest of the client's text markup (tooltips, icons, colours, tab widths).
   - Whatever the phone shows, the app opens on the last summary it kept and only parses when
     `/state` shows a newer turn, so the wait is once per turn, not once per open.
 - [ ] **The project lives in `mobile/app`**, with a build script beside `mobile/build_art.py`
@@ -259,7 +271,7 @@ second app for iOS.
 - [ ] **Sign in** with email and password (Identity Toolkit, as the launcher does) and with
   Google through Android's Credential Manager. The refresh token is kept in Android's
   encrypted storage. Sign-out removes the device's FCM token.
-- [ ] **My galaxies**, from `GET /me`. With one galaxy, it opens straight to its pages.
+- [ ] **My galaxies**, from `GET /_me`. With one galaxy, it opens straight to its pages.
 - [ ] **The pages panel** with News, Planets, Ships, Recon and Overview, under the turn
   header, in the canvas's look.
 - [ ] **The five pages**, each a sortable list in the client's column order and wording.
@@ -359,7 +371,7 @@ must allow installs from an unknown source, and updates do not arrive on their o
 
 1. The archive route fix, alone, since it stands on its own.
 2. The Pyodide spike, and Robert's call on its numbers.
-3. `GET /me`, and `summary.py` with Overview and News only.
+3. `GET /_me`, and `summary.py` with Overview and News only. Done 27 November 2026.
 4. The app shell: sign in, My galaxies, the pages panel, Overview and News. Installed from
    the internal track on one phone; this proves the account, signing, Firebase, relay and
    Pyodide path end to end, which is the point of the milestone.

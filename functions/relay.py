@@ -32,6 +32,7 @@ What it enforces:
   * a guest is refused every galaxy route where the document says
     `guests: refuse`
   * a guest's seats move only to an account, on both tokens
+  * `/_me` lists only the caller's own seats, found by the token's uid
   * a scan is asked only for the caller's own civ on the turn being played,
     and read, delivered or cancelled only by that civ; only the referee
     answers one
@@ -1206,6 +1207,43 @@ def _serve_arms(store, uid: str, arms_id: int):
     return _text(bytes(rec['png']), ctype='image/png')
 
 
+# The account's own seats, for the companion app. Underscored like the other
+# routes about no one galaxy, so no galaxy id can take its name.
+ME_ROUTE = '_me'
+
+
+def _my_seats(claims: dict) -> list:
+    """One row per galaxy whose `seats` holds the token's uid.
+
+    A row names only the caller's own civ. A galaxy that refuses this caller
+    as a guest is left out. `reclaimed` says the seat is no longer on the
+    roster, so the app can say why it reads nothing.
+    """
+    uid = claims['uid']
+    rows = []
+    for snap in catalog().stream():
+        doc = snap.to_dict() or {}
+        civ = seat_of(doc, uid)
+        if civ is None:
+            continue
+        try:
+            guest_or_refuse(doc, claims)
+        except Refused:
+            continue
+        turn = doc.get('turn')
+        row = {k: doc[k] for k in ('turn', 'deadline', 'turn_seconds',
+                                   turn_store.STATUS_KEY) if k in doc}
+        row.update(id=snap.id, name=doc.get('name') or snap.id, civ=civ,
+                   reclaimed=civ not in (doc.get('civs') or ()))
+        if turn is not None:
+            done = firebase_store.submitted_of(doc, turn)
+            if done is None:
+                done = store_for(snap.id).submitted_civs(turn, doc=doc)
+            row['submitted'] = civ in done
+        rows.append(row)
+    return sorted(rows, key=lambda r: r['id'])
+
+
 REFEREE_ONLY = ('only the referee publishes a turn, and it does not come '
                 'through here')
 
@@ -1234,6 +1272,11 @@ def _route(method: str, path: str, headers: dict, body: bytes):
         if method == 'POST' and len(parts) == 1:
             return _move_guest(verify_claims(bearer(headers)), body)
         raise Refused(404, 'a guest\'s seats are moved with a POST here')
+    if parts[0] == ME_ROUTE:
+        # About every galaxy, answered only about the caller.
+        if method in ('GET', 'HEAD') and len(parts) == 1:
+            return _json({'galaxies': _my_seats(verify_claims(bearer(headers)))})
+        raise Refused(404, f'no route for {method} {path}')
     galaxy, parts = parts[0], parts[1:]
     claims = verify_claims(bearer(headers))
     uid = claims['uid']
