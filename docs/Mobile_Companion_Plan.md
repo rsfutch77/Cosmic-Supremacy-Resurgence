@@ -276,6 +276,9 @@ second app for iOS.
   face with close metrics and check the canvas styles with it.
 - [ ] **Sharper icons for phone screens**, from the Report's §14 item, for the page buttons
   and list rows.
+- [ ] **The app's launcher icon and splash from the original game's art**, before milestone 1
+  ships. The build carries Capacitor's placeholder icon and splash, which do not match the
+  game's look.
 - [ ] **Sign in** with email and password (Identity Toolkit, as the launcher does) and with
   Google through Android's Credential Manager. The refresh token is kept in Android's
   encrypted storage. Sign-out removes the device's FCM token.
