@@ -1426,3 +1426,10 @@ build or extend:
     `m10` best assessments changed none of 2216 games.
   - [ ] Train m11 on tier 1: `--init` from each `m10` best, against `settler`, then assess
         it and run `settler` against it paired with m10
+  - Tier 2 in `sim/learn.py`, built while m11 trains: heads for recruitment (table, 0, 10,
+    20 or 99 percent under the planet's cap), food margin (table, 0.4, 0.8 or 1.2), science
+    share (table, 0.1, 0.25 or 0.5) and the build mix (the table, or any posture's build
+    list), each holding in every posture. `Player.recruit`, `food_margin` and `science_share`
+    replace the tables as `builds` does, and `Rules` gives the heuristic the same three.
+  - [ ] Replay the `m10` best assessments under tier 2 before it trains; the first replay was
+        stopped when training paused

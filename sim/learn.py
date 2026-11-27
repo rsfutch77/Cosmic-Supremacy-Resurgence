@@ -13,7 +13,8 @@ Numpy only, so it runs on Python 3.14; the server venv has no numpy.
 
 Every STRATEGY_EVERY turns the strategist picks each goal head in turn
 (posture, research line, war, mission) and then each tool head (colony ships
-in hand, settle reach), whose first choice is sim/strategy.py's table, so a
+in hand, settle reach, recruitment, food margin, science share, build mix),
+whose first choice is sim/strategy.py's table, so a
 net that predates a tool scores its choices alike and plays as it did. A run
 may start from a saved net (`--init`), the coach trained alone for its first
 `--warmup` iterations. One small network scores every
@@ -93,10 +94,21 @@ UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'd_calibration.py', 'film.py'
 YARDSTICK = 'expand/hulls > war@120'    # the best fixed strategy in M2
 OUT = os.path.join(sweep.ROOT, 'sim', 'corpus', 'models')
 GOAL_HEADS = ('posture', 'line', 'war', 'mission')
-TOOL_HEADS = ('colony', 'reach')    # docs/RL_Training_Plan.md, tools for the learner, tier 1
+# docs/RL_Training_Plan.md, tools for the learner. A choice holds in every posture; None keeps the table.
+TIER1 = ('colony', 'reach')
+TIER2 = ('recruit', 'food', 'science', 'builds')
+TOOL_HEADS = TIER1 + TIER2
 HEADS = GOAL_HEADS + TOOL_HEADS
-COLONY_SHIPS = (None, 0, 3, 10, 30)         # in hand, every posture; None keeps sg.COLONY_SHIPS
+COLONY_SHIPS = (None, 0, 3, 10, 30)         # in hand
 SETTLE_REACH = (sg.SETTLE_REACH, 25, 100, 200)
+RECRUIT = (None, 0, 10, 20, 99)             # percent, under the planet's cap
+FOOD_MARGIN = (None, 0.4, 0.8, 1.2)
+SCIENCE_SHARE = (None, 0.1, 0.25, 0.5)
+BUILDS = (None,) + sg.POSTURES              # another posture's build list
+# head: (choices, the Player attribute it sets, the sim/strategy.py table, feature scale)
+TABLE_TOOLS = {'recruit': (RECRUIT, 'recruit', sg.RECRUIT, 100),
+               'food': (FOOD_MARGIN, 'food_margin', sg.FOOD_MARGIN, 1),
+               'science': (SCIENCE_SHARE, 'science_share', sg.SCIENCE_SHARE, 1)}
 TIE = 1e-9                          # tool scores this close are one score, and play takes the table's
 WARMUP = 5                          # iterations a run started from a saved net trains the coach alone
 
@@ -148,8 +160,10 @@ STATE = ('turn', 'planets', 'citizens', 'soldiers', 'warships', 'bombers', 'troo
 OPTION = tuple(f'posture_{p}' for p in sg.POSTURES) + tuple(f'line_{l}' for l in sg.LINES) + (
     'declare', 'peace', 'guard', 'target', 'target_citizens', 'target_distance',
     'target_ships', 'target_age') + tuple(f'head_{h}' for h in GOAL_HEADS) + (
-    'target_known', 'target_odds') + tuple(f'head_{h}' for h in TOOL_HEADS) + (
-    'colony_table', 'colony_ships', 'settle_reach')     # newest last, so a narrower model is padded with zeros
+    'target_known', 'target_odds') + tuple(f'head_{h}' for h in TIER1) + (
+    'colony_table', 'colony_ships', 'settle_reach') + tuple(f'head_{h}' for h in TIER2) + (
+    'recruit_table', 'recruit', 'food_table', 'food', 'science_table', 'science', 'builds_table') + tuple(
+    f'builds_{p}' for p in sg.POSTURES)     # newest last, so a narrower model is padded with zeros
 WIDTH = len(STATE) + len(OPTION)
 CITIZENS_LOG = math.log1p(400)      # an empire of 400 citizens reads 1
 
@@ -225,6 +239,13 @@ def options(g, pl, head, war_choice=None, posture=None):
                                    'colony_ships': (table if n is None else n) / 30}} for n in COLONY_SHIPS]
     if head == 'reach':
         return [{'value': r, 'x': {'settle_reach': r / 200}} for r in SETTLE_REACH]
+    if head in TABLE_TOOLS:
+        choices, _attr, table, scale = TABLE_TOOLS[head]
+        now = table[posture or pl.goals.posture]
+        return [{'value': v, 'x': {f'{head}_table': float(v is None), head: (now if v is None else v) / scale}}
+                for v in choices]
+    if head == 'builds':
+        return [{'value': b, 'x': {'builds_table': 1.0} if b is None else {f'builds_{b}': 1.0}} for b in BUILDS]
     if head == 'posture':
         return [{'value': p, 'x': {f'posture_{p}': 1.0}} for p in sg.POSTURES]
     if head == 'line':
@@ -317,6 +338,10 @@ class Strategist:
         n = chosen['colony']
         pl.colony_ships = {} if n is None else dict.fromkeys(sg.POSTURES, n)
         pl.settle_reach = chosen['reach']
+        for head, (_choices, attr, _table, _scale) in TABLE_TOOLS.items():
+            setattr(pl, attr, {} if chosen[head] is None else dict.fromkeys(sg.POSTURES, chosen[head]))
+        b = chosen['builds']
+        pl.builds = {} if b is None else dict.fromkeys(sg.POSTURES, sg.BUILDS[b])
         if self.record:
             self.steps.append((rows, g.turn))
 
