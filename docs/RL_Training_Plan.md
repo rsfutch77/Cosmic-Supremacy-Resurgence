@@ -1341,7 +1341,7 @@ build or extend:
     colony ships in hand through the shared COLONY_SHIPS table, and no head changes that.
     `settler` is a preset in `sim/heuristic.py`; `reactive` is unchanged, so the hard suite
     still compares with the m9 assessment
-  - [ ] Give the strategist the colony ships: raise COLONY_SHIPS for expand, or a head for
+  - [x] Give the strategist the colony ships: raise COLONY_SHIPS for expand, or a head for
         them, and train m10 against `settler` (`--heuristic settler`). Either changes the
         strategist's games, so m9 and earlier no longer replay; whether `settler` replaces
         `reactive` in the hard suite is a choice for that run. Robert chose the table:
@@ -1351,3 +1351,44 @@ build or extend:
   against `settler` -0.076 and -0.006 (standard errors 0.02 drawn, 0.05 client): the table
   alone gives the strategist back most of the lead. `settler` keeps +0.073 (0.009) drawn and
   +0.070 (0.017) client over `guarded`, from the nearest target and alarm research in hulls
+  - **Runs `m10_s0` to `m10_s3`,** m9's settings with `settler` alone in the field
+        (`--heuristic settler`), 150 iterations in about 9 hours, stamp bebf10292af86a56.
+        Picks at iterations 149, 49, 139 and 69. Judged against `settler` alone the net
+        ended between -0.06 and +0.02; `m10_s3` last fell to -0.28. The hard suite keeps
+        `reactive`, so it compares with m9. m9 was assessed again under the raised table,
+        untrained. Mean of four seeds (standard deviation between seeds):
+
+        | Suite | m10 best | m10 last | m9 best | m9 last | Yardstick |
+        |---|---|---|---|---|---|
+        | Field, drawn (100) | +0.626 (0.01) | +0.623 (0.02) | +0.640 (0.01) | +0.638 (0.01) | +0.187 |
+        | Field, source (70) | +0.762 (0.02) | +0.754 (0.03) | +0.760 (0.04) | +0.756 (0.04) | +0.428 |
+        | Field, client (100) | +0.702 (0.01) | +0.682 (0.04) | +0.704 (0.03) | +0.705 (0.03) | +0.270 |
+        | Held out, drawn (100) | +0.685 (0.01) | +0.675 (0.02) | +0.712 (0.01) | +0.711 (0.00) | +0.238 |
+        | Held out, source (20) | +0.788 (0.03) | +0.751 (0.06) | +0.778 (0.10) | +0.763 (0.12) | +0.296 |
+        | Held out, client (100) | +0.772 (0.02) | +0.751 (0.05) | +0.781 (0.05) | +0.758 (0.06) | +0.280 |
+        | Hard (64) | +0.509 (0.01) | +0.494 (0.02) | +0.519 (0.03) | +0.518 (0.02) | +0.006 |
+        | Hard, the first 43 | +0.697 (0.01) | +0.679 (0.01) | +0.703 (0.02) | +0.715 (0.01) | +0.251 |
+        | Hard, against `reactive` (21) | +0.126 (0.03) | +0.116 (0.03) | +0.142 (0.04) | +0.114 (0.03) | -0.495 |
+
+        The raised table lifts m9 by 0.09 to 0.16 over the m9 entry, the yardstick by up to
+        0.13. m10 is level with m9 everywhere but held out drawn, where it trails by 0.03;
+        there it loses 54.0 citizens a game and takes 27.1, where m9 loses 41.1 and takes
+        31.8, and it loses its homeworld in 0.45 of games to m9's 0.27
+  - `settler` as the scored side against each pick, 100 drawn and 100 client galaxies
+    (standard errors about 0.02 drawn and 0.05 client):
+
+    | Model | `m*_s0` | `m*_s1` | `m*_s2` | `m*_s3` | Mean |
+    |---|---|---|---|---|---|
+    | m10 best, drawn | -0.047 | -0.090 | -0.027 | -0.021 | -0.046 |
+    | m10 best, client | +0.065 | -0.011 | +0.048 | +0.077 | +0.045 |
+    | m9 best, drawn | +0.000 | -0.076 | -0.001 | -0.106 | -0.046 |
+    | m9 best, client | +0.071 | -0.006 | +0.021 | -0.052 | +0.009 |
+
+    `guarded` against m10 scores -0.085 to -0.173 drawn and -0.051 to +0.039 client.
+    Training against `settler` gained nothing over m9 under the same table: `settler`
+    loses drawn galaxies to both by 0.05, about four standard errors over the four
+    models, and is level on client galaxies. The heuristic is narrowly the loser, on
+    drawn galaxies only, and the strategist did not learn from it
+  - [ ] Next loser after m10: the heuristic, by 0.05 drawn and level client; or the
+        strategist, which trained 150 iterations against `settler` without gaining. Robert
+        to choose
