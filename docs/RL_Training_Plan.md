@@ -1389,6 +1389,40 @@ build or extend:
     loses drawn galaxies to both by 0.05, about four standard errors over the four
     models, and is level on client galaxies. The heuristic is narrowly the loser, on
     drawn galaxies only, and the strategist did not learn from it
-  - [ ] Next loser after m10: the heuristic, by 0.05 drawn and level client; or the
+  - [x] Next loser after m10: the heuristic, by 0.05 drawn and level client; or the
         strategist, which trained 150 iterations against `settler` without gaining. Robert
-        to choose
+        chose to give the learner more tools, below
+- **Tools for the learner** (Robert, 26 November 2026). The learner's heads are posture, line,
+  war and mission; everything below them is a table in `sim/strategy.py`. It gets a new tool
+  when both hold:
+  1. A full run against the best heuristic gains under two standard errors over its parent
+     on the paired round. If only this holds, training is the problem (rate, length, field),
+     not the tools.
+  2. The heuristic's best lever, by paired gap, is one the learner has no head for.
+
+  m10 meets both: `settler` scores -0.046 drawn against m9 and m10 alike, and its colony
+  ships have no head. A tool is a head over a short list of values whose first is today's
+  table, so an untrained head scores its options alike, play takes the first, and the
+  parent's assessment replays unchanged. A run with a new tool starts from its parent
+  (`--init`), the coach trained alone for its first iterations, and the heuristic gets the
+  same lever as a `Rules` field. Tiers, one a run:
+
+  | Tier | Settings | Why there |
+  |---|---|---|
+  | 1. Expansion | colony ships in hand, settle reach | Where `settler` beats the learner |
+  | 2. Economy | RECRUIT, SCIENCE_SHARE, FOOD_MARGIN, the build mix | Tables per posture already; low risk |
+  | 3. Fleet | WARSHIPS_PER_PLANET, BOMBERS, TROOPERS, LAUNCH, OUTNUMBER | Shapes wars; reaches into the battle code |
+  | 4. Planets | a planet's own posture, the fleet's guard post | `Player` hooks exist; the space grows with planets |
+  | 5. Ship design | a few doctrines (fast, armoured, bomber-heavy) over the shipwright's targets | Largest space, so last; parts later, on their own curriculum |
+
+  The mission target `settler` picks by is not a tool: the mission head already chooses the
+  planet and reads its distance. A value a head keeps choosing at the end of its list is a
+  reason to widen the list.
+  - Tier 1 in `sim/learn.py`: a `colony` head over table, 0, 3, 10 or 30 colony ships in hand in
+    every posture, and a `reach` head over 50, 25, 100 or 200. An old net scores a tool's
+    choices alike only to rounding, which took 30 ships on 8 of 20 decisions in a check
+    game, so a tool's scores within TIE (1e-9) of the top go to the first, the table; goal
+    heads keep the plain top score, as a mission tie 8e-11 apart showed. Replaying the four
+    `m10` best assessments changed none of 2216 games.
+  - [ ] Train m11 on tier 1: `--init` from each `m10` best, against `settler`, then assess
+        it and run `settler` against it paired with m10

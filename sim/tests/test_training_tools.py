@@ -13,6 +13,7 @@ ends as it does unfilmed, and that a film's events show how a homeworld fell.
 import math
 import os
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -94,6 +95,26 @@ def main():
     check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),
           learn.WIDTH)
     check('400 citizens read 1', round(math.log1p(400) / learn.CITIZENS_LOG, 9), 1.0)
+
+    print('tools')
+    env = learn.Env(learn.galaxies.of(learn.JUDGE_SEED - 3), horizon=20, observe=False, reward=False)
+    env.reset()
+    civ = sorted(env.g.civs)[0]
+    tools = 2 * len(learn.TOOL_HEADS) + 1       # the tool heads and their option features
+    old = learn.new_net(np.random.default_rng(0), learn.WIDTH - tools, learn.HIDDEN)
+    path = os.path.join(tempfile.mkdtemp(), 'old.npz')
+    np.savez(path, **old)
+    s = learn.Strategist(learn.load(path), civ)
+    s.decide(env.g)
+    check('a net from before the tools keeps the tables',
+          (s.player.colony_ships, s.player.settle_reach), ({}, learn.sg.SETTLE_REACH))
+    net = {k: np.zeros_like(v) for k, v in learn.new_net(np.random.default_rng(0), learn.WIDTH, learn.HIDDEN).items()}
+    col = {k: len(learn.STATE) + i for i, k in enumerate(learn.OPTION)}
+    net['W1'][0, col['colony_ships']], net['W1'][0, col['colony_table']], net['w2'][0] = 1.0, -1.0, 1.0
+    s = learn.Strategist(net, civ)
+    s.decide(env.g)
+    check('a net that wants the most colony ships keeps them in hand in every posture',
+          s.player.colony_ships, dict.fromkeys(learn.sg.POSTURES, max(n for n in learn.COLONY_SHIPS if n)))
 
     print('films')
     job = dict(learner=learn.YARDSTICK, opponents=['arm/weapons'], galaxy=learn.JUDGE_SEED - 3, seat=1,

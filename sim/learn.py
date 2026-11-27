@@ -5,13 +5,18 @@ The learned strategist and its training (docs/RL_Training_Plan.md, M3).
                                     [--reward margin|aggressor|survival] [--turns N] [--suns LO HI]
                                     [--rival MODEL.npz ...] [--rival-share X]
                                     [--heuristic NAME ...] [--heuristic-share X]
+                                    [--init MODEL.npz] [--warmup N]
     py -3.14 -m sim.assess ...      judging, the hard score and replay checks
     py -3.14 -m sim.watch RUN ...   a live chart of runs' curves
 
 Numpy only, so it runs on Python 3.14; the server venv has no numpy.
 
 Every STRATEGY_EVERY turns the strategist picks each goal head in turn
-(posture, research line, war, mission). One small network scores every
+(posture, research line, war, mission) and then each tool head (colony ships
+in hand, settle reach), whose first choice is sim/strategy.py's table, so a
+net that predates a tool scores its choices alike and plays as it did. A run
+may start from a saved net (`--init`), the coach trained alone for its first
+`--warmup` iterations. One small network scores every
 option of every head: score(x) = w2 . tanh(W1 x + b1), x the state's features,
 the head and the option's own features, and the option is drawn from the
 scores' softmax while training and taken greedily in play. Everything it reads
@@ -87,7 +92,13 @@ UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'd_calibration.py', 'film.py'
              'reward_parts.py', 'trait_check.py', 'viewer.py', 'watch.py'}
 YARDSTICK = 'expand/hulls > war@120'    # the best fixed strategy in M2
 OUT = os.path.join(sweep.ROOT, 'sim', 'corpus', 'models')
-HEADS = ('posture', 'line', 'war', 'mission')
+GOAL_HEADS = ('posture', 'line', 'war', 'mission')
+TOOL_HEADS = ('colony', 'reach')    # docs/RL_Training_Plan.md, tools for the learner, tier 1
+HEADS = GOAL_HEADS + TOOL_HEADS
+COLONY_SHIPS = (None, 0, 3, 10, 30)         # in hand, every posture; None keeps sg.COLONY_SHIPS
+SETTLE_REACH = (sg.SETTLE_REACH, 25, 100, 200)
+TIE = 1e-9                          # tool scores this close are one score, and play takes the table's
+WARMUP = 5                          # iterations a run started from a saved net trains the coach alone
 
 # Opponents the strategist never trains against, for judging it fairly.
 HELD_OUT = {
@@ -136,8 +147,9 @@ STATE = ('turn', 'planets', 'citizens', 'soldiers', 'warships', 'bombers', 'troo
         tuple(f'now_{p}' for p in sg.POSTURES) + tuple(f'now_{l}' for l in sg.LINES) + ('bias',)
 OPTION = tuple(f'posture_{p}' for p in sg.POSTURES) + tuple(f'line_{l}' for l in sg.LINES) + (
     'declare', 'peace', 'guard', 'target', 'target_citizens', 'target_distance',
-    'target_ships', 'target_age') + tuple(f'head_{h}' for h in HEADS) + (
-    'target_known', 'target_odds')     # last, so a narrower model is padded with zeros
+    'target_ships', 'target_age') + tuple(f'head_{h}' for h in GOAL_HEADS) + (
+    'target_known', 'target_odds') + tuple(f'head_{h}' for h in TOOL_HEADS) + (
+    'colony_table', 'colony_ships', 'settle_reach')     # newest last, so a narrower model is padded with zeros
 WIDTH = len(STATE) + len(OPTION)
 CITIZENS_LOG = math.log1p(400)      # an empire of 400 citizens reads 1
 
@@ -204,8 +216,15 @@ def odds_row(g, pl, ships, planets):
     return {'target_known': len(known) / max(1, len(planets)), 'target_odds': best / sg.SURE}
 
 
-def options(g, pl, head, war_choice=None):
-    """[{'value': ..., 'x': {feature: value}}] for one head."""
+def options(g, pl, head, war_choice=None, posture=None):
+    """[{'value': ..., 'x': {feature: value}}] for one head; `posture` is the
+    one chosen this decision, for the colony ships the table keeps."""
+    if head == 'colony':
+        table = sg.COLONY_SHIPS[posture or pl.goals.posture]
+        return [{'value': n, 'x': {'colony_table': float(n is None),
+                                   'colony_ships': (table if n is None else n) / 30}} for n in COLONY_SHIPS]
+    if head == 'reach':
+        return [{'value': r, 'x': {'settle_reach': r / 200}} for r in SETTLE_REACH]
     if head == 'posture':
         return [{'value': p, 'x': {f'posture_{p}': 1.0}} for p in sg.POSTURES]
     if head == 'line':
@@ -282,16 +301,22 @@ class Strategist:
                 # fleet is gone; the head is not asked meanwhile.
                 chosen[head] = pl.goals.mission
                 continue
-            opts = options(g, pl, head, chosen.get('war'))
+            opts = options(g, pl, head, chosen.get('war'), chosen.get('posture'))
             x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts)])
-            p = softmax(forward(self.net, x)[0])
-            k = int(self.rng.choice(len(p), p=p)) if self.sample else int(np.argmax(p))
+            z = forward(self.net, x)[0]
+            p = softmax(z)
+            # a tool's choices alike but for zero-weighted features score alike only to rounding
+            top = z >= z.max() - TIE if head in TOOL_HEADS else z
+            k = int(self.rng.choice(len(p), p=p)) if self.sample else int(np.argmax(top))
             chosen[head] = opts[k]['value']
             rows.append((head, x, k, float(np.log(p[k] + 1e-12))))
         if chosen['war'] is None and any(pl.at_war(g, o) for o, _p, _t in pl.seen_planets(g).values() if o):
             chosen['war'] = pl.goals.war
         pl.goals = sg.Goals(posture=chosen['posture'], line=chosen['line'],
                             war=chosen['war'], mission=chosen['mission'])
+        n = chosen['colony']
+        pl.colony_ships = {} if n is None else dict.fromkeys(sg.POSTURES, n)
+        pl.settle_reach = chosen['reach']
         if self.record:
             self.steps.append((rows, g.turn))
 
@@ -551,12 +576,14 @@ def save(out, name, net, meta):
 
 def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
           reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV, rivals=(), rival_share=0.3,
-          heuristics=(), heuristic_share=0.25):
+          heuristics=(), heuristic_share=0.25, init=None, warmup=WARMUP):
     """Train RUN for `iterations`, appending a row a iteration to its
     curve.jsonl. `progress(done, total)` hears of each game finished. Games
     run `turns` on drawn galaxies of `suns` per civ, scored by `reward`,
     `rival_share` of seats go to the saved models `rivals`, and
-    `heuristic_share` of the rest to the named `heuristics`."""
+    `heuristic_share` of the rest to the named `heuristics`. With `init` the
+    strategist starts from that saved net and only the coach learns for the
+    first `warmup` iterations."""
     met = [load(path) for path in rivals]
     from . import heuristic
     unknown = [h for h in heuristics if h not in HEURISTICS and h not in heuristic.PRESETS]
@@ -569,6 +596,9 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
     plans = sweep.strategies()
     names = list(plans)
     net = new_net(rng, WIDTH, HIDDEN)
+    if init:
+        net = load(init)
+    warmup = warmup if init else 0
     coach = new_net(rng, len(COACH), COACH_HIDDEN, out_scale=1.0)
     opt, copt = Adam(net, lr), Adam(coach, COACH_LR)
     league, best = [], -9.0
@@ -578,7 +608,7 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 'reward': reward, 'turns': turns, 'suns': list(suns),
                 'rivals': [os.path.abspath(path) for path in rivals], 'rival_share': rival_share if rivals else 0.0,
                 'heuristics': list(heuristics), 'heuristic_share': heuristic_share if heuristics else 0.0,
-                'stamp': code}
+                'init': os.path.abspath(init) if init else None, 'warmup': warmup, 'stamp': code}
     with open(os.path.join(out, 'settings.json'), 'w') as f:
         json.dump(settings, f, indent=1)
     curve = open(os.path.join(out, 'curve.jsonl'), 'a')
@@ -637,7 +667,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                         n_err += 1
                         for key in c_sum:
                             c_sum[key] += cg[key]
-                    opt.step(net, {k: v / len(chunk) for k, v in g_sum.items()}, ascend=True)
+                    if it >= warmup:
+                        opt.step(net, {k: v / len(chunk) for k, v in g_sum.items()}, ascend=True)
                     copt.step(coach, {k: v / len(chunk) for k, v in c_sum.items()}, ascend=False)
             fixed = [g for g, j in zip(games, jobs) if not any(isinstance(o, dict) for o in j['opponents'])]
             row = {'iteration': it, 'lr': opt.lr, 'margin': float(np.mean([g['margin'] for g in games])),
@@ -712,12 +743,16 @@ def main(argv=None):
                    help='a HEURISTICS schedule or sim/heuristic.py preset to meet in a share of seats; may repeat')
     t.add_argument('--heuristic-share', type=float, default=0.25,
                    help='the share of seats not given to rivals that go to heuristics')
+    t.add_argument('--init', metavar='MODEL.npz', help='a saved net to start the strategist from')
+    t.add_argument('--warmup', type=int, default=WARMUP,
+                   help='iterations from --init in which only the coach learns')
     args = ap.parse_args(argv)
     bar = watch.Bar(args.run, args.iterations)
     train(args.run, args.iterations, args.seed, args.lr, args.workers, args.runs,
           progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns,
           rivals=args.rival, rival_share=args.rival_share,
-          heuristics=args.heuristic, heuristic_share=args.heuristic_share)
+          heuristics=args.heuristic, heuristic_share=args.heuristic_share,
+          init=args.init, warmup=args.warmup)
     bar.close()
 
 
