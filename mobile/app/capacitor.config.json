@@ -2,6 +2,7 @@
   "appId": "com.cosmicresurgence.companion",
   "appName": "CS Companion",
   "webDir": "www",
+  "loggingBehavior": "none",
   "android": {
     "allowMixedContent": false
   },

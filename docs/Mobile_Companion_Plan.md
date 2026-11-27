@@ -253,17 +253,25 @@ second app for iOS.
     with the rest of the client's text markup (tooltips, icons, colours, tab widths).
   - Whatever the phone shows, the app opens on the last summary it kept and only parses when
     `/state` shows a newer turn, so the wait is once per turn, not once per open.
-- [ ] **The project lives in `mobile/app`**, with a build script beside `mobile/build_art.py`
-  that copies in the cut art and the Python modules `summary.py` needs (as
-  `functions/bundle.py` does for the relay). The art is the original client's, which Erwin
-  cleared for use (19 November 2026).
-- [ ] **Pyodide ships inside the app**, at a pinned version, never loaded from a CDN, so the
+- [x] **The project lives in `mobile/app`**, with `mobile/bundle_app.py` beside
+  `mobile/build_art.py`. It copies in the cut art, the Pyodide runtime and the Python modules
+  `summary.py` needs, and writes the app's `config.json` (relay, sign-in endpoints, version)
+  and `words.json` (the launcher's sign-in wording from `fb_auth.SAID`). `--dev` points the
+  app at `mobile/dev_relay.py`. The art is the original client's, which Erwin cleared for use
+  (19 November 2026).
+- [x] **Pyodide ships inside the app**, at a pinned version, never loaded from a CDN, so the
   app works on a poor connection and runs the code it was tested with. It starts once per
-  app launch, while the turn header loads.
-- [ ] **Network calls through Capacitor's native HTTP**, not the web view's `fetch`. The
+  app launch, in a Web Worker (`www/worker.js`), so the screens never wait on it.
+- [x] **Network calls through Capacitor's native HTTP**, not the web view's `fetch`. The
   Storage bucket's CORS list (`server/beta_storage_cors.json`) names only the website, so the
   signed-URL download of a view would be refused from the app's own origin; native HTTP is
-  not subject to CORS, and leaves the bucket's list as it is.
+  not subject to CORS, and leaves the bucket's list as it is. The app stops at the relay's
+  redirect, checks the host is Storage, and fetches it without the token, as the launcher
+  does (`turn_store._drop_auth_on_redirect`).
+- [x] **A relay on the PC for testing**, `mobile/dev_relay.py`: the relay against the
+  Firebase emulators, with two galaxies from the turn-181 fixture and a test account seated
+  in both, reached from a phone over `adb reverse`. Debug builds allow plain HTTP to the
+  phone's own 127.0.0.1 only; release builds keep HTTPS only.
 - [ ] **A bundled font close to Tahoma.** Tahoma itself cannot ship; pick an openly licensed
   face with close metrics and check the canvas styles with it.
 - [ ] **Sharper icons for phone screens**, from the Report's §14 item, for the page buttons
@@ -271,9 +279,16 @@ second app for iOS.
 - [ ] **Sign in** with email and password (Identity Toolkit, as the launcher does) and with
   Google through Android's Credential Manager. The refresh token is kept in Android's
   encrypted storage. Sign-out removes the device's FCM token.
-- [ ] **My galaxies**, from `GET /_me`. With one galaxy, it opens straight to its pages.
-- [ ] **The pages panel** with News, Planets, Ships, Recon and Overview, under the turn
-  header, in the canvas's look.
+  - [x] Email and password, with a password reset link. The refresh token is sealed by the
+    app's own `TokenStore` plugin with an AES key held in the Android Keystore; the ID token
+    stays in memory. Sign-out forgets the token and every kept summary.
+  - [ ] Google, once the app is registered in Firebase (§4, one-time setup).
+  - [ ] Removing the FCM token, with the turn alert (step 7).
+- [x] **My galaxies**, from `GET /_me`. With one galaxy, it opens straight to its pages.
+- [x] **The pages panel** with News, Planets, Ships, Recon and Overview, under the turn
+  header, in the canvas's look. Planets, Ships and Recon show disabled until steps 5 and 6.
+  The header and the galaxy list come from `/_me`, which carries the turn, the deadline and
+  whether the orders are in, so the app makes no `/state` call.
 - [ ] **The five pages**, each a sortable list in the client's column order and wording.
 - [ ] **The turn alert** opens the app on that galaxy's News page.
 - [ ] **Pull to refresh** on every screen, and a "Turn 41 is the latest" line when nothing
@@ -375,6 +390,17 @@ must allow installs from an unknown source, and updates do not arrive on their o
 4. The app shell: sign in, My galaxies, the pages panel, Overview and News. Installed from
    the internal track on one phone; this proves the account, signing, Firebase, relay and
    Pyodide path end to end, which is the point of the milestone.
+   - [x] Built, and run on a Pixel 8 against `dev_relay.py` (27 November 2026): sign-in, the
+     galaxy list, the turn header, News with a battle report, the Overview, a new turn
+     picked up by Refresh, back walking the screens, and the sign-in kept across a restart.
+     A first summary takes about 3.4 s there, in the worker.
+   - [ ] The relay with `/_me` deployed (`functions/deploy.py`), then the app built without
+     `--dev` and signed in against the sandbox galaxy. Robert's call.
+   - [ ] Play Console: the app created under the final application id, an upload key, and
+     a signed `.aab` on the internal track (§4). Robert's accounts.
+   - [ ] Google sign-in, after the app is registered in Firebase with both SHA-1s (§4).
+   - [ ] Pull to refresh. The page has a Refresh button and checks again when the app
+     returns to the screen.
 5. Planets and Ships.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.

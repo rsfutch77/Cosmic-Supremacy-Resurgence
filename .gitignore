@@ -96,7 +96,9 @@ sim/corpus/
 mobile/app/node_modules/
 mobile/app/www/pyodide/
 mobile/app/www/py.zip
-mobile/app/www/samples/
+mobile/app/www/art/
+mobile/app/www/config.json
+mobile/app/www/words.json
 mobile/app/android/app/build/
 mobile/app/android/build/
 mobile/app/android/.gradle/
