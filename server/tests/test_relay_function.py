@@ -233,6 +233,8 @@ def main():
             {'a': (uid_a, token_a), 'b': (uid_b, token_b),
              'c': (uid_c, token_c), 'd': (uid_d, token_d)})
         run_catalog(referee, galaxy, root, token_a, token_c)
+        run_me(referee, galaxy, {'a': (uid_a, token_a), 'b': (uid_b, token_b),
+                                 'c': (uid_c, token_c), 'd': (uid_d, token_d)})
         run_guests()
         run_views(referee, galaxy, token_a, token_b)
         run_first_use_views(referee, galaxy, base, token_a)
@@ -1250,6 +1252,71 @@ def run_joins(referee, galaxy, call, ids):
     check('and nothing was lodged',
           [r['key'] for r in referee.join_requests()], [uid_c])
     referee.reopen()
+
+
+def run_me(referee, galaxy, ids):
+    """`/_me`, the account's own seats across every galaxy.
+
+    A row names the caller's civ and nobody else's.
+    """
+    uid_a, token_a = ids['a']
+    uid_b, token_b = ids['b']
+    uid_c, token_c = ids['c']
+    uid_d, token_d = ids['d']
+
+    def mine(token):
+        code, _h, body = relay.handle(
+            'GET', '/_me', {'Authorization': f'Bearer {token}'}, b'')
+        rows = json.loads(body).get('galaxies') if code == 200 else None
+        return code, rows
+
+    def row_for(rows, g):
+        found = [r for r in rows or [] if r['id'] == g]
+        return found[0] if found else None
+
+    print('the account\'s own seats')
+    check('no token is refused', relay.handle('GET', '/_me', {}, b'')[0], 401)
+    code, rows = mine(token_a)
+    check('a signed-in caller gets its seats', code, 200)
+    row = row_for(rows, galaxy)
+    check('the galaxy it sits in is listed', row is not None, True)
+    check('with its own civ', row and row['civ'], 'DemoPlayer')
+    check('and the turn the referee published',
+          row and row['turn'], referee.state()['turn'])
+    turn = referee.state()['turn']
+    check('submitted says whether that civ\'s orders are in',
+          row and row['submitted'],
+          'DemoPlayer' in referee.submitted_civs(turn))
+    check('a seat on the roster is not reclaimed',
+          row and row['reclaimed'], False)
+    text = json.dumps(rows)
+    check('no uid appears in the answer',
+          any(u in text for u in (uid_a, uid_b, uid_c, uid_d)), False)
+    check('and no other civ', 'Neighbor' in text, False)
+    check('the other seat sees its own civ',
+          (row_for(mine(token_b)[1], galaxy) or {}).get('civ'), 'Neighbor')
+    # `run` refused d's join, so it holds no seat.
+    check('a caller with no seat there is not listed',
+          row_for(mine(token_d)[1], galaxy), None)
+    check('a POST is not a route', relay.handle(
+        'POST', '/_me', {'Authorization': f'Bearer {token_a}'}, b'')[0], 404)
+    check('and nothing under it is either', relay.handle(
+        'GET', '/_me/device', {'Authorization': f'Bearer {token_a}'}, b'')[0],
+        404)
+
+    other = FirebaseTurnStore(PROJECT, f'{galaxy}_me', bucket=BUCKET)
+    try:
+        other.start(BLOB7, ['Kept'], turn_seconds=1800)
+        other.doc.set({'seats': {uid_c: 'Gone'}}, merge=True)
+        row = row_for(mine(token_c)[1], other.galaxy)
+        check('a seat no longer on the roster is listed as reclaimed',
+              (row or {}).get('reclaimed'), True)
+        # Every token here is a guest's, so the galaxy turns this one away.
+        other.doc.set({relay.GUESTS_KEY: relay.GUESTS_REFUSE}, merge=True)
+        check('a galaxy that refuses guests leaves a guest\'s seat out',
+              row_for(mine(token_c)[1], other.galaxy), None)
+    finally:
+        other.delete_everything()
 
 
 def ticket_url(call, token, turn, civ) -> str:
