@@ -72,6 +72,8 @@ function route() {
 // anything else is said where it happened.
 function failed(e, where) {
   if (e?.code === 'SIGNED_OUT') {
+    clearInterval(ticking);
+    ticking = null;
     forgetAll();
     loginScreen(e.message);
     return;
@@ -97,7 +99,8 @@ function loginScreen(message = '') {
     said.textContent = '';
     try {
       await auth.logIn(email.value, password.value);
-      first = true;     // one galaxy opens straight to its pages
+      forgetAll();      // nothing read for an earlier account shows for this one
+      first = true;    // one galaxy opens straight to its pages
       go('galaxies', true);
     } catch (x) {
       said.textContent = x.message;
@@ -193,8 +196,9 @@ async function galaxiesScreen(opened) {
     }
     fill(rows);
   } catch (e) {
-    if (kept) list.prepend(h('p', { class: 'error' }, e.message));
-    else failed(e, list);
+    // Kept rows stay up through a network fault, but not past an ended login.
+    if (!kept || e?.code === 'SIGNED_OUT') return failed(e, list);
+    list.prepend(h('p', { class: 'error' }, e.message));
   }
   ticking = setInterval(() => fill(load('seats') || []), 30_000);
 }

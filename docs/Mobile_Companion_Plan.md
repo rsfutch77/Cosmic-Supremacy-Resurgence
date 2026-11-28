@@ -397,8 +397,13 @@ must allow installs from an unknown source, and updates do not arrive on their o
      galaxy list, the turn header, News with a battle report, the Overview, a new turn
      picked up by Refresh, back walking the screens, and the sign-in kept across a restart.
      A first summary takes about 3.4 s there, in the worker.
-   - [ ] The relay with `/_me` deployed (`functions/deploy.py`), then the app built without
-     `--dev` and signed in against the sandbox galaxy. Robert's call.
+   - [x] The relay with `/_me` deployed from `v0.9` (28 November 2026), then the app built
+     without `--dev` and signed in on the Pixel 8 with a launcher account: The Sandbox at
+     turn 245 and Galaxy One at turn 0 list, and both show News and the Overview from the
+     live views. An ended login now goes to the login screen instead of leaving the kept
+     galaxies up, and a new sign-in clears what was kept for an earlier account.
+   - [ ] The Sandbox's highscore row for the player reads `tmog66-` where the seat says
+     `tmog66`. Check the name against the client's Highscores page.
    - [ ] Play Console: the app created under the final application id, an upload key, and
      a signed `.aab` on the internal track (§4). Robert's accounts.
    - [ ] Google sign-in, after the app is registered in Firebase with both SHA-1s (§4).
