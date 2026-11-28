@@ -505,12 +505,25 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
                 close()
             except BaseException:                           # noqa: BLE001
                 pass
-            # Wait this turn out, then try again on the next one.
+            # A request made before the failure is not a request to retry.
+            if reopen is not None:
+                reopen.clear()
+            # Wait for the next turn, or for the player to ask for this one
+            # again (the launcher's Play).
+            retry = False
             while not halted():
                 got = current_or_wait()
                 if got is None or got[0] != turn:
                     break
-                nap(poll_gap(got[1] - clock(), poll, poll_max))
+                if reopen is not None and reopen.is_set():
+                    reopen.clear()
+                    retry = True
+                    break
+                nap(poll_gap(got[1] - clock(), poll, poll_max),
+                    until=wants_turn)
+            if retry:
+                log(f"[{civ}] turn {turn}: opening the game again, you asked")
+                emit("reopening", turn=turn, civ=civ)
             continue
 
         if reopen is not None:

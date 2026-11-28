@@ -39,8 +39,15 @@ def no_window() -> int:
     return CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
+# Where `log` writes. None prints; the launcher points it at its own log.
+LOG_SINK = None
+
+
 def log(msg):
-    print(msg, flush=True)
+    if LOG_SINK is not None:
+        LOG_SINK(msg)
+    else:
+        print(msg, flush=True)
 
 
 def client_pids():
@@ -292,19 +299,26 @@ def launch(dat, timeout=180, exe=None, purpose=None, wait_for_lock=0.0,
     import gamestate as gs
     deadline = time.time() + timeout
     seen_alive = False
+    # What the last look found, for the timeout message.
+    last = "the client process never appeared"
     while time.time() < deadline:
-        if not client_pids():
+        # The launched process exiting is caught even when it exits before
+        # the process list is first read.
+        code = proc.poll()
+        if code is not None or (seen_alive and not client_pids()):
             # A client that started and exited has refused the galaxy; it writes
             # a minidump with no exception stream.
-            if seen_alive:
-                release_client_lock()
-                raise SystemExit(
-                    "the client started and exited without opening the "
-                    "galaxy. That is the engine refusing the blob, not a slow "
-                    "load; read the newest .dmp beside the EXE with "
-                    "dump_threads.py")
+            release_client_lock()
+            raise SystemExit(
+                f"the client started and exited (code {code}) without "
+                f"opening the galaxy. That is the engine refusing the blob, "
+                f"not a slow load; read the newest .dmp beside the EXE with "
+                f"dump_threads.py")
+        if not client_pids():
             time.sleep(0.5)
             continue
+        if not seen_alive:
+            log(f"  client running (pid {proc.pid}), waiting for the galaxy")
         seen_alive = True
         try:
             snap = gs.Snapshot()
@@ -312,16 +326,22 @@ def launch(dat, timeout=180, exe=None, purpose=None, wait_for_lock=0.0,
             civ = gs.resolve_civ(snap, None, quiet=True)
             # `min_suns` guards against reading a half-loaded galaxy, whose suns
             # arrive progressively. A caller serving a small galaxy lowers it.
-            if (civ is not None and snap.owned_planets(civ)
-                    and len(snap.suns) >= min_suns):
+            if civ is None:
+                last = "the player's civ could not be read"
+            elif not snap.owned_planets(civ):
+                last = f"{civ.civ_name!r} showed no planets"
+            elif len(snap.suns) < min_suns:
+                last = f"{len(snap.suns)} sun(s) loaded, want {min_suns}"
+            else:
                 log(f"  up: turn {snap.turn}, {civ.civ_name!r}, "
                     f"{len(snap.owned_planets(civ))} planet(s), "
                     f"{len(snap.designs)} design(s)")
                 return snap
-        except Exception:
-            pass
+        except Exception as exc:
+            last = f"the state could not be read ({exc.__class__.__name__})"
         time.sleep(1.0)
-    raise SystemExit(f"client did not become readable within {timeout}s")
+    raise SystemExit(f"client did not become readable within {timeout}s; "
+                     f"last look: {last}")
 
 
 def import_without_bytecode(name):
