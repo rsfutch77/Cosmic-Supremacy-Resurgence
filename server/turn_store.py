@@ -12,9 +12,10 @@ turn_store.py: where a galaxy's turns and submissions live
 
 A player's launcher, other players' launchers and the referee agree about one
 galaxy only through this interface. `TurnStore` is a directory (one machine or a
-shared folder), `HttpTurnStore` talks to `turn_server.py` or the relay function
-in `functions/`, and `FirebaseTurnStore` (`firebase_store.py`) is Firestore and
-Cloud Storage, used by the referee only because it needs admin credentials.
+shared folder), `HttpTurnStore` talks to the relay function in `functions/` or,
+in tests, to `turn_server.py`, and `FirebaseTurnStore` (`firebase_store.py`) is
+Firestore and Cloud Storage, used by the referee only because it needs admin
+credentials.
 `open_store` takes a spec string for any of the three.
 
 The directory layout:
