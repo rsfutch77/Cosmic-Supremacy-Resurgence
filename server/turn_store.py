@@ -105,6 +105,13 @@ COPIES_KEY = 'copies'
 # blocks nobody. Written by `block_tool.py`, read by the referee, never served.
 BLOCKS_KEY = 'blocks'
 
+# The end-galaxy majority the operator was told of, as `{turn, voted, of, at}`,
+# or None. Written by `end_vote.check`, never served.
+END_NOTICE_KEY = 'end_vote_notice'
+
+# State fields only the referee reads.
+REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY)
+
 # How a joiner's homeworld is placed, one of `inject_civ.PLACEMENTS`; absent is
 # `farthest`. Read by `joins.apply`, written by `galaxy_tool.py placement`.
 PLACEMENT_KEY = 'placement'

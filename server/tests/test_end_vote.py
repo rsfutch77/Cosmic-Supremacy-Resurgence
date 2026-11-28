@@ -6,7 +6,9 @@ test_end_vote.py: an end-galaxy vote reaches the referee and the operator page
 The Overview Screen's "Vote to End the Galaxy" tick-box writes the last byte of
 the civ's `USSE`, 1 cast (Memory report, "vote to end galaxy"). The merge
 carries the submitter's own vote, the referee archives the votes standing in
-the turn it publishes, and the operator page counts them against the roster.
+the turn it publishes, and the operator page counts them against the voters.
+A majority sends the operator one notice (`end_vote.check`), and nothing ends
+the galaxy.
 
 Merge checks use `fixtures/diplomacy/d0` (GoodGuy and BadGuy, turn 180). The
 referee and page checks use turn 9 of `server/galaxy_demo` with the engine tick
@@ -30,6 +32,8 @@ import merge_orders as mo                                       # noqa: E402
 import operator_view as ov                                      # noqa: E402
 import player_turn                                              # noqa: E402
 import referee                                                  # noqa: E402
+import end_vote                                                 # noqa: E402
+import turn_store                                               # noqa: E402
 from turn_store import TurnStore                                # noqa: E402
 
 FIX = os.path.join(HERE, 'fixtures')
@@ -165,10 +169,149 @@ def test_referee_and_page():
           'end vote' in ov.render_text([plain]), False)
 
 
+class Sent:
+    """A notice channel that records what it was given, or fails."""
+    def __init__(self, fail=False):
+        self.got, self.fail = [], fail
+
+    def __call__(self, galaxy, notice):
+        if self.fail:
+            raise OSError('no route to the logging service')
+        self.got.append((galaxy, notice))
+
+
+def voted_by(served, *civs):
+    out = served
+    for civ in civs:
+        out = mo.set_end_vote(out, mo.civ_by_name(served, civ)['oid'], 1)
+    return out
+
+
+def test_voters():
+    print('notice: the voters')
+    state = {'civs': ['A', 'B', 'C', 'Bot', 'Gone'],
+             turn_store.BOTS_KEY: ['Bot'],
+             turn_store.RECLAIMED_KEY: {'Gone': {'turn': 3}}}
+    check('bots and reclaimed seats do not vote', end_vote.voters(state),
+          ['A', 'B', 'C'])
+    check('one of three is not a majority',
+          end_vote.tally(state, ['A'])['majority'], False)
+    check('two of three is', end_vote.tally(state, ['B', 'A']),
+          {'voted': ['A', 'B'], 'of': 3, 'majority': True})
+    check("a bot's or a reclaimed civ's vote is not counted",
+          end_vote.tally(state, ['A', 'Bot', 'Gone'])['majority'], False)
+    check('half is not a majority',
+          end_vote.tally({'civs': ['A', 'B']}, ['A'])['majority'], False)
+    check('no voters, no majority',
+          end_vote.tally({'civs': []}, [])['majority'], False)
+
+
+def test_notice():
+    print('notice: once per majority')
+    served = TurnStore(GALAXY).turn_blob(TURN)
+    root = tempfile.mkdtemp(prefix='endnotice_')
+    try:
+        store = TurnStore(root)
+        store.start(served, ROSTER, turn_seconds=1800, turn=TURN)
+        sent, lines = Sent(), []
+        got = end_vote.check(store, 10, ['Neighbor'], send=sent, log=quiet)
+        check('one of three sends nothing', (got, sent.got), ('', []))
+        got = end_vote.check(store, 11, ['Neighbor', 'BadGuy'], send=sent,
+                             log=lines.append)
+        check('two of three send a notice', got, 'sent')
+        check('naming the voters', sent.got and sent.got[0][1]['voted'],
+              ['Neighbor', 'BadGuy'])
+        check('the state holds it',
+              store.state()[turn_store.END_NOTICE_KEY]['turn'], 11)
+        check('the referee log says so',
+              any('operator was sent notice' in ln for ln in lines))
+        got = end_vote.check(store, 12, ['Neighbor', 'BadGuy'], send=sent,
+                             log=quiet)
+        check('the same majority next turn sends nothing more',
+              (got, len(sent.got)), ('held', 1))
+        got = end_vote.check(store, 13, ['Neighbor', 'BadGuy', 'DemoPlayer'],
+                             send=sent, log=quiet)
+        check('a third vote joining it sends nothing more',
+              (got, len(sent.got)), ('held', 1))
+        got = end_vote.check(store, 14, ['BadGuy'], send=sent, log=quiet)
+        check('falling below a majority clears the mark',
+              (got, store.state()[turn_store.END_NOTICE_KEY]), ('cleared', None))
+        got = end_vote.check(store, 15, ['BadGuy', 'DemoPlayer'], send=sent,
+                             log=quiet)
+        check('a new majority sends a new notice', (got, len(sent.got)),
+              ('sent', 2))
+        check('the galaxy is still open after every majority', store.status(),
+              turn_store.OPEN)
+
+        store.update_state({turn_store.END_NOTICE_KEY: None})
+        lines = []
+        got = end_vote.check(store, 16, ['BadGuy', 'DemoPlayer'],
+                             send=Sent(fail=True), log=lines.append)
+        check('a notice that fails is not marked sent',
+              (got, store.state()[turn_store.END_NOTICE_KEY]), ('failed', None))
+        check('and the log warns of it',
+              any('WARNING' in ln and 'not sent' in ln for ln in lines))
+        retry = Sent()
+        got = end_vote.check(store, 17, ['BadGuy', 'DemoPlayer'], send=retry,
+                             log=quiet)
+        check('it is sent at the next turn', (got, len(retry.got)), ('sent', 1))
+
+        store.update_state({turn_store.END_NOTICE_KEY: None})
+        lines = []
+        got = end_vote.check(store, 18, ['BadGuy', 'DemoPlayer'], send=None,
+                             log=lines.append)
+        check('a folder store has no channel and says so in the log',
+              got == 'sent' and any('no notice channel' in ln for ln in lines))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+    print('notice: from the referee')
+    root = tempfile.mkdtemp(prefix='endnotice_ref_')
+    real_sender, real_check = end_vote.sender_for, end_vote.check
+    sent = Sent()
+    end_vote.sender_for = lambda store: sent
+    try:
+        store = TurnStore(root)
+        store.start(served, ROSTER, turn_seconds=1800, turn=TURN)
+        store.submit('Neighbor', TURN, voted_by(served, 'Neighbor'))
+        store.submit('BadGuy', TURN, voted_by(served, 'BadGuy'))
+        close_turn(store)
+        check('a majority closing a turn sends one notice', len(sent.got), 1)
+        check('for the turn published', sent.got and sent.got[0][1]['turn'],
+              TURN + 1)
+        check('and the referee leaves the galaxy open', store.status(),
+              turn_store.OPEN)
+
+        end_vote.check = lambda *a, **k: 1 / 0
+        store2 = TurnStore(root + '_2')
+        store2.start(served, ROSTER, turn_seconds=1800, turn=TURN)
+        check('a check that raises does not stop the turn',
+              close_turn(store2), TURN + 1)
+    finally:
+        end_vote.sender_for, end_vote.check = real_sender, real_check
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(root + '_2', ignore_errors=True)
+
+    print('notice: kept from players')
+    check('the folder turn server strips it',
+          turn_store.END_NOTICE_KEY in turn_store.REFEREE_ONLY_KEYS)
+    functions = os.path.join(ROOT, 'functions')
+    if functions not in sys.path:
+        sys.path.insert(0, functions)
+    os.environ.setdefault('CS_RELAY_PROJECT', 'demo-cs-resurgence')
+    import relay
+    check('the relay never serves it',
+          turn_store.END_NOTICE_KEY in relay.PRIVATE_FIELDS)
+    check('but the store reads it',
+          turn_store.END_NOTICE_KEY in relay.firebase_store.STATE_FIELDS)
+
+
 def main():
     test_merge()
+    test_voters()
     if os.path.isdir(GALAXY):
         test_referee_and_page()
+        test_notice()
     else:
         print(f'  SKIPPED referee and page checks, no {GALAXY}')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')

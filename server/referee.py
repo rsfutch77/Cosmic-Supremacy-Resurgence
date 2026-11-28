@@ -43,6 +43,7 @@ import merge_orders
 import battle_reports
 import canonical
 import abandonment
+import end_vote
 import activity
 import fog
 import joins
@@ -694,6 +695,7 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     else:
         joined = early
 
+    voted = sorted(c for c, v in merge_orders.end_votes(nxt).items() if v)
     held = views(nxt, [o['name'] for o in icv.owner_records(nxt)], log=log)
     store.publish(new_turn, nxt, views=published_views(nxt, held))
     joins.commit(store, turn, new_turn, joined, log=log)
@@ -733,11 +735,16 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
         "rand_seed": dice.get('seed'),
         # The civs whose end-galaxy vote stands in the published turn, for
         # the operator page.
-        "end_votes": sorted(c for c, v in merge_orders.end_votes(nxt).items()
-                            if v),
+        "end_votes": voted,
     })
     log(f"  referee: published turn {new_turn}, "
         f"canonical {canonical.canonical_hash(nxt)[:16]}")
+    # The operator decides whether a galaxy ends; this only tells them.
+    try:
+        end_vote.check(store, new_turn, voted,
+                       send=end_vote.sender_for(store), log=log)
+    except Exception as exc:                                # noqa: BLE001
+        log(f"  end vote: WARNING not checked, {type(exc).__name__}: {exc}")
     return new_turn
 
 
