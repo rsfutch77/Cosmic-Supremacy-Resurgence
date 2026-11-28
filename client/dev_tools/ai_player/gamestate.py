@@ -447,8 +447,81 @@ class Fleet(Obj):
         return out
 
 
+class Treaty(Obj):
+    """A registered treaty, read whole from its allocation (`tag - 8`, 0x5C
+    bytes) rather than through the scan's field window.
+
+    Offsets below are from the allocation, as the engine's own code uses them
+    (`0x55BD40`): the two party reference nodes, the kind, the status, and the
+    demands and offers vectors of item pointers.
+    """
+    SIZE = 0x5C
+    PARTY_A, PARTY_B = 0x0C, 0x10      # proposer, recipient
+    KIND, STATUS = 0x14, 0x18
+    DEMANDS, OFFERS = 0x38, 0x50       # [first, last) of item pointers
+    KINDS = {0: "trade", 1: "war", 2: "cease-fire", 3: "peace",
+             4: "alliance"}
+    PENDING, BINDING, DECLINED = 0, 1, 2
+
+    @property
+    def alloc(self):
+        return self.addr - 8
+
+    def _raw(self):
+        if not hasattr(self, "_bytes"):
+            self._bytes = self.snap.read(self.alloc, self.SIZE) or b""
+        return self._bytes
+
+    def _u32(self, off):
+        b = self._raw()
+        return struct.unpack_from("<I", b, off)[0] if len(b) >= off + 4 \
+            else None
+
+    def _party(self, off):
+        node = self._u32(off)
+        if not is_ptr(node) or node == NULL_NODE:
+            return None
+        return self.snap.civ_of(self.snap.rd32(node))
+
+    @property
+    def proposer(self):  return self._party(self.PARTY_A)
+
+    @property
+    def recipient(self): return self._party(self.PARTY_B)
+
+    @property
+    def kind(self):      return self._u32(self.KIND)
+
+    @property
+    def status(self):    return self._u32(self.STATUS)
+
+    def _items(self, off):
+        first, last = self._u32(off), self._u32(off + 4)
+        if not is_ptr(first) or last is None or last < first \
+                or (last - first) % 4 or last - first > 4096:
+            return []
+        data = self.snap.read(first, last - first) or b""
+        out = []
+        for i in range(0, len(data), 4):
+            item = struct.unpack_from("<I", data, i)[0]
+            vft = self.snap.rd32(item) if is_ptr(item) else None
+            out.append(self.snap.class_at(vft) if vft else None)
+        return out
+
+    @property
+    def demands(self):
+        """Class names of what the recipient gives, None where unnamed."""
+        return self._items(self.DEMANDS)
+
+    @property
+    def offers(self):
+        """Class names of what the proposer gives."""
+        return self._items(self.OFFERS)
+
+
 WRAPPERS = {"Owner": Civ, "Planet": Planet, "Ship": Ship,
-            "ShipDesign": Design, "Sun": Sun, "Fleet": Fleet}
+            "ShipDesign": Design, "Sun": Sun, "Fleet": Fleet,
+            "Treaty": Treaty}
 
 
 def resolve_civ(snap, name=None, quiet=False):
@@ -507,6 +580,7 @@ class Snapshot:
         self.designs = by["ShipDesign"]
         self.suns    = by["Sun"]
         self.fleets  = by["Fleet"]
+        self.treaties = by["Treaty"]
 
         # Allocation start -> entity, for every pointer form a node may carry.
         self._civ_by_start = {}

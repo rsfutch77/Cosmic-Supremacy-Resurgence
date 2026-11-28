@@ -25,6 +25,7 @@ import time
 
 import actions
 import cli
+import diplomacy
 import expand
 import exploit
 import exterminate
@@ -61,6 +62,7 @@ RULES = [
     # 1. Preserve what exists. A wreck must not be claimed by anything else,
     #    and a starving colony undoes any amount of expansion.
     ("R-XTM-05", exterminate.run_xtm05),      # withdraw damaged ships (and R-EXP-04)
+    ("R-DIP-01", diplomacy.run),              # answer treaties proposed to us
     ("R-XTM-00", exterminate.run_xtm00),      # declare war (off by default)
     ("S-food",   exploit.run_food),           # famine / surplus farmers
     ("R-XPL-01", exploit.run_jobs),           # the rest of the job mix

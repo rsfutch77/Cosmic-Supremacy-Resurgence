@@ -3784,6 +3784,20 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   Diplomacy screen, as its other actions do (`client/dev_tools/ai_player/STRATEGY.md` §3).
   Done when a bot in Single Player and a bot in the sandbox each accept an alliance and a
   line-of-sight treaty and refuse a trade, and section K's note says what the bots answer.
+  **Built** (28 November 2026). The rule is wider than first written (Robert, 28 November
+  2026): sharing of any kind (line of sight, battle reports, galaxy map, wormholes) is
+  accepted when it goes both ways, nothing is paid and the two are not at war; a cease-fire or
+  a peace is accepted when nothing is paid. The game has no planet or technology items, so the
+  refusals are credits, resources and any item the bot cannot name (`diplomacy.judge`,
+  `test_ai_treaties.py`). The bot answers through the engine's accept `0x55BD40` and decline
+  `0x558590` with itself as the actor, which is the treaty screen's own response routine
+  `0x56F470` minus its local-player lookup (`STRATEGY.md` §3, row Q). The engine allows line
+  of sight only between allies (`0x55DD00`), so a line-of-sight treaty with a non-ally is
+  refused by the engine, and the bot declines it. Checked live on the diplomacy fixtures, in
+  Single Player form and served as BadGuy through the referee's merge: an alliance, mutual map
+  sharing and line of sight between allies accepted and merged Binding, a metal trade and an
+  alliance paying credits declined. Section K's note and rows K7 to K9 say what BadGuy answers.
+  Left: one proposal of each from a human, in Single Player and to a bot civ on the sandbox.
 
 - [ ] **A coat of arms cannot be changed after the empire is named.** A known issue in the
   v0.7.2 to v0.8.1 release notes. Done when a player can pick new arms in a galaxy where their

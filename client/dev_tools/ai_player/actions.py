@@ -1247,6 +1247,44 @@ Aimed at one of our own ships it is an escort: the engine re-aims the
                          if rec else None)
         return all(c == self.WAR for c in codes)
 
+    def relation(self, civ, other):
+        """The relation code between two civs, None without a remote."""
+        if self.remote is None:
+            return None
+        rec = self.remote.relation_record(civ.addr, other.addr)
+        return self.snap.rd32(rec + remote.RELATION_CODE_OFF) if rec else None
+
+    # Q: answer a treaty proposed to `civ`, as the treaty screen does.
+    def accept_treaty(self, civ, other, treaty):
+        """Accept as `civ`; True when the treaty now reads Binding."""
+        if self.dry_run:
+            self.log(f"  [WOULD ACCEPT] treaty #{treaty.id} from "
+                     f"{other.civ_name!r}")
+            return None
+        if self.remote is None:
+            raise RuntimeError("accept_treaty needs a remote.Remote")
+        got = self.remote.accept_treaty(treaty.alloc, civ.addr, other.addr)
+        status = self.snap.rd32(treaty.alloc + treaty.STATUS)
+        if got != 0:
+            self.log(f"  the engine refused to accept treaty #{treaty.id} "
+                     f"(answer {got}); its status reads {status}")
+        self.writes.append((treaty.addr, b"", b"",
+                            f"accept treaty #{treaty.id}"))
+        return status == treaty.BINDING
+
+    def decline_treaty(self, civ, other, treaty):
+        """Decline as `civ`; True when the treaty now reads Declined."""
+        if self.dry_run:
+            self.log(f"  [WOULD DECLINE] treaty #{treaty.id} from "
+                     f"{other.civ_name!r}")
+            return None
+        if self.remote is None:
+            raise RuntimeError("decline_treaty needs a remote.Remote")
+        self.remote.decline_treaty(treaty.alloc, other.addr)
+        self.writes.append((treaty.addr, b"", b"",
+                            f"decline treaty #{treaty.id}"))
+        return self.snap.rd32(treaty.alloc + treaty.STATUS) == treaty.DECLINED
+
     # G: set a planet's recruitment rate (Planet:100 byte 3).
     # The UI maximum is per planet: 40% plus 20% per military camp. The engine
     # does not clamp (the getter is `movsx eax, byte ptr [ecx+0xf]`), so the

@@ -183,8 +183,18 @@ should agree with what the rest of the UI says.
 | K5 | Propose a treaty | Right-click, Propose new treaty, fill it in, send | It appears in the treaties list as Pending, at the turn you sent it |
 | K6 | Territory tickboxes | Untick Territory for BadGuy | Their territory stops being drawn on the map. Tick it back and it returns |
 
-Note: BadGuy does not answer messages or treaties. Only your side of the
-exchange is under test here.
+Note: BadGuy answers a treaty on the turn after you propose it. It accepts an
+alliance, a cease-fire or a peace when nothing is paid, and a treaty that only
+shares line of sight, battle reports, the galaxy map or wormholes when the
+sharing goes both ways and you are not at war. It declines anything that names
+credits or resources, and sharing that goes one way. Line of sight can only be
+shared with an ally. BadGuy does not answer messages.
+
+| | Test | Do | Expect |
+|---|---|---|---|
+| K7 | Alliance accepted | Propose a military alliance to BadGuy, then take a turn | It reads Binding and your stance with BadGuy is Alliance |
+| K8 | Sharing accepted | As allies, propose sharing line of sight both ways for 20 turns, then take a turn | It reads Binding |
+| K9 | Trade declined | Propose a trade that pays BadGuy credits for resources, then take a turn | It reads Declined |
 
 ## L. Taking a turn
 
