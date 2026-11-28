@@ -236,6 +236,7 @@ def main():
         run_guests()
         run_views(referee, galaxy, token_a, token_b)
         run_first_use_views(referee, galaxy, base, token_a)
+        run_fame(referee, galaxy, player_a, player_c, uid_a, uid_c, token_a)
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -246,6 +247,34 @@ def main():
     for name in FAIL:
         print(f'  failed: {name}')
     return 1 if FAIL else 0
+
+
+def run_fame(referee, galaxy, player_a, player_c, uid_a, uid_c, token_a):
+    import fame
+    print('\nFame, and the fields only the referee reads')
+    docs = [firebase_store.fame_doc(referee.fs, referee.prefix, u)
+            for u in (uid_a, uid_c)]
+    try:
+        check('a sign-in with no Fame reads 0', player_a.fame(), 0)
+        fame.record(referee, {uid_a: 12})
+        check('a sign-in reads its own Fame', player_a.fame(), 12)
+        check('and no one else\'s', player_c.fame(), 0)
+        check('a caller with no token is refused',
+              relay.handle('GET', f'/{galaxy}/fame', {}, b'')[0], 401)
+        referee.update_state({turn_store.END_NOTICE_KEY: {'turn': 7},
+                              turn_store.TYPE_KEY: turn_store.UNRANKED})
+        code, _h, body = relay.handle(
+            'GET', f'/{galaxy}/state',
+            {'Authorization': f'Bearer {token_a}'}, b'')
+        state = json.loads(body)
+        check('/state leaves out the end-vote notice',
+              (code, turn_store.END_NOTICE_KEY in state), (200, False))
+        check('and serves the galaxy type', state.get(turn_store.TYPE_KEY),
+              turn_store.UNRANKED)
+    finally:
+        referee.update_state({turn_store.END_NOTICE_KEY: None})
+        for d in docs:
+            d.delete()
 
 
 def run(referee, galaxy, base, player_a, player_b, player_c, anonymous, ids):

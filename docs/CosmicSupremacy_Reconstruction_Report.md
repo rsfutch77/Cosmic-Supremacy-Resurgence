@@ -3750,12 +3750,32 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   what holds that until the type exists. Done when Galaxy One is marked Unranked, the sandbox
   earns none, the Fame its players earn is kept per account and served to the client,
   `abandonment` reclaims only in a Sandbox galaxy, and the known limitation is gone.
+  **Built** (28 November 2026): the galaxy state's `galaxy_type` is `sandbox` or `unranked`,
+  absent reading as Unranked (`turn_store.galaxy_type`), set by `galaxy_tool.py type` and
+  `start --type`. `abandonment.enforce` warns and reclaims only in a Sandbox. `server/fame.py`
+  holds the manual's formula (Stat Tables §7): every roster civ counts toward the pool and the
+  total score, bots included, and a bot's share goes unpaid (Robert, 27 November 2026); a
+  destroyed civ keeps its final share. `galaxy_tool.py close` pays it into
+  `<prefix>_fame/<uid>`, the relay answers a sign-in's total at `/<galaxy>/fame`, and
+  `cs_server` answers `getplayerfame` from it (`test_fame.py`, `test_relay_function.py`).
+  Left: mark `sandbox` and `mini-sandbox` Sandbox before the referee is restaged with this,
+  or they stop reclaiming, mark Galaxy One Unranked, deploy the relay, and release a launcher
+  that carries the new `cs_server`.
 
 - [ ] **The operator is told when a galaxy's players vote to end it** (Robert, 26 November
   2026). The operator page counts the votes and marks a majority, but nothing reaches the
   operator unless they look. Ending a galaxy is never automatic: the operator decides. Done when
   a vote that reaches a majority of a galaxy's seated civs sends the operator a notice outside
   the operator page, once per majority, and no code path ends a galaxy on the votes.
+  **Built** (27 November 2026): after each published turn `end_vote.check` counts the votes
+  against the roster's civs a player holds, so bots and reclaimed seats neither vote nor count.
+  A first majority writes one WARNING entry to the project's `end-vote` log and marks the state
+  (`end_vote_notice`, never served); falling below a majority clears the mark, and a send that
+  fails is retried next turn. The Cloud Monitoring policy "A galaxy's players vote to end it"
+  emails the Operator email channel on that log, and `cs-referee` was granted
+  `roles/logging.logWriter` for it. A test entry was sent through the policy on 27 November.
+  The operator page counts against the same voters (`test_end_vote.py`). Left: the referee
+  restaged with it.
 
 - [ ] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
   (Singleplayer UI Checklist, section K). A fair trade is hard to judge, so a bot refuses any

@@ -71,7 +71,7 @@ STATE_FIELDS = ('turn', 'deadline', 'turn_seconds', 'civs', 'hash',
                 turn_store.MIN_BUILD_KEY, turn_store.WARN_KEY,
                 turn_store.RECLAIM_KEY, turn_store.BOTS_KEY,
                 turn_store.PLACEMENT_KEY, turn_store.BLOCKS_KEY,
-                turn_store.END_NOTICE_KEY)
+                turn_store.END_NOTICE_KEY, turn_store.TYPE_KEY)
 
 # Who has submitted, as `{"<turn>": [civ, ...]}` on the galaxy document. Keyed
 # by turn so a commit racing a publish lands under its own turn; `publish`
@@ -115,6 +115,14 @@ ARMS_META_SUFFIX = '_arms_meta'      # <prefix>_arms_meta/counter: the last id
 ARMS_PENDING, ARMS_APPROVED, ARMS_REFUSED = 'pending', 'approved', 'refused'
 
 _BUCKETS = {}
+
+
+FAME_SUFFIX = '_fame'                # <prefix>_fame/<uid>: {total, galaxies}
+
+
+def fame_doc(fs, prefix: str, uid: str):
+    """One account's Fame, written by `fame.record` when a galaxy ends."""
+    return fs.collection(prefix + FAME_SUFFIX).document(uid)
 
 
 def arms_collection(fs, prefix: str):

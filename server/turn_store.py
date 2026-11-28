@@ -113,6 +113,19 @@ END_NOTICE_KEY = 'end_vote_notice'
 # State fields only the referee reads.
 REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY)
 
+# What kind of galaxy this is. A Sandbox never ends, earns no Fame, and is the
+# only kind that takes back a seat its player stopped using. Absent is
+# Unranked. Written by `galaxy_tool.py type`.
+TYPE_KEY = 'galaxy_type'
+SANDBOX, UNRANKED = 'sandbox', 'unranked'
+GALAXY_TYPES = (SANDBOX, UNRANKED)
+
+
+def galaxy_type(state) -> str:
+    """`sandbox` or `unranked`. Anything else reads as Unranked, so a bad
+    field can never wipe a player."""
+    return SANDBOX if (state or {}).get(TYPE_KEY) == SANDBOX else UNRANKED
+
 # How a joiner's homeworld is placed, one of `inject_civ.PLACEMENTS`; absent is
 # `farthest`. Read by `joins.apply`, written by `galaxy_tool.py placement`.
 PLACEMENT_KEY = 'placement'
@@ -1623,6 +1636,12 @@ class HttpTurnStore:
     def arms_png(self, arms_id: int):
         """One coat of arms as PNG bytes, or None until it is approved."""
         return self._get(f'/arms/{int(arms_id)}', want_json=False)
+
+    def fame(self) -> int:
+        """This sign-in's Galaxy Fame. A store that keeps none answers 404,
+        which reads as 0."""
+        got = self._get('/fame')
+        return int((got or {}).get('fame') or 0)
 
     def upload_arms(self, png: bytes) -> int:
         """Upload a coat of arms and return the id the relay gave it."""

@@ -97,6 +97,8 @@ def build(root, turns, played, roster=None, blobs=None, first=1):
     store = TurnStore(root)
     store.start(blob, civs=roster.get(turns, ROSTER) if isinstance(roster, dict)
                 else (roster or ROSTER), turn=first, turn_seconds=14400)
+    # Only a Sandbox takes back a seat.
+    store.update_state({turn_store.TYPE_KEY: turn_store.SANDBOX})
     for turn in range(first, turns + 1):
         this = (blobs or {}).get(turn, blob)
         if turn > first:
@@ -294,6 +296,7 @@ def test_reclaim_in_a_full_galaxy(tmp):
     root = os.path.join(tmp, 'full_no_history')
     lone = TurnStore(root)
     lone.start(full, civs=ROSTER, turn=9, turn_seconds=14400)
+    lone.update_state({turn_store.TYPE_KEY: turn_store.SANDBOX})
     abandonment.set_thresholds(lone, warn=2, reclaim=3)
     lone.archive(9, {'turn': 9, 'published': 10, 'submitted': ['DemoPlayer'],
                      'missing': [VICTIM]})
@@ -360,6 +363,7 @@ def test_silent_player_run(tmp):
     store = TurnStore(root)
     store.start(set_turn(sp.load_any(GALAXY), 1), civs=ROSTER,
                 turn_seconds=14400)
+    store.update_state({turn_store.TYPE_KEY: turn_store.SANDBOX})
     abandonment.set_thresholds(store, warn=2, reclaim=4)
 
     notes = {}

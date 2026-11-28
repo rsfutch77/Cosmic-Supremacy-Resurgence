@@ -1382,6 +1382,12 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             if len(parts) == 1:
                 return _list_arms(store, uid)
             return _serve_arms(store, uid, _arms_id(parts[1]))
+        if parts == ['fame']:
+            # The sign-in's own Fame, across every galaxy.
+            guest_or_refuse(public_doc(store), claims)
+            snap = firebase_store.fame_doc(store.fs, store.prefix, uid).get()
+            rec = (snap.to_dict() or {}) if snap.exists else {}
+            return _json({'fame': int(rec.get('total') or 0)})
         if len(parts) == 4 and parts[:2] == ['upload', 'submission']:
             # No document read: the POST it names checks everything afresh.
             return _upload_ticket(_turn_number(parts[2]), parts[3])

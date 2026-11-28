@@ -460,8 +460,19 @@ def handle_action(action: str, params: dict, raw_body: str = '') -> tuple[int, s
     if action == 'login':
         return 200, 'text/plain', DEMO_PASSHASH
 
+    # The sign-in's Galaxy Fame, kept by the relay (`server/fame.py`). Single
+    # player, and a store that keeps none, answer 0.
     if action == 'getplayerfame':
-        return 200, 'text/plain', '0'
+        store = _mp_store()
+        fame = 0
+        if store is not None and hasattr(store, 'fame'):
+            try:
+                fame = store.fame()
+            except Exception as exc:                            # noqa: BLE001
+                log(f'  !! getplayerfame: {type(exc).__name__}: {exc}; '
+                    f'answered 0')
+        log(f'  -> getplayerfame: {fame}')
+        return 200, 'text/plain', str(int(fame))
 
     # Response: civname#SPC#coaid#NEXT#DONE. FUN_0x497f93 parses it with
     # 0x5e3de0 into 0x20-byte records; [entry+0x14] is the coaid. An empty coaid

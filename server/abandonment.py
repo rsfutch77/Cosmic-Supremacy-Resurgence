@@ -9,7 +9,9 @@ abandonment.py: the seat a player stopped using
     python abandonment.py ../galaxies/sandbox            # what it would do
     python abandonment.py ../galaxies/sandbox --warn 12 --reclaim 48 --set
 
-A player who misses too many turns in a row is warned through `put_note` every
+Only a Sandbox galaxy (`turn_store.galaxy_type`) warns or reclaims; any other
+galaxy keeps every seat. In a Sandbox, a
+player who misses too many turns in a row is warned through `put_note` every
 turn, and past a second threshold their civ is wiped and their seat taken. The
 count reads the archive record of each turn: a civ in `submitted` played, a civ
 in `missing` was seated and did not, and a civ in neither (or a turn with no
@@ -253,11 +255,13 @@ def enforce(store, turn: int, blob: bytes, log=print, new_turn: int = None):
     next one, before `publish`, since a reclaim changes that blob. A warning is
     written on `new_turn`, the turn the player is served next, which defaults to
     the turn the blob carries; a blob no later than `turn` puts it on `turn`.
-    A closed galaxy is skipped.
+    A closed galaxy is skipped, and so is any galaxy but a Sandbox.
     """
     if store.is_closed():
         return blob
     state = store.state()
+    if turn_store.galaxy_type(state) != turn_store.SANDBOX:
+        return blob
     warn, reclaim_at = thresholds(state)
     if not warn and not reclaim_at:
         return blob

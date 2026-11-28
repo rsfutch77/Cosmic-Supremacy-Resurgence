@@ -322,6 +322,14 @@ each player's share of the combined score. Player-Rank 1 needs at least 15 fame,
 needs more than 200. The manual gives no thresholds above Rank 2. Ranked galaxies are said
 to award more fame, but the multiplier is not stated beyond the `Galaxy-Rank` term.
 
+The site mirror's galaxy result pages fit the formula in about 270 ordinary galaxies, read
+27 November 2026. Inferred from them, not stated anywhere: `Galaxy-Rank` is the lowest rank
+a galaxy admits, so "Unranked Players Only", "Up To Rank N" and "All Ranks" pay at 1.0,
+"Rank 1 And Higher" at 1.25 and "Rank 2 And Higher" at 1.5. Each share is rounded to a
+whole point, and no negative Fame appears anywhere. The Hall of Fame pages put Rank 3 at
+about 1000 and Rank 4 at about 3000. XP galaxies paid none, and later team galaxies paid a
+flat 50 or 25. `server/fame.py` encodes the formula for Unranked galaxies.
+
 The manual says score during play comes from combat, but the engine also rebuilds every
 civ's score at the end of each tick (`0x0052DFE0`, `Owner::ComputeScore` at `0x0053E890`,
 skipping a civ whose `Owner:4` is 0). Score is three stored accumulators, one of which gains
