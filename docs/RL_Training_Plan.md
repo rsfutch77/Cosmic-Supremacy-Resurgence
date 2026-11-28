@@ -1424,5 +1424,48 @@ build or extend:
     game, so a tool's scores within TIE (1e-9) of the top go to the first, the table; goal
     heads keep the plain top score, as a mission tie 8e-11 apart showed. Replaying the four
     `m10` best assessments changed none of 2216 games.
-  - [ ] Train m11 on tier 1: `--init` from each `m10` best, against `settler`, then assess
+  - [x] Train m11 on tier 1: `--init` from each `m10` best, against `settler`, then assess
         it and run `settler` against it paired with m10
+  - **Runs `m11_s0` to `m11_s3`,** from each `m10` best (`--init`, rate 0.003, five coach
+        iterations), `settler` alone in the field, 150 iterations at 6 to 7 minutes each,
+        stamp 9799b2c01f6fd466. Picks at iterations 139, 129, 149 and 129. The heads settle
+        on 30 colony ships in hand in every posture, `settler`'s rule, and a reach of 25:
+        of 80 decisions over four check games, 52 to 72 take 30 ships and reach 25.
+        `m11_s3` sometimes holds none with reach 100 or 200. Mean of four seeds (standard
+        deviation between seeds), with m10 and m9 from the m10 entry:
+
+        | Suite | m11 best | m11 last | m10 best | m9 best | Yardstick |
+        |---|---|---|---|---|---|
+        | Field, drawn (100) | +0.671 (0.01) | +0.666 (0.00) | +0.626 (0.01) | +0.640 (0.01) | +0.187 |
+        | Field, source (70) | +0.807 (0.01) | +0.808 (0.01) | +0.762 (0.02) | +0.760 (0.04) | +0.428 |
+        | Field, client (100) | +0.757 (0.01) | +0.753 (0.01) | +0.702 (0.01) | +0.704 (0.03) | +0.270 |
+        | Held out, drawn (100) | +0.711 (0.00) | +0.709 (0.00) | +0.685 (0.01) | +0.712 (0.01) | +0.238 |
+        | Held out, source (20) | +0.842 (0.01) | +0.838 (0.02) | +0.788 (0.03) | +0.778 (0.10) | +0.296 |
+        | Held out, client (100) | +0.823 (0.02) | +0.825 (0.02) | +0.772 (0.02) | +0.781 (0.05) | +0.280 |
+        | Hard (64) | +0.556 (0.01) | +0.548 (0.01) | +0.509 (0.01) | +0.519 (0.03) | +0.006 |
+        | Hard, the first 43 | +0.721 (0.00) | +0.715 (0.01) | +0.697 (0.01) | +0.703 (0.02) | +0.251 |
+        | Hard, against `reactive` (21) | +0.217 (0.02) | +0.205 (0.02) | +0.126 (0.03) | +0.142 (0.04) | -0.495 |
+
+        m11 gains 0.03 to 0.05 over m10 on every suite, and 0.09 against `reactive`. Held
+        out drawn is the one level with m9, and there it loses 61.4 citizens a game and
+        takes 35.2, where m10 loses 54.0 and takes 27.1 and m9 loses 41.1 and takes 31.8;
+        it loses its homeworld in 0.50 of games
+  - `settler` as the scored side against each pick, on the galaxies of the m10 round:
+
+    | Model | `m*_s0` | `m*_s1` | `m*_s2` | `m*_s3` | Mean |
+    |---|---|---|---|---|---|
+    | m11 best, drawn | -0.133 | -0.129 | -0.143 | -0.153 | -0.140 |
+    | m11 best, client | -0.101 | -0.040 | -0.073 | -0.126 | -0.085 |
+    | m10 best, drawn | -0.047 | -0.090 | -0.027 | -0.021 | -0.046 |
+    | m10 best, client | +0.065 | -0.011 | +0.048 | +0.077 | +0.045 |
+
+    `guarded` against m11 scores -0.197 to -0.247 drawn and -0.069 to -0.173 client.
+    `settler` loses 0.093 more drawn and 0.130 more client against m11 than against m10,
+    every seed lower on both. The first gate condition fails, so tier 2 waits: the tools
+    were what m10 lacked, and the heuristic is the loser now, on both kinds of galaxy
+  - [ ] Next loser after m11: the heuristic, by 0.14 drawn and 0.09 client. A heuristic
+        round against the m11 picks, starting from `settler`
+  - [ ] The colony head takes 30, the end of its list, most of the time; widen it (60, all
+        targets) when tier 1 trains again
+  - [ ] m11 loses more citizens than m10 and m9 on held out drawn galaxies while scoring
+        level with m9 there; find what it trades them for before the next run
