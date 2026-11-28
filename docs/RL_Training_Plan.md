@@ -1490,12 +1490,51 @@ build or extend:
     the four. It is the preset `farmer`. At 2.0 and above, or with no recruitment, the
     heuristic wins no game. Replaying the four `m11` best assessments with the new fields
     changed none of 2216 games
-  - [ ] Next loser after the rounds is split: `farmer` loses drawn galaxies to m11 by
+  - [x] Next loser after the rounds is split: `farmer` loses drawn galaxies to m11 by
         0.045 and wins client galaxies, the real game's, by 0.041. Train m12 against
         `farmer` from each m11 best on tier 1 alone; if it gains under two standard errors,
         both gate conditions hold (food margin has no head) and tier 2 goes in. Or merge
         tier 2 now and train m12 with its heads, which skips the gate's test of whether
         training alone closes it
+  - **Runs `m12_s0` to `m12_s2`,** from `m11_s0` to `m11_s2` best (`--init`, rate 0.003),
+    `farmer` alone in the field, 100 iterations at about 3.5 minutes each, stamp
+    9e42a0ee2ec44ca3, all three in 6 hours 45 minutes. Picks at iterations 99, 79 and 19.
+    Mean of three seeds (standard deviation between seeds), with m11 from its entry:
+
+    | Suite | m12 best | m12 last | m11 best | Yardstick |
+    |---|---|---|---|---|
+    | Field, drawn (100) | +0.669 (0.00) | +0.669 (0.01) | +0.671 (0.01) | +0.187 |
+    | Field, source (70) | +0.820 (0.01) | +0.824 (0.01) | +0.807 (0.01) | +0.428 |
+    | Field, client (100) | +0.754 (0.01) | +0.764 (0.01) | +0.757 (0.01) | +0.270 |
+    | Held out, drawn (100) | +0.715 (0.00) | +0.713 (0.01) | +0.711 (0.00) | +0.238 |
+    | Held out, source (20) | +0.851 (0.01) | +0.842 (0.00) | +0.842 (0.01) | +0.296 |
+    | Held out, client (100) | +0.834 (0.01) | +0.828 (0.01) | +0.823 (0.02) | +0.280 |
+    | Hard (64) | +0.555 (0.01) | +0.551 (0.00) | +0.556 (0.01) | +0.006 |
+    | Hard, the first 43 | +0.720 (0.01) | +0.719 (0.01) | +0.721 (0.00) | +0.251 |
+    | Hard, against `reactive` (21) | +0.217 (0.02) | +0.205 (0.01) | +0.217 (0.02) | -0.495 |
+
+    m12 is within 0.015 of m11 on every suite, a little higher on source and held out
+    client galaxies. On held
+    out drawn it loses 50.7 citizens a game and takes 34.0, where the same three m11 seeds
+    lose 63.4 and take 37.3
+  - `farmer` as the scored side against each pick, on the galaxies of the m11 round, gain
+    of m12 over m11 paired by galaxy (standard error):
+
+    | Model | `m*_s0` | `m*_s1` | `m*_s2` | Pooled gain |
+    |---|---|---|---|---|
+    | m12 best, drawn | -0.060 | -0.066 | -0.037 | +0.010 (0.006), 1.7 errors |
+    | m12 best, client | +0.043 | +0.017 | +0.060 | +0.013 (0.009), 1.4 errors |
+    | m11 best, drawn | -0.046 | -0.042 | -0.043 | |
+    | m11 best, client | +0.026 | +0.072 | +0.060 | |
+
+    `m12_s1` gains 2.3 errors drawn and 3.6 client; `m12_s0` and `m12_s2` gain nothing
+    either way. `settler` against m12 gains the same, +0.013 on both kinds. Pooled, m12
+    gains under two standard errors on both kinds and `farmer` still wins client galaxies
+    on every seed, so the first gate condition holds; food margin has no head, so the
+    second holds too. Tier 2 goes in
+  - [ ] Merge `tools-tier2` (c96e7b7) into fast-sim; its `Rules` and `Player` overrides
+        are here already, so only its learner heads are new. Then train m13 with the
+        tier 2 heads from each m12 best, against `farmer`
 - **Shorter runs** (Robert, 28 November 2026). m11 took about 20 hours for four seeds side by
   side: an iteration's 72 games are 95% of it (340 seconds on three workers, busy 96% of
   that), the update 8 seconds, and judging 800 seconds every ten iterations, 17% more. Its
