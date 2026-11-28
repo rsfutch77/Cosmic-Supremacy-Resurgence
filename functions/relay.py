@@ -5,8 +5,9 @@ relay.py: the player's door to a Firebase galaxy
                                          {'Authorization': 'Bearer ...'}, b'')
 
 Holds the admin credential so a launcher, which has no Google Cloud credential,
-can reach a Firebase galaxy over `HttpTurnStore`, the protocol `turn_server.py`
-answers on a LAN.
+can reach a Firebase galaxy over `HttpTurnStore`. It is the only way a player
+reaches a galaxy. `turn_server.py` answers the same protocol for tests, with no
+sign-in and no privacy.
 
 A turn blob never passes through: `/turn/<n>` redirects to a signed Cloud
 Storage URL. A submission does: the upload ticket names this relay's own route,
@@ -38,6 +39,8 @@ What it enforces:
     answers one
   * a past turn is replayed only as the caller's own civ's view, never the
     turn itself, and not from before the turn that civ was seated
+  * a turn's archive record is read only by a seated caller, as the lines
+    about its own civ (`own_archive`)
   * a coat of arms is uploaded only by an account seated on the galaxy, as a
     small PNG, and up to `ARMS_PER_UID` of them; it is shown to its owner at
     once and to anyone else only once the operator approves it
@@ -57,9 +60,9 @@ path. Instead:
   * nothing is seated here; the worker grants the request at the next boundary
 
 The galaxy document's `seats` maps Firebase uid to civ name. A uid with no seat
-is refused every write and every read of a submission or a note, and may read
-the galaxy's public face: the clock, the roster, a published turn, the list of
-who has submitted, and the archive.
+is refused every write and every read of a submission, a note or an archive
+record, and may read the galaxy's public face: the clock, the roster, a
+published turn, and the list of who has submitted.
 
 Three things write `seats`: a granted join (`joins.commit`), the operator with
 `server/dev_tools/seat_tool.py`, and, only on a galaxy with
@@ -111,6 +114,11 @@ PREFIX = os.environ.get('CS_RELAY_PREFIX', firebase_store.PREFIX)
 # Galaxy document fields this door never serves. `joined` holds uids, which
 # would expose the uid-to-civ mapping that `seats` is kept out of `/state` for.
 PRIVATE_FIELDS = (turn_store.JOINED_KEY,)
+
+# Archive record fields a seated player is served as they are.
+ARCHIVE_SHARED = ('turn', 'published', 'closed_at')
+# Archive record lists of civ names, served holding the caller's civ or empty.
+ARCHIVE_CIV_LISTS = ('submitted', 'missing', 'dropped', 'end_votes')
 
 # How long a warm instance serves `/state`, `/submissions` and `/turn` from a
 # galaxy document it has already read (see `hold_for`). Routes that check a
@@ -398,6 +406,25 @@ def forget_doc(store) -> None:
 def seat_of(doc: dict, uid: str):
     """The civ this uid plays, or None when it holds no seat."""
     return (doc.get('seats') or {}).get(uid)
+
+
+def own_archive(record: dict, civ: str, uid: str) -> dict:
+    """The lines of a turn's archive record that are about this civ.
+
+    The full record holds every joiner's uid, every civ's notes, scans, arms
+    and end votes, and is the referee's and the operator's alone.
+    """
+    out = {k: record[k] for k in ARCHIVE_SHARED if k in record}
+    for k in ARCHIVE_CIV_LISTS:
+        if k in record:
+            out[k] = [c for c in record[k] or () if c == civ]
+    if 'refused' in record:
+        mine = (record['refused'] or {}).get(civ)
+        out['refused'] = {civ: mine} if mine else {}
+    if 'joined' in record:
+        out['joined'] = [o for o in record['joined'] or ()
+                         if o.get('uid') == uid]
+    return out
 
 
 def unheld_civ(doc: dict, civ: str, turn: int):
@@ -1364,10 +1391,14 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             seat_or_refuse(store, doc, uid, civ)
             return _serve_submission(store, doc, turn, civ, headers)
         if len(parts) == 2 and parts[0] == 'archive':
+            # A seatless caller has no record, as for notes.
+            civ = seat_of(doc, uid)
+            if civ is None:
+                raise Refused(404, f'no archive for you on turn {parts[1]}')
             record = store.archive_record(_turn_number(parts[1]))
             if record is None:
                 raise Refused(404, f'no archive for turn {parts[1]}')
-            return _json(record)
+            return _json(own_archive(record, civ, uid))
         if len(parts) == 3 and parts[0] == 'note':
             turn, civ = _turn_number(parts[1]), parts[2]
             # A seatless caller has no note, as for submissions.
@@ -1396,7 +1427,7 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                 _own_scan(store, doc, uid, parts[1])))
         if parts and parts[0] == 'joins':
             # What is waiting on a galaxy is the worker's question
-            # (`turn_server.py` answers it on a LAN). Here it would tell a
+            # (`turn_server.py` answers it in tests). Here it would tell a
             # stranger who else is trying to join.
             raise Refused(403, 'what is waiting on this galaxy is the '
                                'worker\'s to read, and this door answers a '

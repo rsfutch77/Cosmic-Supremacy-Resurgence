@@ -113,8 +113,10 @@ the PNG the client uploads and serves it back as base64.
 
 Multiplayer state is separate. `server/turn_store.py` holds a galaxy's turn blobs
 and player submissions behind one interface with three implementations, a
-directory, HTTP to `turn_server.py`, and Firestore plus Cloud Storage. Its
-module docstring says which one a player gets and which one the referee gets.
+directory, HTTP to the relay (or to `turn_server.py`), and Firestore plus Cloud
+Storage. Its module docstring says which one a player gets and which one the
+referee gets. `turn_server.py` is for testing only: it has no sign-in and no
+privacy, and players reach a galaxy only through the relay.
 
 ## The three client EXEs
 

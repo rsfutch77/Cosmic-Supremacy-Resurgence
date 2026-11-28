@@ -513,11 +513,35 @@ def run(referee, galaxy, base, player_a, player_b, player_c, anonymous, ids):
     check('a turn with no note for them is not a refusal',
           player_b.note('Neighbor', 8), [])
 
-    print('the archive is readable and not writable')
-    record = {'turn': 7, 'published': 8, 'refused': {'Player.One': reasons}}
+    print('a player reads only their own lines of the archive')
+    record = {'turn': 7, 'published': 8, 'closed_at': 1700000000.0,
+              'submitted': ['DemoPlayer', 'Neighbor'], 'missing': ['Third'],
+              'dropped': [], 'ignored': ['Stranger'],
+              'refused': {'DemoPlayer': reasons, 'Neighbor': ['other']},
+              'joined': [{'uid': uid_a, 'key': uid_a, 'name': 'DemoPlayer',
+                          'outcome': 'granted'},
+                         {'uid': uid_b, 'key': uid_b, 'name': 'Neighbor',
+                          'outcome': 'granted'}],
+              'hash_in': 'aa', 'hash_submissions': {'DemoPlayer': 'bb'},
+              'scans': ['s1'], 'arms': {'Neighbor': [3]},
+              'end_votes': ['Neighbor']}
     referee.archive(7, record)
-    check('a player reads the archive record', player_a.archive_record(7),
-          record)
+    check('the referee still reads the whole record',
+          referee.archive_record(7), record)
+    check('a player reads their own lines', player_a.archive_record(7),
+          {'turn': 7, 'published': 8, 'closed_at': 1700000000.0,
+           'submitted': ['DemoPlayer'], 'missing': [], 'dropped': [],
+           'end_votes': [], 'refused': {'DemoPlayer': reasons},
+           'joined': [record['joined'][0]]})
+    mine_b = player_b.archive_record(7)
+    check('another player is served theirs',
+          (mine_b['refused'], mine_b['end_votes'],
+           [o['uid'] for o in mine_b['joined']]),
+          ({'Neighbor': ['other']}, ['Neighbor'], [uid_b]))
+    check('no uid but the caller\'s is served',
+          uid_a in json.dumps(mine_b), False)
+    check('a seatless caller is served no record',
+          player_c.archive_record(7), None)
 
     print('a seat the operator did not bind')
     refused = refusal(player_c.submit, 'Third', 8, MINE8)
