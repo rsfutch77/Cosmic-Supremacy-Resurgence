@@ -195,5 +195,48 @@ check("and the page is told it is disabled",
       [a["galaxies"]["rows"][0]["enabled"] for f, a in view.window.sent
        if "galaxies" in a], [False])
 
+print("\n8. the page opens the listed site pages and nothing else")
+import webbrowser
+opened = []
+real_open = webbrowser.open
+webbrowser.open = lambda url, *a, **k: opened.append(url)
+try:
+    bridge = W.Bridge(fresh())
+    for name in ("manual", "accessibility", "https://example.com", "../x", None):
+        bridge.open_site(name)
+    deadline = time.time() + 5
+    while len(opened) < 2 and time.time() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.2)
+finally:
+    webbrowser.open = real_open
+check("the manual and the statement open",
+      sorted(opened), sorted(L.SITE_PAGES.values()))
+check("every listed page is on the project's site",
+      all(u.startswith("https://cosmicresurgence.com/")
+          for u in L.SITE_PAGES.values()), True)
+
+
+print("\n9. each meaning colour reads on every row colour (WCAG 1.4.3)")
+
+
+def luminance(hexcolour):
+    out = []
+    for i in (1, 3, 5):
+        c = int(hexcolour[i:i + 2], 16) / 255
+        out.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
+
+
+def contrast(a, b):
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+ROWS = ("#2c3640", "#222c36", "#303e4c")   # app.css: .grow, even rows, hover
+weak = [(k, c, bg, round(contrast(c, bg), 2)) for k, c in W.ON_DARK.items()
+        for bg in ROWS if contrast(c, bg) < 4.5]
+check("no colour falls under 4.5:1", weak, [])
+
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))
 sys.exit(1 if fails else 0)

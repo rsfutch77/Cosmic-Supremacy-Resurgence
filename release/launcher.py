@@ -988,8 +988,14 @@ UNSTAMPED_MARK = "unstamped"    # packaged, but the stamp did not reach the bund
 # Where a launcher that is too old is told to go.
 UPDATE_URL = "https://cosmicresurgence.com/download_client.php.html"
 
+# The site pages the Play page links. The page can open these and nothing else.
+SITE_PAGES = {
+    "manual": "https://cosmicresurgence.com/wiki/manual.html",
+    "accessibility": "https://cosmicresurgence.com/support_accessibility.php.html",
+}
+
 # The news panel under the Play page's modes, edited with the website.
-NEWS_URL = "https://cosmicresurgence.com/launcher_news.json"
+NEWS_URL ="https://cosmicresurgence.com/launcher_news.json"
 NEWS_URL_ENV = "CS_LAUNCHER_NEWS"   # a checkout may name a stand-in
 NEWS_CHECK_FIRST_MS = 2_000
 NEWS_CHECK_EVERY_MS = 3600 * 1000

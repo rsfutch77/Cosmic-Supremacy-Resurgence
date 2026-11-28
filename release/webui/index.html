@@ -38,21 +38,26 @@
           <div id="modes"></div>
         </div>
         <div class="newsbox" id="news" hidden></div>
-        <div class="hint">Keep this window open while you play.</div>
+        <div class="hintrow">
+          <div class="hint">Keep this window open while you play.</div>
+          <div style="flex: 1"></div>
+          <button class="gbtn small" data-site="manual">Manual</button>
+          <button class="gbtn small" data-site="accessibility">Accessibility</button>
+        </div>
       </section>
 
       <section class="page" id="page-galaxies">
         <div class="hdr">Galaxies</div>
         <div class="toolbar">
-          <div class="source" id="games-status"></div>
+          <div class="source" id="games-status" role="status"></div>
           <div style="flex: 1"></div>
           <button class="gbtn small" data-act="refresh">Refresh</button>
         </div>
-        <div class="tablebox">
-          <div class="grid colhead" id="colhead"></div>
-          <div id="grows"></div>
+        <div class="tablebox" role="table" aria-label="Galaxies">
+          <div class="grid colhead" id="colhead" role="row"></div>
+          <div id="grows" role="rowgroup"></div>
         </div>
-        <div class="warnline" id="games-hint" hidden></div>
+        <div class="warnline" id="games-hint" role="status" hidden></div>
       </section>
 
       <section class="page" id="page-log">
@@ -62,13 +67,13 @@
           <button class="gbtn small" id="log-refs-btn" data-act="log_refs" hidden>Log History</button>
           <button class="gbtn small" data-act="send_log">Send Log</button>
         </div>
-        <pre class="logbox" id="log"></pre>
+        <pre class="logbox" id="log" role="log" aria-label="Launcher log" tabindex="0"></pre>
       </section>
 
       <div id="controls" hidden>
         <div class="hdr">Game</div>
         <div class="row">
-          <div class="turn" id="turn-label"></div>
+          <div class="turn" id="turn-label" aria-live="polite"></div>
           <div style="flex: 1"></div>
           <div class="btnrow" id="control-btns"></div>
         </div>
@@ -88,13 +93,13 @@
     <div class="status">
       <span id="st-build"></span>
       <a id="st-update" class="stlink" data-act="update" href="#" hidden></a>
-      <span><span class="dot" id="st-dot"></span><span id="st-text">starting…</span></span>
-      <span id="cap" hidden><span class="dot" id="cap-dot"></span><span id="cap-text"></span></span>
+      <span role="status"><span class="dot" id="st-dot"></span><span id="st-text">starting…</span></span>
+      <span id="cap" role="status" hidden><span class="dot" id="cap-dot"></span><span id="cap-text"></span></span>
     </div>
   </div>
 
   <div class="scrim" id="scrim">
-    <div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-text" tabindex="-1">
       <div class="dlg-top">
         <img src="art/WINDOWBORDERUPPERLEFT.png" width="35" height="39" alt="">
         <div class="dlg-title"><div id="dlg-title"></div></div>

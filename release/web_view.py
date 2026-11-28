@@ -28,10 +28,11 @@ PAGE_W, PAGE_H = 720, 540
 SCAN_W, SCAN_H = 420, 190       # the scan-pending window
 
 # The launcher's meaning colours (launcher.OK and the rest), mapped to ones
-# that read on the table's slate and on the status line's light blue.
-ON_DARK = {L.TEXT: "#e8eef2", L.DIM: "#93a6b5", L.FAINT: "#6b7d8c",
+# that read on the table's slate and on the status line's light blue. Each
+# holds 4.5:1 on every row colour, hovered included (WCAG 1.4.3).
+ON_DARK = {L.TEXT: "#e8eef2", L.DIM: "#aebdca", L.FAINT: "#9aa9b6",
            L.ACCENT: "#a3d8fe", L.OK: "#3ddc84", L.WARN: "#ffb020",
-           L.BAD: "#ff6b5e"}
+           L.BAD: "#ff8a80"}
 ON_LIGHT = {L.OK: "#17803d", L.WARN: "#9a5b00", L.BAD: "#b3261e"}
 ON_LIGHT_TEXT = "#0a1a33"
 
@@ -125,6 +126,15 @@ class Bridge:
 
     def log_refs(self):
         self._post(lambda app: app.show_log_refs())
+
+    def open_site(self, name):
+        """Open one of the site's pages in the browser. Only the names in
+        `launcher.SITE_PAGES` open anything."""
+        url = L.SITE_PAGES.get(str(name))
+        if url:
+            import webbrowser
+            threading.Thread(target=webbrowser.open, args=(url,), daemon=True,
+                             name="open-site").start()
 
     def resolve(self, pid, value, text=None):
         self._view.resolve(pid, value, text)
