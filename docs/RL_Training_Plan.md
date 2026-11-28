@@ -1496,6 +1496,15 @@ build or extend:
         both gate conditions hold (food margin has no head) and tier 2 goes in. Or merge
         tier 2 now and train m12 with its heads, which skips the gate's test of whether
         training alone closes it
+- **Shorter runs** (Robert, 28 November 2026). m11 took about 20 hours for four seeds side by
+  side: an iteration's 72 games are 95% of it (340 seconds on three workers, busy 96% of
+  that), the update 8 seconds, and judging 800 seconds every ten iterations, 17% more. Its
+  judged score rose about 0.01 from iteration 100 to 150. From m12 a run is three seeds of
+  100 iterations, judged every 20 (EVAL_EVERY), and a recorded game works out the reward's
+  dominance once a step instead of twice, with each civ's strength once, the build plan
+  counts colony targets without ranking them, and the battle checks skip ships in orbit
+  for the planets' radius. 24 recorded games return the same bytes as before in about 17%
+  less time, and the four `m11` best assessments replay unchanged
   - [ ] The colony head takes 30, the end of its list, most of the time; widen it (60, all
         targets) when tier 1 trains again
   - [ ] m11 loses more citizens than m10 and m9 on held out drawn galaxies while scoring

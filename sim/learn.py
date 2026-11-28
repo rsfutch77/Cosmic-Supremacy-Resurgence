@@ -83,7 +83,7 @@ LR_END = 0.1                        # the strategist's learning rate at the last
 GAMES = 72                          # per iteration
 LEAGUE_EVERY, LEAGUE_SIZE, LEAGUE_SHARE = 10, 8, 0.3
 RANDOM_SHARE = 0.5                  # seats outside the league given a random schedule, not a field strategy
-EVAL_EVERY = 10                     # iterations between evaluations
+EVAL_EVERY = 20                     # iterations between evaluations
 JUDGE_GALAXIES = 60                 # drawn galaxies per evaluation, seeds from JUDGE_SEED
 JUDGE_SEED = 1 << 30                # training draws seeds below this
 ASSESS_SEED = JUDGE_SEED + (1 << 20)    # assessment galaxies, which evaluation never plays
@@ -327,17 +327,24 @@ COACH = ('turn', 's_share', 't_share', 'g_share', 'd_me', 'd_them', 'pop_share',
          'home', 'their_homes', 'at_war', 'civs', 'bias')
 
 
-def coach_row(g, me):
+def coach_row(g, me, d=None, fleets=None):
+    """`d` and `fleets` are rw.dominance's answer and fleets this turn, when
+    the caller has them."""
     civs = sorted(g.homes)
-    d = rw.dominance(g, civs)
+    fleets = {} if fleets is None else fleets
+    if d is None:
+        d = rw.dominance(g, civs, fleets)
 
     def share(fn):
         vals = {c: fn(g, c) + 1 for c in civs}
         return vals[me] / sum(vals.values())
+
+    def strength(g, c):
+        return fleets[c] if c in fleets else rw.strength(g, c)
     pop = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) for c in civs}
     pl = {c: sum(1 for p in g.planets.values() if p.owner == c) for c in civs}
     rivals = [c for c in civs if c != me]
-    return np.array([g.turn / TURNS, share(rw.strength), share(rw.ground), share(rw.surge),
+    return np.array([g.turn / TURNS, share(strength), share(rw.ground), share(rw.surge),
                      d[me], max(d[c] for c in rivals),
                      (pop[me] + 1) / (sum(pop.values()) + len(civs)),
                      (pl[me] + 1) / (sum(pl.values()) + len(civs)),
@@ -415,8 +422,10 @@ def play(job, watch=None):
     start, fell = env.g.turn, None      # fell: the turn the learner held no planet
     for _t in range(turns):
         if record and env.g.turn % STRATEGY_EVERY == 0:
-            coach.append(coach_row(env.g, me))
-            phi.append(rw.dominance(env.g, civs)[me] if kind == 'margin' else
+            fleets = {}
+            d = rw.dominance(env.g, None, fleets)
+            coach.append(coach_row(env.g, me, d, fleets))
+            phi.append(d[me] if kind == 'margin' else
                        harm(pop, peak, rivals) if kind == 'aggressor' else 0.0)
         env.step({c: s.act(env.g) for c, s in sides.items()})
         if watch:

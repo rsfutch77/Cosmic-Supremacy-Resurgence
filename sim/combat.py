@@ -150,7 +150,7 @@ def battles(g):
         if not p.owner:
             continue
         here = [s for s in g.ships.values() if s.orbit == p.oid]
-        near = [s for s in g.ships.values() if inside(g, s, p)]
+        near = [s for s in g.ships.values() if not s.orbit and inside(g, s, p)]
         foes = [s for s in here + near if s.owner != p.owner and at_war(g, s.owner, p.owner)]
         if not foes:
             # The manual: a defence the attackers leave is repaired at once.
@@ -195,7 +195,7 @@ def space_battles(g):
         p = g.planets.get(s.orbit)
         if p is not None and p.owner:
             continue
-        if any(q.owner and inside(g, s, q) for q in g.planets.values()):
+        if not s.orbit and any(q.owner and inside(g, s, q) for q in g.planets.values()):
             continue
         key = s.orbit or tuple(round(c, 1) for c in s.pos)
         spots.setdefault(key, []).append(s)

@@ -615,7 +615,7 @@ class Player:
             if prod is not None and prod.kind == 'SHIP' and prod.item in g.designs:
                 k = kind_of(g.designs[prod.item])
                 building[k] = building.get(k, 0) + 1
-        targets = len(self.colony_targets(g, mine))
+        targets = self.colony_count(g)
         want = {
             'colony': min(self.colony_ships.get(posture, COLONY_SHIPS[posture]), targets),
             'scout': self.scouts_wanted(g),
@@ -768,6 +768,11 @@ class Player:
             return False
         self.probing.setdefault(t, g.turn)
         return True
+
+    def colony_count(self, g):
+        """How many planets colony_targets ranks, without ranking them."""
+        return sum(1 for oid, (owner, _pop, _turn) in self.seen_planets(g).items()
+                   if not owner and g.planets.get(oid) is not None and g.planets[oid].rates)
 
     def colony_targets(self, g, mine):
         seen = self.seen_planets(g)

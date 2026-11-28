@@ -179,22 +179,29 @@ def odds(attack, defence):
     return attack / (attack + defence) if attack > 0 else 0.0
 
 
-def capability(g, a, b, space=None, troops=None):
+def capability(g, a, b, space=None, troops=None, seen=None):
     """How much of civ b's population civ a could take: for each of b's
     planets, a's odds of winning its orbit with its fleet and surge against
     b's fleet and the planet's turrets, times its soldiers' odds against the
-    garrison, weighted by the planet's citizens."""
+    garrison, weighted by the planet's citizens. `seen` holds fleets and
+    defences already worked out this turn, and gains the ones worked out here."""
     space = space if space is not None else strength(g, a) + surge(g, a)
     troops = troops if troops is not None else (ground(g, a) if can_land(g, a) else 0.0)
     held = [p for p in g.planets.values() if p.owner == b]
     people = sum(len(p.citizens) for p in held)
     if not held or not space or not troops:
         return 0.0
-    fleet = strength(g, b)
+    seen = {} if seen is None else seen
+    if ('fleet', b) not in seen:
+        seen['fleet', b] = strength(g, b)
+    fleet = seen['fleet', b]
     taken = 0.0
     for p in held:
+        if p.oid not in seen:
+            seen[p.oid] = (planet_defence(g, p), garrison(g, p))
+        turrets, soldiers = seen[p.oid]
         weight = len(p.citizens) / people if people else 1 / len(held)
-        taken += weight * odds(space, fleet + planet_defence(g, p)) * odds(troops, garrison(g, p))
+        taken += weight * odds(space, fleet + turrets) * odds(troops, soldiers)
     return taken
 
 
@@ -207,32 +214,35 @@ def calibrated(c):
     return 1 / (1 + math.exp(-(THREAT_BIAS + THREAT_SLOPE * math.log(c / (1 - c)))))
 
 
-def threat(g, a, b, space=None, troops=None):
+def threat(g, a, b, space=None, troops=None, seen=None):
     """The share of civ b's citizens civ a would take within THREAT_TURNS at
     war, from its capability."""
-    return calibrated(capability(g, a, b, space, troops))
+    return calibrated(capability(g, a, b, space, troops, seen))
 
 
-def dominance(g, civs=None):
+def dominance(g, civs=None, fleets=None):
     """{civ: D} for the given civs: each civ's share of the galaxy's citizens
     times its security, the share of its citizens no rival takes, normalised so
     the civs' D sum to 1. A civ no rival can break, by fleet, turrets or
     garrison, keeps its whole share; a civ that can break its rivals lowers
-    theirs and so raises its own."""
+    theirs and so raises its own. `fleets` gains each living civ's strength."""
     everyone = list(g.civs)
     alive = {c for c in everyone if any(p.owner == c for p in g.planets.values())
              or any(x.owner == c for x in g.ships.values())}
     people = {c: sum(len(p.citizens) for p in g.planets.values() if p.owner == c) + EPSILON
               for c in everyone}
     total = sum(people[c] for c in alive) or 1.0
-    space = {c: strength(g, c) + surge(g, c) for c in alive}
+    seen = {('fleet', c): strength(g, c) for c in alive}
+    space = {c: seen['fleet', c] + surge(g, c) for c in alive}
     troops = {c: ground(g, c) if can_land(g, c) else 0.0 for c in alive}
+    if fleets is not None:
+        fleets.update((c, seen['fleet', c]) for c in alive)
     raw = {}
     for b in alive:
         secure = 1.0
         for a in alive:
             if a != b:
-                secure *= 1.0 - threat(g, a, b, space[a], troops[a])
+                secure *= 1.0 - threat(g, a, b, space[a], troops[a], seen)
         raw[b] = people[b] / total * secure
     norm = sum(raw.values()) or 1.0
     return {c: raw.get(c, 0.0) / norm for c in (civs or everyone)}
