@@ -1132,6 +1132,13 @@ SCAN_RETRY_AFTER = 30
 # What the turn readout says once the galaxy being followed has closed.
 GALAXY_ENDED_NOTE = "this galaxy has ended"
 
+# What the turn readout says when the game could not be opened on a turn.
+SERVE_FAILED_NOTE = "the game did not open; press Play to try again"
+
+# What the turn readout says while a game this launcher started holds the
+# client that the followed galaxy's turn needs.
+HELD_BY_GAME_NOTE = "a game is open; this galaxy's turn starts when you close it"
+
 # What the turn readout and the status line say while the turn loop cannot read
 # the galaxy's store: a connection or service problem, not the galaxy stopping.
 UNREACHABLE_NOTE = "cannot reach the galaxy, retrying"
@@ -1467,7 +1474,7 @@ def open_player_store(turn_store, spec: str, token=None):
     return turn_store.open_store(spec)
 
 
-def bind_multiplayer_paths(game_root: str, data_dir: str):
+def bind_multiplayer_paths(game_root: str, data_dir: str, log=None):
     """Point the turn machinery at the folders this player actually has.
 
     game_cycle and player_turn compute their paths from __file__ at import
@@ -1475,9 +1482,15 @@ def bind_multiplayer_paths(game_root: str, data_dir: str):
     clients and their working directory are rebound to the game folder, and
     turn output to the data directory where the stub server keeps its saves.
     In a checkout only the saves directory changes.
+
+    `log`, when given, takes game_cycle's lines (the client starting, coming
+    up or closing), which otherwise go to a stdout nobody reads.
     """
     import game_cycle as gc
     import player_turn
+
+    if log is not None:
+        gc.LOG_SINK = log
 
     gc.HERE = game_root
     gc.CLIENT_DIR = game_root
@@ -4370,6 +4383,22 @@ class Launcher:
         proc = self.replay_proc
         return proc is not None and proc.poll() is None
 
+    def local_game_open(self) -> bool:
+        """Whether a game this launcher started itself (Single Player,
+        Tutorial) is running."""
+        proc = getattr(self, "child", None)
+        return proc is not None and proc.poll() is None
+
+    def client_in_use(self) -> bool:
+        """Whether the turn loop must wait before serving, since serving
+        closes whatever runs on the client. Called from the loop's thread."""
+        return self.replay_open() or self.local_game_open()
+
+    def _held_note(self) -> str:
+        if self.replay_open():
+            return "the replay is open; your turn starts when it closes"
+        return HELD_BY_GAME_NOTE
+
     def on_replay(self, g):
         """Open the replay of one row's galaxy."""
         if self.replay_open():
@@ -4394,7 +4423,8 @@ class Launcher:
             self.warn("The replay opens for a galaxy you play in.")
             return
         _player_turn, turn_store = mods
-        bind_multiplayer_paths(self.game_root, self.data_dir)
+        bind_multiplayer_paths(self.game_root, self.data_dir,
+                               log=self.say_threadsafe)
         if store_wants_token(cfg) and not (self._email_ready()
                                           and self._guest_ready()):
             return
@@ -4718,7 +4748,8 @@ class Launcher:
             return
         player_turn, turn_store = mods
         # Before anything asks the modules for a path.
-        bind_multiplayer_paths(self.game_root, self.data_dir)
+        bind_multiplayer_paths(self.game_root, self.data_dir,
+                               log=self.say_threadsafe)
 
         # The turn loop needs a client that never computes a turn of its own,
         # not the single player one. Checked here, before the worker starts.
@@ -4868,7 +4899,7 @@ class Launcher:
                     send_now=self.mp_send_now,
                     reopen=self.mp_reopen,
                     check_now=self.mp_check_now,
-                    hold=self.replay_open,
+                    hold=self.client_in_use,
                     log=self.say_threadsafe)
             except BaseException as exc:            # noqa: BLE001
                 # A dead worker must say so. A relay refusal is said in the
@@ -5088,9 +5119,9 @@ class Launcher:
             if playing:
                 self.msgs.put(("__mp_played__", playing["id"], turn))
         elif kind in ("waiting", "overtaken", "lost", "done",
-                      "stopped", "failed"):
-            # The turn is over, however it ended, so nothing is still on its
-            # way.
+                      "stopped", "failed", "serve_failed"):
+            # The turn is over, however it ended, or its game never came up,
+            # so nothing is still on its way.
             self.mp_sending = False
             # Closing the window after this must not report the turn as
             # still sending (see `_watch_mp_client`).
@@ -5100,11 +5131,19 @@ class Launcher:
             # turn closes, so the orders are still on their way.
             self.mp_sending = True
             self.mp_retry_outage = facts.get("outage")
-        if kind in ("serving", "playing", "reopening"):
+        if kind == "playing":
+            # Captures start once the game is up. A game closed while it
+            # loads has nothing to send.
             self.mp_turn_open = True
         if kind == "serving":
             # A new turn: nothing of it has been captured yet.
             self.mp_capture = None
+            self.mp_turn_open = False
+        if kind == "serve_failed":
+            # The loop closes the game it could not load, so Play asks it to
+            # try again (`_take_turn_loop`).
+            self.mp_client_seen = False
+            self.mp_client_gone = True
 
         self.mp_note = {
             "serving": "starting your turn",
@@ -5113,10 +5152,11 @@ class Launcher:
             "submitted": "orders sent",
             "retrying": RETRYING_LEAD + outage_note(facts.get("outage")),
             "reopening": "opening the game again",
-            "held": "the replay is open; your turn starts when it closes",
+            "held": self._held_note() if kind == "held" else "",
             "waiting": "waiting for the next turn",
             "overtaken": "that turn closed without you",
             "lost": "that turn could not be sent",
+            "serve_failed": SERVE_FAILED_NOTE,
             "failed": f"stopped: {facts.get('error', 'unknown')}",
             "stopped": "stopped",
             "done": "finished",
@@ -5127,7 +5167,8 @@ class Launcher:
             self.mp_note = GALAXY_ENDED_NOTE
         # Set from the same kind as the note, so the two cannot come apart.
         self.mp_waiting = kind == "waiting"
-        if kind in ("submitted", "waiting", "failed", "stopped", "done"):
+        if kind in ("submitted", "waiting", "failed", "stopped", "done",
+                    "serve_failed", "held"):
             self.say_threadsafe(f"multiplayer: {self.mp_note} ({civ})")
 
     def stop_multiplayer(self, why: str = ""):
@@ -6118,7 +6159,14 @@ class Launcher:
             self.mp_client_gone = True
             # The last capture and submission run on the worker thread;
             # sending is shown until the loop reports the turn finished.
-            if self.mp_turn_open:
+            # A last capture the store already holds is not sent again, and
+            # the closed game can take no newer one.
+            capture = getattr(self, "mp_capture", None)
+            if self.mp_turn_open and capture and capture[0] == SENT:
+                self.mp_note = "orders sent"
+                self.say("multiplayer: the game has closed, your turn is "
+                         "already sent")
+            elif self.mp_turn_open:
                 self.mp_sending = True
                 self.say("multiplayer: the game has closed, sending your turn")
             else:
