@@ -1463,8 +1463,39 @@ build or extend:
     `settler` loses 0.093 more drawn and 0.130 more client against m11 than against m10,
     every seed lower on both. The first gate condition fails, so tier 2 waits: the tools
     were what m10 lacked, and the heuristic is the loser now, on both kinds of galaxy
-  - [ ] Next loser after m11: the heuristic, by 0.14 drawn and 0.09 client. A heuristic
+  - [x] Next loser after m11: the heuristic, by 0.14 drawn and 0.09 client. A heuristic
         round against the m11 picks, starting from `settler`
+  - **Heuristic rounds against m11.** `settler` with one lever changed, against `m11_s1`
+    best, 100 drawn and 100 client galaxies, gap over `settler` paired by galaxy (standard
+    error). The economy levers are `Rules` fields now (recruit, food margin, science share,
+    in every posture), as tier 2 gives them; the learner has no heads for them yet:
+
+    | Lever | Drawn gap | Client gap |
+    |---|---|---|
+    | Food margin 1.0 | +0.077 (0.011) | +0.095 (0.014) |
+    | Food margin 1.2 | +0.088 (0.010) | +0.112 (0.015) |
+    | Food margin 1.6 | +0.021 (0.013) | +0.023 (0.019) |
+    | Food margin 2.0 or 3.0, or recruit 0 | -0.79 | -0.90 |
+    | Food margin 0.4 | -0.337 (0.014) | -0.502 (0.026) |
+    | Recruit 99 | -0.016 (0.009) | +0.033 (0.013) |
+    | Science share 0.1 / 0.5 | -0.018 / -0.084 | -0.021 / -0.069 |
+    | Reach 25 or 100, arm odds 0.6 | within 0.006 | within 0.006 |
+    | War from 170 / 240 | -0.017 / -0.087 | -0.032 / -0.058 |
+    | Settle from 190 | -0.030 (0.009) | -0.042 (0.010) |
+    | Populous target / fleet guards | -0.053 / -0.065 | -0.021 / -0.009 |
+
+    Food margin 1.2 with recruit 99 or arm odds 0.6 adds nothing over food margin 1.2
+    alone. Against the other three picks food margin 1.2 gains +0.087 to +0.104 drawn and
+    +0.127 to +0.133 client; `settler` with it scores -0.045 drawn and +0.041 client over
+    the four. It is the preset `farmer`. At 2.0 and above, or with no recruitment, the
+    heuristic wins no game. Replaying the four `m11` best assessments with the new fields
+    changed none of 2216 games
+  - [ ] Next loser after the rounds is split: `farmer` loses drawn galaxies to m11 by
+        0.045 and wins client galaxies, the real game's, by 0.041. Train m12 against
+        `farmer` from each m11 best on tier 1 alone; if it gains under two standard errors,
+        both gate conditions hold (food margin has no head) and tier 2 goes in. Or merge
+        tier 2 now and train m12 with its heads, which skips the gate's test of whether
+        training alone closes it
   - [ ] The colony head takes 30, the end of its list, most of the time; widen it (60, all
         targets) when tier 1 trains again
   - [ ] m11 loses more citizens than m10 and m9 on held out drawn galaxies while scoring

@@ -19,7 +19,8 @@ rally (Player.guard).
 
 It can also change what a posture builds (`expand_builds`, `defend_builds`),
 how many colony ships it keeps in hand while expanding, how far settlers
-reach, and which of the rival's planets the mission takes (`target`).
+reach, which of the rival's planets the mission takes (`target`), and in
+every posture its recruitment, food margin and science share.
 """
 import math
 from dataclasses import dataclass
@@ -49,6 +50,9 @@ class Rules:
     colony_ships: int = None        # colony ships in hand while expanding; None keeps sg.COLONY_SHIPS
     expand_builds: tuple = None     # (facility, how many) while expanding; None keeps sg.BUILDS
     defend_builds: tuple = None     # (facility, how many) while defending; None keeps sg.BUILDS
+    recruit: int = None             # percent, every posture; None keeps sg.RECRUIT
+    food_margin: float = None       # every posture; None keeps sg.FOOD_MARGIN
+    science_share: float = None     # every posture; None keeps sg.SCIENCE_SHARE
 
 
 PRESETS = {
@@ -56,6 +60,8 @@ PRESETS = {
     'guarded': Rules(settle_from=160, threatened_posture='defend'),    # defends 160 to 200 and where threatened
     'settler': Rules(settle_from=160, threatened_posture='defend', colony_ships=30,
                      target='nearest', alarm_line='hulls'),     # guarded, with 30 colony ships in hand
+    'farmer': Rules(settle_from=160, threatened_posture='defend', colony_ships=30,
+                    target='nearest', alarm_line='hulls', food_margin=1.2),   # settler, farming for 1.2 surplus
 }
 
 
@@ -71,6 +77,9 @@ class Reactive:
         for posture, builds in (('expand', rules.expand_builds), ('defend', rules.defend_builds)):
             if builds is not None:
                 pl.builds[posture] = tuple(tuple(b) for b in builds)
+        for attr in ('recruit', 'food_margin', 'science_share'):
+            if getattr(rules, attr) is not None:
+                setattr(pl, attr, dict.fromkeys(sg.POSTURES, getattr(rules, attr)))
         self.alarmed = None     # the last turn a rival at war was in its systems
         self.read = 0           # news items already read
         self.threats = {}       # planet -> the last turn it was threatened

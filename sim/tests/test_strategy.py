@@ -197,9 +197,27 @@ def main():
     got = pl.colony_targets(g, mine)
     check('settlers that reach everywhere rank targets by their rates alone',
           [rates(o) for o in got], sorted((rates(o) for o in got), reverse=True))
+    jobs = lambda p, q: next((dict(o[2]) for o in p.steward_jobs(g, c, q) if o[0] == 'jobs'), q.jobs())
+    plain = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.science_share = {'expand': 0.9}
+    check('a higher science share puts more citizens on science',
+          jobs(pl, one).get(sg.ec.SCIENTIST, 0) > jobs(plain, one).get(sg.ec.SCIENTIST, 0))
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.food_margin = {'expand': 3.0}
+    check('a higher food margin puts more on farms',
+          jobs(pl, one).get(sg.ec.FARMER, 0) > jobs(plain, one).get(sg.ec.FARMER, 0))
+    pl = sg.Player(me, sg.Goals('expand', 'economy'))
+    pl.recruit = {'expand': 0}
+    check('no recruitment recruits none', [o for o in pl.steward_jobs(g, c, one) if o[0] == 'recruit'],
+          [] if one.recruit == 0 else [('recruit', one.oid, 0)])
     r = heuristic.Reactive(me, heuristic.Rules(colony_ships=30, settle_reach=80)).player
     check('the heuristic hands its colony ships and reach to the player',
           (r.colony_ships, r.settle_reach), ({'expand': 30}, 80))
+    r = heuristic.Reactive(me, heuristic.Rules(recruit=0, science_share=0.5)).player
+    check('and its recruitment and science share in every posture',
+          (r.recruit, r.science_share, r.food_margin),
+          (dict.fromkeys(sg.POSTURES, 0), dict.fromkeys(sg.POSTURES, 0.5), {}))
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

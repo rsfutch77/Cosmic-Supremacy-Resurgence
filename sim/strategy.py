@@ -176,6 +176,9 @@ class Player:
         self.builds = {}            # posture -> builds over BUILDS
         self.colony_ships = {}      # posture -> colony ships in hand over COLONY_SHIPS
         self.settle_reach = SETTLE_REACH
+        self.recruit = {}           # posture -> recruitment over RECRUIT
+        self.food_margin = {}       # posture -> food margin over FOOD_MARGIN
+        self.science_share = {}     # posture -> science share over SCIENCE_SHARE
 
     # -- what the civ can see --------------------------------------------
 
@@ -536,7 +539,7 @@ class Player:
         posture = self.postures.get(p.oid, self.goals.posture)
         pop = len(p.citizens)
         cap = od.RECRUIT_BASE + od.RECRUIT_CAMP * p.facilities.get(ec.MILITARY_CAMP, 0)
-        rate = min(RECRUIT[posture], cap)
+        rate = min(self.recruit.get(posture, RECRUIT[posture]), cap)
         if self.spare is not None and self.spare < 0:
             rate = 0                # a soldier the income cannot pay is lost to debt
         if p.recruit != rate:
@@ -545,13 +548,14 @@ class Player:
             return out
         eat = ec.FOOD_PER_CITIZEN + traits.value(c, 0)
         y = max(1, ec.farmer_yield(p, c))
-        farmers = min(pop, math.ceil(pop * eat * (1 + FOOD_MARGIN[posture]) / y))
+        farmers = min(pop, math.ceil(pop * eat * (1 + self.food_margin.get(posture, FOOD_MARGIN[posture])) / y))
         free = pop - farmers
         miners = min(free, MINERS.get(posture, 1)) if p.ore_rate and pop >= 6 else 0
         free -= miners
         bankers = free // 10 if (c.credits or 0) < LOW_CREDITS else 0
         free -= bankers
-        scientists = max(1, round(free * SCIENCE_SHARE[posture])) if p.rates[2] and free >= 2 else 0
+        share = self.science_share.get(posture, SCIENCE_SHARE[posture])
+        scientists = max(1, round(free * share)) if p.rates[2] and free >= 2 else 0
         jobs = {ec.FARMER: farmers, ec.MINER: miners, ec.BANKER: bankers,
                 ec.SCIENTIST: scientists, ec.WORKER: free - scientists}
         jobs = {j: n for j, n in jobs.items() if n}
