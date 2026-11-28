@@ -40,8 +40,10 @@ sys.path.insert(0, os.path.join(HERE, "dev_tools"))
 import save_parser as sp
 import inject_civ as icv
 import merge_orders
+import battle_reports
 import canonical
 import abandonment
+import end_vote
 import activity
 import fog
 import joins
@@ -161,7 +163,7 @@ def replays(recs) -> list:
 
 
 def apply_orders(blob: bytes, submissions, log=print, notes=None,
-                 arms=None, scans=None, served=None) -> bytes:
+                 arms=None, scans=None, served=None, blocks=None) -> bytes:
     """Take each player's orders out of the state they returned.
 
     submissions: [(civ_name, submitted_blob)]. Only changes on objects the
@@ -175,6 +177,8 @@ def apply_orders(blob: bytes, submissions, log=print, notes=None,
     `served` is an optional `{civ: blob}` naming the earlier copy of an opening
     turn a civ was served (`earlier_served`). A civ it leaves out was served
     `blob`. Each submission is judged against its own copy.
+    `blocks` is an optional `{civ: {sender civ}}` whose messages that civ is
+    not given (`turn_store.blocks_of`).
 
     Each submitting civ is marked active for the tick, so its Inactivity
     penalty does not grow.
@@ -197,7 +201,7 @@ def apply_orders(blob: bytes, submissions, log=print, notes=None,
         for copy, subs in groups:
             merged = merge_orders.merge(merged, subs, log=log, notes=notes,
                                         arms=arms, scans=scan_counts(scans),
-                                        served=copy)
+                                        served=copy, blocks=blocks)
         blob = with_scan_reports(merged, scans, log=log)
         blob = activity.mark_present(blob, [civ for civ, _sub in submissions],
                                      log=log)
@@ -420,14 +424,52 @@ def simulate_every_civ(blob: bytes, log=print) -> bytes:
     return mmg.fix_owner_ids(blob, log=lambda m: log(f"  referee:{m}"))
 
 
+def turn_seed(blob: bytes) -> int:
+    """The `rand()` seed for ticking this blob: from its turn and its
+    canonical hash, so a rerun of the same merge draws the same dice and no
+    player, who sees only a fogged view and their own orders, can work it out
+    beforehand."""
+    import hashlib
+    h = hashlib.sha256(b'cs-rand\0' + str(turn_of(blob)).encode() + b'\0'
+                       + canonical.canonical_hash(blob).encode())
+    return struct.unpack('<I', h.digest()[:4])[0]
+
+
+def seed_dice(seed: int, log=print):
+    """Write `seed` as the running client's `rand()` state. Returns the seed,
+    or None when no state was found or the write failed."""
+    import rand_state
+    try:
+        found = rand_state.seed(seed)
+    except (OSError, SystemExit) as exc:
+        log(f"  referee: WARNING the rand state was not seeded ({exc}); "
+            f"this turn's dice start as a fresh load's")
+        return None
+    if not found:
+        log("  referee: WARNING no rand state found in the client; this "
+            "turn's dice start as a fresh load's")
+        return None
+    log(f"  referee: dice seeded {seed:#010x} in {len(found)} thread(s)")
+    return seed
+
+
 def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
-         save_dir=None, log=print, check_save_path=True, scans=()) -> bytes:
+         save_dir=None, log=print, check_save_path=True, scans=(),
+         ungovern=True, seed=None, applied=None) -> bytes:
     """Advance the galaxy by `turns` turns and return the resulting blob.
 
     `save_dir` is the stub server's data directory, where the capture lands.
     The save path is checked before the client is launched, since the tick
     ends in a `SaveGame`. `scans`, [(civ, type, [target id])], are replayed
-    in the client before it advances (`replay_scans`).
+    in the client before it advances (`replay_scans`). `ungovern=False` skips
+    unlinking governors from unowned planets, for a test of a blob as it is.
+
+    `seed` is written over every client thread's `rand()` state after the
+    scans are replayed, so the turn's dice differ from turn to turn
+    (`rand_state.seed`). The scans are replayed unseeded, as they were
+    answered. When no state is found the turn ticks unseeded and says so.
+    `applied`, a dict, gets `seed` set to the seed the captured tick ran
+    with, or None.
 
     A capture is returned only at exactly the load turn plus `turns`. One past
     or short of it is ticked again from a fresh load, up to `TICK_ATTEMPTS`
@@ -444,6 +486,8 @@ def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
     # The engine writes back what it loads, so a ship repaired here is
     # readable by the merge from the next served turn on.
     blob = merge_orders.repair_donor_tails(blob, log=log)
+    if ungovern:
+        blob = merge_orders.ungovern_unowned(blob, log=log)
     blob = simulate_every_civ(blob, log=log)
     blob = stamp_for_a_holder(blob, log=log)
     work_dir = work_dir or os.path.join(HERE, "referee_work")
@@ -464,6 +508,9 @@ def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
         start = snap.turn
         want = start + turns
         replay_scans(snap, list(scans), log=log)
+        used = seed_dice(seed, log=log) if seed is not None else None
+        if applied is not None:
+            applied['seed'] = used
         log(f"  referee: galaxy up at turn {start}, advancing {turns}")
 
         # The referee runs from a checkout, so sys.executable is a real
@@ -489,7 +536,8 @@ def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
         got = turn_of(out)
         if got == want:
             log(f"  referee: turn {start} -> {got}, captured {len(out):,} bytes")
-            return out
+            # An ally given a shared battle report reads it as an outsider.
+            return battle_reports.for_outsiders(out, log=log)
         log(f"  referee: attempt {attempt} captured turn {got}, not {want}")
     raise SystemExit(f"refusing to publish: {TICK_ATTEMPTS} tick(s) of "
                      f"{turns} turn(s) did not end at turn {want}"
@@ -603,11 +651,12 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     log(f"  referee: closing turn {turn} with {len(taken)} submission(s)"
         + (f", {len(refused)} dropped" if refused else ""))
     arms = arms_of(store, [civ for civ, _sub in taken], log=log)
+    blocks = turn_store.blocks_of(store.state())
     scans = delivered_scans(store, turn)
     if scans:
         log(f"  referee: {len(scans)} scan(s) delivered this turn")
     merged = apply_orders(blob, taken, log=log, notes=notes, arms=arms,
-                          scans=scans, served=served)
+                          scans=scans, served=served, blocks=blocks)
 
     # Refusal notes are written before the tick, appended to any note the turn
     # already holds (such as a welcome note).
@@ -628,8 +677,9 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
         if not holds_a_planet(merged):
             return hold_empty(store, turn, early, log=log)
 
+    dice = {}
     nxt = tick(merged, turns=1, save_dir=save_dir, log=log,
-               scans=replays(scans))
+               scans=replays(scans), seed=turn_seed(merged), applied=dice)
     new_turn = turn_of(nxt)
     if new_turn <= turn:
         log(f"  referee: WARNING the tick produced turn {new_turn}, "
@@ -645,6 +695,7 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     else:
         joined = early
 
+    voted = sorted(c for c, v in merge_orders.end_votes(nxt).items() if v)
     held = views(nxt, [o['name'] for o in icv.owner_records(nxt)], log=log)
     store.publish(new_turn, nxt, views=published_views(nxt, held))
     joins.commit(store, turn, new_turn, joined, log=log)
@@ -675,15 +726,25 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
                           if civ in dict(taken)},
         # The coats of arms each civ could choose, for `verify_turn`.
         "arms": arms,
+        # Whose messages each civ refused, for `verify_turn`.
+        "blocks": {civ: sorted(s) for civ, s in blocks.items()},
         # The scans delivered and replayed, for `verify_turn`.
         "scans": [r['id'] for r in scans],
+        # The rand() seed the tick ran with, None when it ran unseeded, for
+        # `verify_turn`.
+        "rand_seed": dice.get('seed'),
         # The civs whose end-galaxy vote stands in the published turn, for
         # the operator page.
-        "end_votes": sorted(c for c, v in merge_orders.end_votes(nxt).items()
-                            if v),
+        "end_votes": voted,
     })
     log(f"  referee: published turn {new_turn}, "
         f"canonical {canonical.canonical_hash(nxt)[:16]}")
+    # The operator decides whether a galaxy ends; this only tells them.
+    try:
+        end_vote.check(store, new_turn, voted,
+                       send=end_vote.sender_for(store), log=log)
+    except Exception as exc:                                # noqa: BLE001
+        log(f"  end vote: WARNING not checked, {type(exc).__name__}: {exc}")
     return new_turn
 
 
@@ -738,6 +799,7 @@ def verify_turn(store: TurnStore, turn: int, recompute: bool = True,
     taken = [(civ, subs[civ]) for civ in sorted(rec.get("hash_submissions", {}))]
     log(f"  verify: recomputing turn {turn} with {len(taken)} submission(s)")
     arms = {civ: set(ids) for civ, ids in (rec.get("arms") or {}).items()}
+    blocks = {civ: set(s) for civ, s in (rec.get("blocks") or {}).items()}
     scans = delivered_scans(store, turn)
     if [r['id'] for r in scans] != rec.get("scans", []):
         log(f"  verify: turn {turn}'s delivered scans are not the ones that "
@@ -752,9 +814,10 @@ def verify_turn(store: TurnStore, turn: int, recompute: bool = True,
             return False
         served[civ] = copies[n]
     merged = apply_orders(blob, taken, log=log, arms=arms, scans=scans,
-                          served=served)
+                          served=served, blocks=blocks)
+    # The dice as the turn drew them; a turn closed before seeding has none.
     again = tick(merged, turns=1, save_dir=save_dir, log=log,
-                 scans=replays(scans))
+                 scans=replays(scans), seed=rec.get("rand_seed"))
     got = canonical.canonical_hash(again, version)
     same = got == rec["hash_out"]
     log(f"  verify: recomputation {'agrees' if same else 'DISAGREES'} "

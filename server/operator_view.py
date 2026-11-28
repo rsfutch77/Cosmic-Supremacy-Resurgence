@@ -11,7 +11,8 @@ tick ran and how late it was, the referee worker's heartbeat, the seat map, the
 civs that have voted to end the galaxy, and anything that looks wrong.
 
 The votes are the referee's `end_votes` in the newest archive record that has
-them, counted against the civs on the roster. Nothing acts on them.
+them, counted against the civs a player holds (`end_vote.voters`). The referee
+sends the operator a notice when they reach a majority (`end_vote.check`).
 
 The view never writes. Stores and directories are wrapped by `read_only`, which
 forwards only the names in an allowlist and raises `ReadOnlyError` for anything
@@ -47,6 +48,7 @@ for _d in (HERE, os.path.join(HERE, 'dev_tools')):
 
 import galaxy_directory
 import turn_store
+import end_vote
 
 # The reading half of the store interface. A new store method is refused until
 # added here. `submissions` is absent on purpose.
@@ -263,6 +265,8 @@ def galaxy_report(store, gid: str = None, name: str = None, status: str = None,
     reclaimed_of = getattr(turn_store, 'reclaimed_of', None)
     if reclaimed_of is not None:
         out['reclaimed'] = reclaimed_of(state) or {}
+    # Bots and reclaimed seats do not vote, so they are not counted.
+    out['voters'] = end_vote.voters(state)
 
     turn = state.get('turn')
     out['turn'] = turn
@@ -335,11 +339,13 @@ def galaxy_report(store, gid: str = None, name: str = None, status: str = None,
 
 def _end_votes(r: dict):
     """{turn, voted, of} from the newest closed turn whose record holds the
-    votes, `voted` being the roster's civs in roster order, or None."""
+    votes, `voted` being the voters in roster order, or None."""
     for row in r['history']:
         votes = row.get('end_votes')
         if votes is not None:
-            civs = [c['name'] for c in r['civs']]
+            civs = r.get('voters')
+            if civs is None:
+                civs = [c['name'] for c in r['civs']]
             return {'turn': row.get('published'), 'of': len(civs),
                     'voted': [c for c in civs if c in set(votes)]}
     return None

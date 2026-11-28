@@ -131,7 +131,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ['state']:
                 if not STORE.exists():
                     return self._fail(404, 'no galaxy in this store')
-                return self._json(STORE.state())
+                # Who blocks whom and the end-vote notice are the referee's.
+                return self._json({k: v for k, v in STORE.state().items()
+                                   if k not in turn_store.REFEREE_ONLY_KEYS})
             if len(parts) == 2 and parts[0] == 'turn':
                 n = int(parts[1])
                 if not STORE.has_turn(n):
