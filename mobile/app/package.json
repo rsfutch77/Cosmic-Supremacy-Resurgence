@@ -6,7 +6,8 @@
   "scripts": {
     "bundle": "py -3.14 ../bundle_app.py",
     "sync": "npm run bundle && npx cap sync android",
-    "apk": "npm run sync && cd android && gradlew.bat assembleDebug"
+    "apk": "npm run sync && cd android && .\\gradlew.bat assembleDebug",
+    "aab": "npm run sync && cd android && .\\gradlew.bat bundleRelease"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",

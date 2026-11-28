@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// The upload key and its passwords live outside the repo. The file holds
+// storeFile, storePassword, keyAlias and keyPassword; CS_UPLOAD_PROPERTIES
+// names another place for it. Without the file a release build is unsigned.
+def uploadProps = new Properties()
+def uploadFile = file(System.getenv('CS_UPLOAD_PROPERTIES')
+        ?: "${System.getProperty('user.home')}/.cs-companion/upload.properties")
+if (uploadFile.exists()) {
+    uploadFile.withInputStream { uploadProps.load(it) }
+}
+
 android {
     namespace = "com.cosmicresurgence.companion"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +26,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (uploadProps.storeFile) {
+            upload {
+                storeFile file(uploadProps.storeFile)
+                storePassword uploadProps.storePassword
+                keyAlias uploadProps.keyAlias
+                keyPassword uploadProps.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadProps.storeFile) {
+                signingConfig signingConfigs.upload
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
