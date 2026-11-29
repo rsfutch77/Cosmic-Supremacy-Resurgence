@@ -1538,7 +1538,8 @@ build or extend:
     the planet's cap), food margin (table, 0.4, 0.8 or 1.2), science share (table, 0.1,
     0.25 or 0.5) and the build mix (the table, or any posture's build list), each holding
     in every posture. `Player.recruit`, `food_margin` and `science_share` replace the
-    tables as `builds` does, and `Rules` gives the heuristic the same three.
+    tables as `builds` does, and `Rules` gives the heuristic the same three. Replaying the
+    three `m12` best assessments under tier 2 changed none of 1662 games
   - [ ] Train m13 with the tier 2 heads from each m12 best, against `farmer`
 - **Shorter runs** (Robert, 28 November 2026). m11 took about 20 hours for four seeds side by
   side: an iteration's 72 games are 95% of it (340 seconds on three workers, busy 96% of
