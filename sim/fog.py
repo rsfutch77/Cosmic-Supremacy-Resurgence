@@ -14,9 +14,14 @@ range at which a ship is seen to 40%, less the owner's cloaking trait; a
 system scan shows a system for 8 turns, and ships within twice the civ's best
 scanner range of its sun. Ships in a system where the civ owns a planet are
 taken to be seen; the client's planet scanning is not measured.
+
+`client_eyes` and `client_seen` are the client's own rule for which rival
+ships it draws, read from its code; `visible_ships` is the simulator's older
+approximation and differs from it.
 """
 import math
 
+from . import economy
 from . import tables as tb
 from . import traits
 
@@ -102,6 +107,100 @@ def update(g):
                 civ.watching[sid] = left - 1
         for sid in systems:
             look(g, civ_id, sid)
+
+
+# The client's sight. `0x542850` lists the eyes of the civ it plays as, and
+# `0x4DC6D0` marks each ship or fleet it reaches (`+0x18`).
+SCANNER_GRANT = 6               # research grant kind of a scanner part
+SCANNER_TRAIT = 13              # percent on a ship's scanner range
+CLOAK_TRAIT = 12                # percent added to the cloak's strength
+CLOAK = 60                      # percent of a range a cloak hides (0x516350)
+OLD_CLOAK = 75                  # below content version 150
+OLD_CLOAK_BEFORE = 150
+ALL_CLOAKED, PART_CLOAKED = 1, 2
+
+
+def best_scanner(civ):
+    """The range of the best scanner the civ has researched, with no trait:
+    each of its planets sees this far. Tech 0, which every civ starts with,
+    grants the Neutron Scanner."""
+    got = [tb.SCANNERS[oid].stat for t in (civ.completed or ())
+           for kind, oid, _v in traits.GRANTS.get(t, ()) if kind == SCANNER_GRANT]
+    return max(got, default=tb.SCANNERS[0].stat)
+
+
+def ship_scanner(g, ship):
+    """A ship's scanner range: its design's scanner, raised by the owner's
+    trait 13 and rounded half away from zero (0x5479C0)."""
+    d = g.designs.get(ship.design)
+    ids = d.parts.get('scanners') if d is not None else None
+    if not ids:
+        return 0
+    stat = tb.SCANNERS[ids[0]].stat
+    t = traits.value(g.civs.get(ship.owner), SCANNER_TRAIT)
+    return stat + economy.R(economy.f32(t * stat / 100)) if t else stat
+
+
+def groups(g):
+    """(oid, owner, position, [ships]) for each fleet and each ship in no
+    fleet: the objects the client draws in space."""
+    for f in g.fleets.values():
+        yield f.oid, f.owner, f.pos, [g.ships[i] for i in f.ships if i in g.ships]
+    for s in g.ships.values():
+        if not s.fleet or s.fleet not in g.fleets:
+            yield s.oid, s.owner, s.pos, [s]
+
+
+def cloaking(g, ships):
+    """0 when no ship carries a cloaking device, ALL_CLOAKED when all do and
+    PART_CLOAKED when some do (0x4D9A70)."""
+    n = sum(1 for s in ships if cloaked(g, s))
+    return 0 if not n else ALL_CLOAKED if n == len(ships) else PART_CLOAKED
+
+
+def cloak_share(g, owner):
+    """The share of an eye's range at which the owner's cloaked ships are
+    reached."""
+    if g.content_version < OLD_CLOAK_BEFORE:
+        hidden = OLD_CLOAK
+    else:
+        hidden = CLOAK + traits.value(g.civs.get(owner), CLOAK_TRAIT)
+    return economy.f32((100 - hidden) / 100)
+
+
+def client_eyes(g, civ_id, scanned=()):
+    """[(position, range, sees cloaks)]: each of the civ's planets at its best
+    scanner's range, each of its ships and fleets at the best scanner aboard,
+    and each sun in `scanned` (its live system scans) at twice the best range,
+    seeing cloaks. A team galaxy's teammates add their eyes too; that is not
+    modelled."""
+    civ = g.civs[civ_id]
+    best = best_scanner(civ)
+    eyes = [(p.pos, best, False) for p in g.planets.values() if p.owner == civ_id]
+    for _oid, owner, pos, ships in groups(g):
+        if owner == civ_id and ships:
+            eyes.append((pos, max(ship_scanner(g, s) for s in ships), False))
+    eyes += [(g.suns[sun], 2 * best, True) for sun in scanned if sun in g.suns]
+    return eyes
+
+
+def client_seen(g, civ_id, scanned=()):
+    """The ids of the fleets and fleetless ships of other civs the client
+    draws for this civ. An eye reaches what lies strictly inside its range; a
+    group whose every ship is cloaked only within the range times its owner's
+    cloak share, unless the eye sees cloaks."""
+    eyes = client_eyes(g, civ_id, scanned)
+    out = set()
+    for oid, owner, pos, ships in groups(g):
+        if owner == civ_id or not ships:
+            continue
+        share = cloak_share(g, owner) if cloaking(g, ships) == ALL_CLOAKED else 1.0
+        for at, reach, cloaks in eyes:
+            gap = economy.f32(math.dist(at, pos))
+            if gap < reach and (cloaks or share == 1.0 or gap < reach * share):
+                out.add(oid)
+                break
+    return out
 
 
 def visible_ships(g, civ_id):

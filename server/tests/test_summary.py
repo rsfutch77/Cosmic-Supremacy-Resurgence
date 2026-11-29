@@ -25,9 +25,11 @@ import save_parser as sp
 import fog
 import news
 import summary
+from sim import fog as sight
 from sim import load
 
 GALAXY = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'diplomacy', 'd9.b64')
+D4 = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'diplomacy', 'd4.b64')
 PASS, FAIL = [], []
 
 # The client's markup characters; none is left in a summary's text.
@@ -48,6 +50,11 @@ def quiet(_msg=''):
 
 OWN_FIELDS = ('turn', 'civ', 'credits', 'reputation', 'planets', 'ships',
               'recon', 'population')
+
+# What a ship in vicinity may carry: no size, design or destination, which
+# take a fleet or route scan.
+VICINITY_FIELDS = {'oid', 'kind', 'owner', 'stance', 'threat', 'location', 'near',
+                   'distance'}
 
 # Turn 110 and the engine's turn 111 of one game, with facilities building and
 # ships under way.
@@ -152,6 +159,14 @@ def main():
               True)
         check('an owned one names a civ of the galaxy',
               all(r['owner'] in names for r in scouted if 'owner' in r), True)
+        near = out['recon']['ships']
+        reached = sight.client_seen(galaxy, own.oid)
+        check('ships in vicinity are the rival groups the client\'s rule reaches',
+              sorted(r['oid'] for r in near), sorted(reached))
+        check('a rival shows only as a ship or a fleet, its owner, place and stance',
+              all(set(r) <= VICINITY_FIELDS for r in near), True)
+        check('a threat names the nearest of the civ\'s own and how far',
+              all('near' in r and r['distance'] >= 0 for r in near if r['threat']), True)
         check('the civ has scouted planets to list', bool(scouted), True)
         check('every planet the civ has seen and does not own is listed',
               len(scouted),
@@ -165,6 +180,19 @@ def main():
     check('its system is the planet\'s label without the place', hq['system_label'], '3/1/2')
     check('a system with no stored name reads as the client writes it',
           hq['system'], 'Unnamed')
+
+    print('\nships in vicinity on d4, from GoodGuy\'s view')
+    d4 = sp.load_any(D4)
+    rows = summary.summarize(sp.encode_save(fog.project(d4, 'GoodGuy', log=quiet)),
+                             'GoodGuy')['recon']['ships']
+    check('GoodGuy\'s ship by BadGuy\'s HQ sees the three ships in its orbit',
+          sorted(r['oid'] for r in rows), [663, 677, 678])
+    check('each reads as a BadGuy ship there',
+          {(r['kind'], r['owner'], r['location']) for r in rows},
+          {('Ship', 'BadGuy', "Orbiting BadGuy's HQ (3/1/2-1)")})
+    check('at peace, none is a threat', any(r['threat'] for r in rows), False)
+    check('nothing beyond what the list may carry',
+          all(set(r) <= VICINITY_FIELDS for r in rows), True)
 
     print('\nthe next turn, as the engine ticked it')
     before, after = sp.load_any(BEFORE), sp.load_any(AFTER)

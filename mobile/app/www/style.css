@@ -155,7 +155,9 @@ tr.mine td { background: var(--mine); }
 td img { height: 18px; vertical-align: middle; margin-right: 6px; image-rendering: pixelated; }
 
 /* The Planets and Ships lists. */
+.rows { margin-bottom: 14px; }
 .rows td { vertical-align: top; line-height: 1.3; }
+h2 + .status { margin: 0 0 14px; }
 .rows th { padding: 0; }
 .rows .sort {
   width: 100%;

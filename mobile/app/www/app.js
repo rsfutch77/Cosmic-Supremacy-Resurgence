@@ -482,7 +482,23 @@ function ships(s) {
 // included, as the client does.
 function recon(s) {
   const rows = s.recon?.planets || [];
+  const near = s.recon?.ships || [];
+  const threats = near.filter((r) => r.threat);
+  const kind = { name: 'Ship/Fleet', sort: (r) => r.kind,
+    cell: (r) => h('span', { class: r.stance === 'war' ? 'short' : null }, r.kind) };
+  const owner = { name: 'Owner', sort: (r) => r.owner.toLowerCase(), cell: (r) => r.owner };
   return h('div', {},
+    h('h2', {}, 'Ships In Vicinity'),
+    near.length
+      ? list('vicinity', [kind, owner,
+        { name: 'Location', sort: (r) => r.location, cell: (r) => r.location || '' }], near)
+      : h('p', { class: 'status' }, 'No other ships in scanner range.'),
+    h('h2', {}, 'Ships Posing A Threat'),
+    threats.length
+      ? list('threats', [kind, owner,
+        { name: 'Location', n: true, sort: (r) => r.distance,
+          cell: (r) => [r.near || '', sub(`${num(r.distance)} away`)] }], threats)
+      : h('p', { class: 'status' }, 'None in range.'),
     h('h2', {}, 'Scouted Planets'),
     rows.length
       ? list('recon', [

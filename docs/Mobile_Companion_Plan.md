@@ -77,9 +77,35 @@ sight counts too; a cloaked ship is reached only at a reduced range unless the e
 cloaks. The planet range and the cloak factor are the two values to pin down from the client
 before this ships.
 
+Both values are pinned, read from the client's code (29 November 2026), and the rule is
+`sim/fog.py`'s `client_seen`:
+
+- A planet sees as far as the best scanner its civ has researched, with no trait
+  (`0x542850` takes the last of `0x4A7EC0`'s list). Tech 0, which every civ starts with,
+  grants the Neutron Scanner's 30.
+- A ship or fleet sees as far as the best design scanner aboard, raised by its owner's trait
+  13 as a percent and rounded half away from zero (`0x5479C0`).
+- A live system scan sees twice the best researched range from its sun, cloaks included.
+- An eye reaches a rival group strictly inside its range (`0x4DC6D0`). A group whose every
+  ship carries a cloaking device is reached only inside the range times
+  `(100 - (60 + the owner's trait 12)) / 100`, or `(100 - 75) / 100` below content version
+  150 (`0x516350`); a partly cloaked fleet is reached at the full range.
+- The partners `0x540F30` adds are teammates in a team galaxy (setting `team` above 1), not
+  treaty partners. Team sight is not modelled; no live galaxy is a team galaxy.
+- A rival shows as "Ship" or "Fleet" with its owner and place. Its size and destination take
+  a fleet or route scan, so the list leaves them out.
+
 - [ ] **The sight rule in the summary code**, with a test that compares it with the client's
   seen byte (`+0x18`) on a Single Player capture: every ship the client marks seen is in the
   list, and no other.
+  - [x] `fog.client_seen`, used by `summary.py`, with `sim/tests/test_client_sight.py`: each
+    branch of the client's code on a small galaxy, and `d4`, where the client drew BadGuy's
+    ship 662 only after GoodGuy's system scan of sun 232 (Report, 20 November 2026).
+  - [ ] The capture comparison. It needs the running client: a Single Player galaxy with
+    rival ships near and far, cloaked and not, and each ship's `+0x18` read from memory.
+  - [ ] Live system scans as eyes. The view holds them as `SCSY` reports, whose layout is
+    not decoded and no save here holds one. Until then a ship only a system scan reaches
+    is left out of the list, which hides more than the client does, never less.
 
 If that slips, milestone 1 ships Recon with Scouted Planets only, and Ships In Vicinity
 follows.
@@ -466,7 +492,10 @@ must allow installs from an unknown source, and updates do not arrive on their o
      the population, since a phone has no tooltip), checked on the Pixel 8 with a 0.4.0
      debug build on The Sandbox's turn 251 (29 November 2026). The client's Space, Food,
      Production, Science and Resource columns are left out for width.
-   - [ ] Ships In Vicinity and Ships Posing A Threat.
+   - [ ] Ships In Vicinity (Ship/Fleet, Owner, Location) and Ships Posing A Threat (the
+     ships at war or neutral, with the nearest of the civ's planets and ships and the
+     distance) are built in 0.5.0 and tested on `d4`. Not yet checked on the phone, and
+     not done until the capture comparison above passes.
 7. Icons, in milestone 1 (Robert, 29 November 2026): the launcher icon and splash from the
    original game's art, and sharper icons for the page buttons and list rows (§3, App work).
 8. Upload the finished milestone to the internal track and invite the beta group. Builds

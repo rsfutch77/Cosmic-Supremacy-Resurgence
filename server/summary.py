@@ -12,7 +12,7 @@ standard library and the project's own parsers, never anything installed.
 Reads only the view it is given. A field the view does not hold is left out.
 The civ is always named: a view keeps the whole turn's player field, so it
 does not say whose view it is. The app knows its civ from `/_me`.
-Holds the Overview, the News, Planets, Ships and Recon's Scouted Planets.
+Holds the Overview, the News, Planets, Ships and Recon.
 Values the client works out on screen (maximum population, turns left, ETA)
 come from the simulator's formulas.
 """
@@ -33,6 +33,7 @@ import inject_civ                                               # noqa: E402
 import merge_orders                                             # noqa: E402
 import save_parser as sp                                        # noqa: E402
 from sim import economy                                         # noqa: E402
+from sim import fog                                             # noqa: E402
 from sim import load                                            # noqa: E402
 from sim import movement                                        # noqa: E402
 from sim import orders                                          # noqa: E402
@@ -41,7 +42,7 @@ from sim import state                                           # noqa: E402
 from sim import tables                                          # noqa: E402
 
 # Bumped when a field changes meaning, so a cached summary is rebuilt.
-VERSION = 4
+VERSION = 5
 
 # The client's Command column, by order kind; the target's name follows.
 COMMANDS = {1: 'Moving to', 2: 'Scouting', 3: 'Colonizing Planet', 4: 'Attacking',
@@ -50,6 +51,7 @@ UNNAMED = merge_orders.DEFAULT_SUN_NAME.decode()    # a system with no stored na
 WEALTH = 'Piling-Up-Wealth'
 SECTOR_SIZE = 200               # GSET's sectorsize when it does not read
 UNKNOWN_PLAYER = 'Unknown Player'   # the client's word for an owner it cannot name
+THREATS = ('war', 'neutral')    # stances whose ships Ships Posing A Threat lists
 
 # The client's text markup, as news and messages carry it.
 TOOLTIP = '\x07'    # \x07 shown \x07<tooltip>; <|clickable> marks a link
@@ -316,6 +318,36 @@ def _scouted(galaxy, own, places):
     return out
 
 
+def _in_vicinity(galaxy, own, places):
+    """Recon's Ships In Vicinity: each rival fleet or fleetless ship the
+    client's sight rule reaches. A rival shows as a ship or a fleet, with no
+    size or destination: those take a fleet or route scan. Live system scans
+    are not read yet, so ships only a system scan reaches are left out."""
+    seen = fog.client_seen(galaxy, own.oid)
+    mine = [(p.pos, places.named(p.oid)) for p in galaxy.civ_planets(own.oid)]
+    mine += [(pos, galaxy.fleets[oid].name if oid in galaxy.fleets else places.named(oid))
+             for oid, owner, pos, ships in fog.groups(galaxy) if owner == own.oid and ships]
+    out = []
+    for oid, owner, pos, ships in fog.groups(galaxy):
+        if oid not in seen:
+            continue
+        civ = galaxy.civs.get(owner)
+        stance = state.STANCES.get(own.stances.get(owner, 0), 'neutral')
+        row = {'oid': oid, 'kind': 'Fleet' if oid in galaxy.fleets else 'Ship',
+               'owner': civ.name if civ else UNKNOWN_PLAYER, 'stance': stance,
+               'threat': stance in THREATS}
+        orbit = ships[0].orbit
+        if orbit in galaxy.planets or orbit in galaxy.suns:
+            row['location'] = f'Orbiting {places.named(orbit)}'
+        else:
+            row['location'] = f'Near {places.named(movement.body_at(galaxy, pos))}'
+        if row['threat'] and mine:
+            gap, name = min((math.dist(at, pos), name) for at, name in mine)
+            row['near'], row['distance'] = name, round(gap)
+        out.append(row)
+    return out
+
+
 def summarize(wire, civ: str) -> dict:
     """`civ`'s summary of a view in the wire form (base64 of size and zlib)."""
     blob = turn_store.decode_capped(wire)
@@ -331,7 +363,8 @@ def summarize(wire, civ: str) -> dict:
         'reputation': round(own.reputation, 2),
         'planets': _planets(galaxy, own, places),
         'ships': _ships(galaxy, own, places),
-        'recon': {'planets': _scouted(galaxy, own, places)},
+        'recon': {'planets': _scouted(galaxy, own, places),
+                  'ships': _in_vicinity(galaxy, own, places)},
         'population': _population(galaxy, own),
     }
     if own.credits is not None:
