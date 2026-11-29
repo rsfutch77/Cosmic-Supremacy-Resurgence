@@ -498,16 +498,23 @@ GA_MEASUREMENT_ID = "G-K0M04EEN4W"     # the "Cosmic Resurgence" web stream
 CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE",
                    "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT",
                    "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"]
+# Only these hosts load the tag, so local previews and test runs count nothing.
+ANALYTICS_HOSTS = ["cosmicresurgence.com", "www.cosmicresurgence.com"]
 ANALYTICS_MARK = "gtag('config'"
-ANALYTICS = """<script async src="https://www.googletagmanager.com/gtag/js?id={id}"></script>
-<script>
-window.dataLayer = window.dataLayer || [];
-function gtag(){{dataLayer.push(arguments);}}
-gtag('consent', 'default', {{ad_storage: 'denied', ad_user_data: 'denied',
-  ad_personalization: 'denied', analytics_storage: 'granted'}});
-gtag('consent', 'default', {{analytics_storage: 'denied', region: {regions}}});
-gtag('js', new Date());
-gtag('config', '{id}');
+ANALYTICS = """<script>
+if ({hosts}.indexOf(location.hostname) !== -1) {{
+  var ga = document.createElement('script');
+  ga.async = true;
+  ga.src = 'https://www.googletagmanager.com/gtag/js?id={id}';
+  document.head.appendChild(ga);
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () {{ dataLayer.push(arguments); }};
+  gtag('consent', 'default', {{ad_storage: 'denied', ad_user_data: 'denied',
+    ad_personalization: 'denied', analytics_storage: 'granted'}});
+  gtag('consent', 'default', {{analytics_storage: 'denied', region: {regions}}});
+  gtag('js', new Date());
+  gtag('config', '{id}');
+}}
 </script>
 """
 
@@ -519,7 +526,8 @@ def analytics(html):
     m = re.search(r"</head>", html, re.I)
     if not m:
         return html
-    tag = ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS))
+    tag = ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS),
+                           hosts=json.dumps(ANALYTICS_HOSTS))
     return html[:m.start()] + tag + html[m.start():]
 
 
