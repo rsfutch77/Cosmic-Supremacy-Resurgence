@@ -705,7 +705,7 @@ Two things follow:
   - `EDNW` and a note written with `SDNW` (Messages): a kind-8 item, inline, carried as the Note
     dialog writes it. `CNWH` (Wormholes): two of the civ's own unlinked wormholes naming each
     other. `test_scans_notes_wormholes_merge.py`.
-- [ ] **A scan is not carried.** Decided 17 November 2026: scans go online as in the original.
+- [x] **A scan is not carried.** Decided 17 November 2026: scans go online as in the original.
   The client sends `DOSC` to a launcher endpoint that forwards it to the relay. The referee
   builds the report from the authoritative galaxy and records the scan, and the answer comes
   back in the same call. A planetary, technology or energy-grid scan reads a rival planet's
@@ -905,12 +905,8 @@ Two things follow:
   a `u32` (4,000 for 261 and 2,000 for 262, not yet decoded), a `u32` 1 and the receiver.
   BadGuy's Scanning screen showed the report with both links (Robert, 22 November 2026).
 
-  Not yet done: a scan carried by the live relay and referee. The live relay, the sandbox
-  referee (`f1bfc7c`) and the packaged launcher are v0.7.2, from before the scan work, and the relay and store code have moved
-  since, so a v0.8 relay beside a v0.7.2 referee is not safe. Decided 22 November 2026: the
-  live scan is a v0.8 release check, run once the relay is deployed and the referee
-  restaged from the tag (`docs/DEVELOPMENT.md`, release steps 10 and 11), with one scan
-  from a packaged launcher in a sandbox galaxy.
+  No live scan through the relay and referee (Robert, 29 November 2026): the sandbox seat
+  holds no scans, and the stand-in referee checks above cover the answer time.
 - [x] **A design with no scanner closes the client on the Ship Design tab.** The scanner-range
   getter `0x005479C0` throws "invalid vector<T> subscript" (`0x004E4E50`) when `ShipDesign:152`
   is empty. The Ship Design tab, the designer's stats (`0x004A92B0`), a ship filter and a

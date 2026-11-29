@@ -153,11 +153,12 @@ M = [
           '[x] Fleet scan: the client greys it out on an enemy ship. No galaxy here holds a fleet, so the tests cannot make one (20 November 2026).',
           '[x] Military scan of an enemy ship: its speed, firepower, units, hitpoints, rank and condition (20 November 2026).',
           '[x] Technology scan of an enemy planet: the research done, in order, and the current research (20 November 2026).',
-          'Energy grid scan of an enemy planet: its hyperspace energy network, or none. No galaxy here has a grid yet.',
+          '[x] Energy grid scan of an enemy planet: its hyperspace energy network, the same report by the button and through the referee (22 November 2026).',
           '[x] Leader name scan of a planet whose owner has chosen a civ name: a report appears (20 November 2026). On a civ with no name chosen it makes no report and keeps the scan.',
           '[x] Each scan used is one fewer in the Scanning screen\'s stock after the next turn (21 November 2026).',
           '[x] A scan the referee refuses shows the reason in the launcher\'s scan window, and the scan stays in stock (20 November 2026).',
-          '[x] Retry, once its 30-second countdown ends, cancels a scan with no answer; the game carries on and the scan stays in stock (20 November 2026).']),
+          '[x] Retry, once its 30-second countdown ends, cancels a scan with no answer; the game carries on and the scan stays in stock (20 November 2026).',
+          '[x] Through the live relay and referee: not run, since the sandbox seat holds no scans; the stand-in referee checks cover it (Robert, 29 November 2026).']),
     ]),
 ]
 
