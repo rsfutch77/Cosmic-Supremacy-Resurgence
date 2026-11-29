@@ -47,7 +47,12 @@ def quiet(_msg=''):
 
 
 OWN_FIELDS = ('turn', 'civ', 'credits', 'reputation', 'planets', 'ships',
-              'fleets', 'population')
+              'population')
+
+# Turn 110 and the engine's turn 111 of one game, with facilities building and
+# ships under way.
+BEFORE = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'admirals', 'a0.b64')
+AFTER = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'admirals', 'a3.b64')
 
 
 def main():
@@ -118,6 +123,54 @@ def main():
                   for n in items or [] for ch in MARKUP), False)
         check('no title keeps a link marker',
               any('|clickable' in n['title'] for n in items or []), False)
+
+        rows = out['planets']
+        check('every planet the civ owns is listed once',
+              sorted(r['oid'] for r in rows),
+              sorted(p.oid for p in galaxy.civ_planets(own.oid)))
+        check('every planet has a label and a system',
+              all(r['label'] and r['system'] and r['system_label'] for r in rows), True)
+        check('no planet holds more citizens than its maximum',
+              all(r['citizens'] <= r['max'] for r in rows if 'max' in r), True)
+        ships = out['ships']
+        check('every ship the civ owns is counted once',
+              sum(r['ships'] for r in ships), len(galaxy.civ_ships(own.oid)))
+        check('every ship row says where it is',
+              all(r.get('location') for r in ships), True)
+
+    print('\nplace labels as the client writes them')
+    whole = summary.summarize(sp.encode_save(blob), 'BadGuy')
+    hq = next(r for r in whole['planets'] if r['name'] == "BadGuy's HQ")
+    check("BadGuy's HQ reads as its news does, (3/1/2-1)", hq['label'], '3/1/2-1')
+    check('its system is the planet\'s label without the place', hq['system_label'], '3/1/2')
+    check('a system with no stored name reads as the client writes it',
+          hq['system'], 'Unnamed')
+
+    print('\nthe next turn, as the engine ticked it')
+    before, after = sp.load_any(BEFORE), sp.load_any(AFTER)
+    for civ in ('GoodGuy', 'BadGuy'):
+        a = summary.summarize(sp.encode_save(before), civ)
+        b = summary.summarize(sp.encode_save(after), civ)
+        later = {r['oid']: r.get('production') for r in b['planets']}
+        building = [(r['production'], later.get(r['oid'])) for r in a['planets']
+                    if r.get('production', {}).get('kind') == 'FCLT']
+        if building:
+            check(f'{civ}: each build gains its production a turn',
+                  [n['progress'] - p['progress'] for p, n in building],
+                  [p['per_turn'] for p, _n in building])
+            check(f'{civ}: and has a turn fewer left, or the same',
+                  all(p['turns'] - n['turns'] in (0, 1) for p, n in building), True)
+        etas = {r['oid']: r.get('eta') for r in b['ships']}
+        moving = [(r['eta'], etas.get(r['oid'])) for r in a['ships'] if r.get('eta')]
+        check(f'{civ}: each ship under way arrives a turn sooner',
+              [x - y for x, y in moving], [1] * len(moving))
+    g0, g1 = load.load(before), load.load(after)
+    rows = summary.summarize(sp.encode_save(before), 'GoodGuy')['ships']
+    for r in rows:
+        if r.get('eta') and not r['fleet']:
+            gone = g1.ships[r['oid']].order.progress - g0.ships[r['oid']].order.progress
+            check(f'{r["name"]}: its speed is the distance the engine moved it',
+                  round(gone, 1), r['speed'])
 
     print('\nthe civ asked for')
     view = fog.project(blob, 'GoodGuy', log=quiet)

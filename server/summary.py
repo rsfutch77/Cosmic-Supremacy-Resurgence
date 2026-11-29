@@ -12,9 +12,12 @@ standard library and the project's own parsers, never anything installed.
 Reads only the view it is given. A field the view does not hold is left out.
 The civ is always named: a view keeps the whole turn's player field, so it
 does not say whose view it is. The app knows its civ from `/_me`.
-Holds the Overview and the News; Planets, Ships and Recon come next.
+Holds the Overview, the News, Planets and Ships; Recon comes next. Values the
+client works out on screen (maximum population, turns left, ETA) come from
+the simulator's formulas.
 """
 import json
+import math
 import os
 import sys
 
@@ -27,11 +30,25 @@ for _d in (HERE, os.path.join(HERE, 'dev_tools'), ROOT):
 import turn_store                                               # noqa: E402
 import news                                                     # noqa: E402
 import inject_civ                                               # noqa: E402
+import merge_orders                                             # noqa: E402
+import save_parser as sp                                        # noqa: E402
+from sim import economy                                         # noqa: E402
 from sim import load                                            # noqa: E402
+from sim import movement                                        # noqa: E402
+from sim import orders                                          # noqa: E402
+from sim import scans                                           # noqa: E402
 from sim import state                                           # noqa: E402
+from sim import tables                                          # noqa: E402
 
 # Bumped when a field changes meaning, so a cached summary is rebuilt.
-VERSION = 2
+VERSION = 3
+
+# The client's Command column, by order kind; the target's name follows.
+COMMANDS = {1: 'Moving to', 2: 'Scouting', 3: 'Colonizing Planet', 4: 'Attacking',
+            5: 'Conquering Planet', 6: 'Bio-bombing Planet'}
+UNNAMED = merge_orders.DEFAULT_SUN_NAME.decode()    # what the client shows for a system with no name
+WEALTH = 'Piling-Up-Wealth'
+SECTOR_SIZE = 200               # GSET's sectorsize when it does not read
 
 # The client's text markup, as news and messages carry it.
 TOOLTIP = '\x07'    # \x07 shown \x07<tooltip>; <|clickable> marks a link
@@ -121,6 +138,164 @@ def _scores(blob, own):
     return sorted(out, key=lambda r: -r['score'])
 
 
+def _sector_size(blob):
+    """The galaxy's sector size, which the client's place labels divide by."""
+    gset = next((s for s in sp.flatten(sp.parse_blob(blob)) if s.tag == b'GSET'), None)
+    got = sp.parse_gset(blob, gset).get('sectorsize', {}).get('value') if gset else None
+    return got if isinstance(got, int) and got > 0 else SECTOR_SIZE
+
+
+class Places:
+    """Names and labels as the client writes them: a planet is `(3/1/2-1)`,
+    each coordinate's sector then its place in the system, and a system is
+    `(3/1/2)`."""
+
+    def __init__(self, galaxy, sector):
+        self.g = galaxy
+        self.sector = sector
+
+    def _sectors(self, pos):
+        return '/'.join(str(int(c // self.sector)) for c in pos)
+
+    def system(self, sun):
+        return self.g.system_names.get(sun) or UNNAMED
+
+    def system_label(self, sun):
+        return self._sectors(self.g.suns[sun]) if sun in self.g.suns else ''
+
+    def planet_label(self, oid):
+        p = self.g.planets[oid]
+        row = self.g.system_planets.get(p.system, [])
+        at = row.index(oid) + 1 if oid in row else 0
+        return f'{self._sectors(p.pos)}-{at}'
+
+    def named(self, oid):
+        """A planet, system, fleet or ship as a command or location names it."""
+        g = self.g
+        if oid in g.planets:
+            name = g.planets[oid].name
+            label = f'({self.planet_label(oid)})'
+            return f'{name} {label}' if name else label
+        if oid in g.suns:
+            return f'{self.system(oid)} ({self.system_label(oid)})'
+        if oid in g.fleets:
+            return g.fleets[oid].name
+        if oid in g.ships:
+            d = g.designs.get(g.ships[oid].design)
+            return d.name if d else None
+        return None
+
+    def nearest_system(self, pos):
+        return min(self.g.suns, key=lambda s: math.dist(self.g.suns[s], pos), default=None)
+
+
+def _item(galaxy, prod):
+    """The name of what a planet is building."""
+    if prod.kind == 'FCLT' and prod.item is not None and prod.item < len(tables.FACILITIES):
+        return tables.FACILITIES[prod.item].name
+    if prod.kind == 'SHIP' and prod.item in galaxy.designs:
+        return galaxy.designs[prod.item].name
+    if prod.kind == 'SCAN' and prod.item in scans.SCANS:
+        return f'{scans.SCANS[prod.item][0].title()} Scan'
+    return None
+
+
+def _building(galaxy, p, own, corruption, share):
+    """What the planet produces and how far along it is, or None."""
+    prod = p.production
+    if prod is None:
+        return None
+    if prod.kind == 'WLTH':
+        return {'kind': prod.kind, 'item': WEALTH}
+    out = {'kind': prod.kind, 'progress': prod.progress}
+    name = _item(galaxy, prod)
+    if name is not None:
+        out['item'] = name
+    cost = orders.cost_of(galaxy, p)
+    if cost is None:
+        return out
+    out['cost'] = cost
+    made = economy.production(p, own, corruption, share) if p.rates else 0
+    out['per_turn'] = made
+    if prod.hurried or prod.progress >= cost:
+        out['turns'] = 1
+    elif made > 0:
+        out['turns'] = math.ceil((cost - prod.progress) / made)
+    return out
+
+
+def _planets(galaxy, own, places):
+    """The civ's planets, in the order the view holds them."""
+    owned = galaxy.civ_planets(own.oid)
+    working = sum(1 for p in owned if p.food is not None and p.rates)
+    bonus = economy.space_bonus(own)
+    empire = economy.empire_corruption(working, own.reputation)
+    share = economy.idle_share(galaxy.turn, own.active_turn)
+    out = []
+    for p in owned:
+        row = {'oid': p.oid, 'name': p.name, 'label': places.planet_label(p.oid),
+               'system': places.system(p.system),
+               'system_label': places.system_label(p.system),
+               'citizens': len(p.citizens), 'military': len(p.military)}
+        if p.founded is not None:
+            row['founded'] = p.founded
+        if p.base_space is not None:
+            row['max'] = economy.max_pop(p, bonus)
+            corruption = economy.corruption_of(p, own, bonus, empire)
+        else:
+            corruption = 0
+        building = _building(galaxy, p, own, corruption, share)
+        if building is not None:
+            row['production'] = building
+        out.append(row)
+    return out
+
+
+def _vessel(galaxy, own, places, oid, name, members, orbit, order, pos, fleet):
+    """One row of the Ships page: a fleet or a lone ship."""
+    row = {'oid': oid, 'name': name or '', 'fleet': fleet, 'ships': len(members)}
+    if members:
+        row['condition'] = round(100 * sum(s.condition for s in members) / len(members))
+        row['speed'] = round(min(movement.speed(galaxy, s) for s in members), 1)
+        row['crew'] = sum(len(s.crew) for s in members)
+        row['crew_needed'] = sum(movement.crew_needed(galaxy.designs.get(s.design), own)
+                                 for s in members)
+    if orbit in galaxy.planets:
+        row['location'] = f'Orbiting {places.named(orbit)}'
+    else:
+        sun = places.nearest_system(pos)
+        if sun is not None:
+            row['location'] = f'Near {places.named(sun)}'
+    if order is not None and order.kind in COMMANDS:
+        # A moving ship's order drops its target id; the point it flies to remains.
+        target = places.named(order.ref) if order.ref else None
+        if target is None and order.target is not None:
+            target = places.named(movement.body_at(galaxy, order.target))
+        row['command'] = f'{COMMANDS[order.kind]} {target}' if target else COMMANDS[order.kind]
+        left = sum(length for *_e, length in order.legs) - order.progress
+        if order.legs and left > 0 and row.get('speed', 0) > 0:
+            row['eta'] = math.ceil(left / row['speed'])
+    return row
+
+
+def _ships(galaxy, own, places):
+    """The civ's fleets, then its ships in no fleet, as the Ships page lists them."""
+    out = []
+    for f in galaxy.fleets.values():
+        if f.owner != own.oid:
+            continue
+        members = [galaxy.ships[i] for i in f.ships if i in galaxy.ships]
+        out.append(_vessel(galaxy, own, places, f.oid, f.name, members, f.orbit,
+                           f.order, f.pos, True))
+    for s in galaxy.civ_ships(own.oid):
+        if s.fleet and s.fleet in galaxy.fleets:
+            continue
+        d = galaxy.designs.get(s.design)
+        out.append(_vessel(galaxy, own, places, s.oid, d.name if d else '', [s],
+                           s.orbit, s.order, s.pos, False))
+    return out
+
+
 def summarize(wire, civ: str) -> dict:
     """`civ`'s summary of a view in the wire form (base64 of size and zlib)."""
     blob = turn_store.decode_capped(wire)
@@ -128,15 +303,14 @@ def summarize(wire, civ: str) -> dict:
     own = next((c for c in galaxy.civs.values() if c.name == civ), None)
     if own is None:
         raise ValueError(f'the view holds no civ {civ!r}')
-    planets = galaxy.civ_planets(own.oid)
+    places = Places(galaxy, _sector_size(blob))
     out = {
         'version': VERSION,
         'turn': galaxy.turn,
         'civ': own.name,
         'reputation': round(own.reputation, 2),
-        'planets': len(planets),
-        'ships': len(galaxy.civ_ships(own.oid)),
-        'fleets': sum(1 for f in galaxy.fleets.values() if f.owner == own.oid),
+        'planets': _planets(galaxy, own, places),
+        'ships': _ships(galaxy, own, places),
         'population': _population(galaxy, own),
     }
     if own.credits is not None:

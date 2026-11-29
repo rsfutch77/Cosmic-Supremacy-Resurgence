@@ -583,6 +583,12 @@ def income_after(gross, corruption, share):
     return net - percent_cut(net, f32(idle_percent(share) * IDLE_INCOME_SHARE))
 
 
+def production(p, civ, corruption, share):
+    """Production points the planet's workers make a turn."""
+    return after_idle(corrupted(p.jobs().get(WORKER, 0) * worker_yield(p, civ),
+                                corruption), share)
+
+
 def work(p, civ, corruption, share, g=None):
     """Production, mining and the planet's income, before its people grow.
     Returns the planet's credits net of the upkeep of the facilities it had
@@ -590,8 +596,7 @@ def work(p, civ, corruption, share, g=None):
     jobs = p.jobs()
     upkeep = sum(tb.FACILITIES[f].upkeep * n for f, n in p.facilities.items()
                  if f < len(tb.FACILITIES)) + (CREW_UPKEEP + traits.value(civ, 32)) * len(p.military)
-    made = after_idle(corrupted(jobs.get(WORKER, 0) * worker_yield(p, civ),
-                                corruption), share)
+    made = production(p, civ, corruption, share)
     if p.ore is not None and civ.resources is not None and jobs.get(MINER):
         civ.resources[p.ore] += after_idle(
             corrupted(jobs[MINER] * miner_yield(p, civ), corruption), share)

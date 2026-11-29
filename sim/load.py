@@ -181,6 +181,8 @@ def _planets(blob, tree, galaxy):
             galaxy.suns[sun_id] = struct.unpack_from('<3f', blob, sun.payload + 4)
             galaxy.radius[sun_id] = struct.unpack_from('<f', blob,
                                                        sun.payload + RADIUS_AT)[0]
+            named = mo.object_name(blob, sun)
+            galaxy.system_names[sun_id] = named[1].decode('latin-1') if named else ''
         for sec in sola.find('PLNT'):
             oid, x, z, y, owner = struct.unpack_from('<IfffI', blob, sec.payload)
             nlen = struct.unpack_from('<I', blob, sec.payload + PLNT_NAME_AT)[0]

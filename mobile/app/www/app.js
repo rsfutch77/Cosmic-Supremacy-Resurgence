@@ -214,8 +214,8 @@ async function galaxiesScreen(opened) {
 const PAGES = [
   { key: 'news', name: 'News', art: 'ic_newsmessage' },
   { key: 'overview', name: 'Overview' },
-  { key: 'planets', name: 'Planets', art: 'ic_planet', later: true },
-  { key: 'ships', name: 'Ships', art: 'ic_ship', later: true },
+  { key: 'planets', name: 'Planets', art: 'ic_planet' },
+  { key: 'ships', name: 'Ships', art: 'ic_ship' },
   { key: 'recon', name: 'Recon', art: 'ic_recon', later: true },
 ];
 
@@ -269,7 +269,8 @@ function galaxyScreen(id, page) {
       content.replaceChildren();
       return;
     }
-    content.replaceChildren(page === 'overview' ? overview(s) : news(s));
+    const draw = { overview, planets, ships }[page] || news;
+    content.replaceChildren(draw(s));
   }
 
   async function refresh(force) {
@@ -375,9 +376,9 @@ function overview(s) {
     h('table', {}, h('tbody', {},
       'credits' in s ? line('Credits', num(s.credits), 'ic_gold') : null,
       line('Reputation', rep(s.reputation)),
-      line('Planets', num(s.planets), 'ic_planet'),
-      line('Ships', num(s.ships), 'ic_ship'),
-      line('Fleets', num(s.fleets)))));
+      line('Planets', num(s.planets.length), 'ic_planet'),
+      line('Ships', num(s.ships.reduce((n, r) => n + r.ships, 0)), 'ic_ship'),
+      line('Fleets', num(s.ships.filter((r) => r.fleet).length)))));
   const scores = s.scores || [];
   const right = h('div', {},
     h('h2', {}, 'Highscores'),
@@ -390,6 +391,91 @@ function overview(s) {
           h('td', { class: 'n' }, rep(r.reputation))))))
       : h('p', { class: 'status' }, 'No highscores yet; the list fills at the first turn.'));
   return h('div', { class: 'cols' }, left, right);
+}
+
+// A list in the client's column order. Tapping a header sorts by it, and
+// tapping it again reverses. Each column gives its cell and its sort value.
+const sorted = new Map();         // page -> { col, down }
+
+function list(page, columns, rows) {
+  const wrap = h('div', {});
+  function draw() {
+    const by = sorted.get(page);
+    const order = rows.map((r, i) => [r, i]);
+    if (by) {
+      const key = columns[by.col].sort;
+      order.sort(([a, i], [b, j]) => {
+        const x = key(a), y = key(b);
+        const c = x === y ? i - j : x === undefined ? 1 : y === undefined ? -1 : x < y ? -1 : 1;
+        return by.down ? -c : c;
+      });
+    }
+    const head = columns.map((c, n) => {
+      const on = by?.col === n;
+      return h('th', {
+        class: c.n ? 'n' : null,
+        'aria-sort': on ? (by.down ? 'descending' : 'ascending') : null,
+      }, h('button', {
+        type: 'button', class: 'sort',
+        onclick: () => {
+          sorted.set(page, { col: n, down: on ? !by.down : !!c.down });
+          draw();
+        },
+      }, c.name, on ? (by.down ? ' ▼' : ' ▲') : ''));
+    });
+    wrap.replaceChildren(h('table', { class: 'rows' },
+      h('thead', {}, h('tr', {}, head)),
+      h('tbody', {}, order.map(([r]) => h('tr', {},
+        columns.map((c) => h('td', { class: c.n ? 'n' : null }, c.cell(r))))))));
+  }
+  draw();
+  return wrap;
+}
+
+const sub = (text) => (text ? h('span', { class: 'sub' }, text) : null);
+const label = (r) => `(${r.label})`;
+
+function planets(s) {
+  const rows = s.planets || [];
+  if (!rows.length) return h('p', { class: 'status' }, 'No planets.');
+  return list('planets', [
+    { name: 'Name', sort: (r) => (r.name || label(r)).toLowerCase(),
+      cell: (r) => [r.name || label(r), sub(r.name ? label(r) : '')] },
+    { name: 'System', sort: (r) => `${r.system_label} ${r.founded ?? 0}`,
+      cell: (r) => [r.system, sub(`(${r.system_label})`)] },
+    { name: 'Population', n: true, down: true, sort: (r) => r.citizens,
+      cell: (r) => [
+        r.military ? h('span', { class: 'dim' }, `(${num(r.military)}) `) : null,
+        num(r.citizens), 'max' in r ? sub(`of ${num(r.max)}`) : null] },
+    { name: 'Current Production', sort: (r) => r.production?.turns,
+      cell: (r) => building(r.production) },
+  ], rows);
+}
+
+function building(p) {
+  if (!p) return '';
+  if (p.kind === 'WLTH') return h('span', { class: 'dim' }, p.item);
+  const left = p.turns ? `${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}` : '';
+  const done = 'cost' in p ? `${num(p.progress)} / ${num(p.cost)}` : '';
+  return [p.item || p.kind, sub([done, left].filter(Boolean).join(' · '))];
+}
+
+function ships(s) {
+  const rows = s.ships || [];
+  if (!rows.length) return h('p', { class: 'status' }, 'No ships.');
+  return list('ships', [
+    { name: 'Name', sort: (r) => r.name.toLowerCase(),
+      cell: (r) => [r.name, sub(r.fleet ? `Fleet of ${r.ships}` : '')] },
+    { name: 'Condition', n: true, sort: (r) => r.condition,
+      cell: (r) => ('condition' in r ? `${r.condition}%` : '') },
+    { name: 'Crew', n: true, sort: (r) => r.crew,
+      cell: (r) => ('crew' in r
+        ? h('span', { class: r.crew < r.crew_needed ? 'short' : null }, `${num(r.crew)} / ${num(r.crew_needed)}`)
+        : '') },
+    { name: 'Location', sort: (r) => r.location, cell: (r) => r.location || '' },
+    { name: 'Command', sort: (r) => r.command, cell: (r) => r.command || '' },
+    { name: 'ETA', n: true, sort: (r) => r.eta, cell: (r) => r.eta ?? '' },
+  ], rows);
 }
 
 // ----- start ----------------------------------------------------------------

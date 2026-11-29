@@ -5,8 +5,8 @@ It reads; it gives no orders and draws no map. The first milestone ships Android
 through Google Play's internal testing track, to invited beta players. iOS is not in it.
 
 Milestone 1 is lists only, so the work goes into the plumbing every later screen needs:
-sign-in on a phone, the phone reading the player's own view with the project's own Python,
-and the turn alert. The map comes after.
+sign-in on a phone and the phone reading the player's own view with the project's own
+Python. The turn alert and the map come after.
 
 This milestone is the first step toward the Report's §14 item **Players can play from a
 phone**, and does not close it: that item is done when a player gives a turn's orders from a
@@ -30,11 +30,10 @@ are my orders in.
 | 2 | My galaxies | Each galaxy the account holds a seat in: turn, when the next one is due, whether this turn's orders are in | New |
 | 3 | Turn header | On every screen: "Turn 41", "Next turn due in 5h 12m", and "Orders in" or "No orders yet" | The map's header pill |
 | 4 | News | This turn's news for the player's civ, received messages included (they are news items) | Main window pages: News |
-| 5 | Planets | Each owned planet: name, number, citizens, what it is producing and how far along | Main window pages: Planets |
-| 6 | Ships | Each fleet and lone ship: name, where it is, where it is going, ETA | Main window pages: Ships |
+| 5 | Planets | Each owned planet: name, its place label, system, citizens, what it is producing and how far along | Main window pages: Planets |
+| 6 | Ships | Each fleet and lone ship: name, condition, crew, where it is, its command, ETA | Main window pages: Ships |
 | 7 | Recon | The client's Recon screen: Scouted Planets (planet, owner, system, population) and Ships In Vicinity (ship or fleet, owner, location, destination), with Ships Posing A Threat as the subset at war or neutral | Main window pages: Recon |
 | 8 | Overview | Population by job, credits, reputation, and the score table | Main window pages: Overview |
-| 9 | Turn alert | One push notification when a galaxy the player sits in publishes a new turn | New |
 
 The canvas's Main window pages panel becomes the app's home: it shows the five pages above
 and nothing else, under the turn header.
@@ -50,8 +49,11 @@ and nothing else, under the turn header.
   Report. The client works these out on screen with the engine's formulas; serving them means
   encoding those formulas, which can wait.
 - Recon's filters and its right-click scan. Milestone 1 sorts by column only.
+- The turn alert, a push notification when a galaxy the player sits in publishes a new
+  turn (Robert, 29 November 2026). Its work is under **The turn alert, after milestone 1**
+  in §2. Until then the player opens the app to see the new turn.
 - A deadline reminder ("your orders are not in and the turn closes in 2 hours"). It needs a
-  scheduler, and the turn alert covers most of the need.
+  scheduler, and comes after the turn alert.
 - Guest players. A guest's uid lives only in that launcher's `fb_identity.json`, so a phone
   cannot sign in as it. The app tells a guest to link an email or Google account in the
   launcher first; linking keeps the uid and seats (`server/fb_auth.py`).
@@ -124,7 +126,7 @@ little slower to open is acceptable for that.
   §1 come out. It is plain Python with no outside packages, as the parsers it calls are
   (`sim/load.py` and what it imports, about 11,000 lines, and `server/dev_tools/news.py`).
 - No summary is stored anywhere and no new server process runs. The relay gains only the
-  account and alert routes below.
+  account route below.
 
 What this costs:
 
@@ -152,10 +154,13 @@ follow the features in §1 and come from what `sim/state.py` already parses:
 - `turn`, `civ`, `credits`, `reputation`, `population` (citizens by job, soldiers stationed
   on planets, crew on ships, as the Overview splits them), and `scores`, the highscore list
   as the view saves it, highest first
-- `planets`: own planets with `oid`, `name`, number, citizens count, `facilities`,
-  `production` (`kind`, `item`, `progress`)
-- `fleets` and lone `ships`: `oid`, `name`, location, ship count, `condition`, `order`
-  (`kind`, target, `ref`), and ETA where the order has legs
+- `planets`: own planets with `oid`, `name`, `label` (the client's `3/1/2-1`: each
+  coordinate's sector, then the planet's place in its system), `system` and `system_label`,
+  `citizens`, `max`, `military`, `founded`, and `production` (`kind`, `item`, `progress`,
+  `cost`, `per_turn`, `turns`)
+- `ships`: each fleet, then each ship in no fleet, with `oid`, `name`, `fleet`, `ships`,
+  `condition`, `speed`, `crew` and `crew_needed`, `location`, `command` in the client's
+  wording, and `eta` where the order has legs to fly
 - `recon.planets`: each planet in a system the civ has entered and does not own, with
   owner, system and coordinates, population, and the turn the system was last seen
 - `recon.ships`: each rival ship or fleet the sight rule reaches, with owner, location,
@@ -186,8 +191,19 @@ what the client would show. A field the view does not hold is left out, never fi
   - [x] The Overview and the News (27 November 2026), tested in `test_summary.py` on both
     civs' views of the turn-181 fixture. The caller names the civ: a view keeps the whole
     turn's player field, so it does not say whose view it is.
-  - [ ] Planets and Ships.
+  - [x] Planets and Ships (29 November 2026). Maximum population, production a turn, a
+    build's cost and turns left, speed, crew needed and ETA come from the simulator's
+    formulas (`sim/economy.py`, `sim/movement.py`, `orders.cost_of`). Tested on turns 110
+    and 111 of the admirals fixtures: each build gained exactly its `per_turn`, each ship
+    moved exactly its `speed`, and each ETA fell by one. The Command wording and
+    "Piling-Up-Wealth" are the client's own strings. Unnamed systems read "Unnamed", as the
+    client writes them.
   - [ ] Recon, with the sight rule.
+
+### The turn alert, after milestone 1
+
+Out of milestone 1 (Robert, 29 November 2026). The design stands for when it comes back:
+
 - [ ] **Devices register for the turn alert.** `POST /_me/device` stores an FCM token under
   the uid (a new `beta_devices/<uid>` document, written by the relay only, rules unchanged).
   `DELETE` removes it on sign-out.
@@ -197,6 +213,11 @@ what the client would show. A field the view does not hold is left out, never fi
   failed send is logged and never fails the tick. A token FCM reports dead is removed. Added
   to the live referee's next restage (release step 10). No Cloud Function and no new
   process.
+- [ ] **The app registers its token** after sign-in, adds `google-services.json` to the
+  build, and removes the token on sign-out.
+- [ ] **The alert opens the app** on that galaxy's News page.
+- [ ] **The privacy page and the Privacy Checklist** name the FCM device token, the
+  companion's first new personal data, and what it is used for.
 
 ---
 
@@ -281,7 +302,7 @@ second app for iOS.
   game's look.
 - [ ] **Sign in** with email and password (Identity Toolkit, as the launcher does) and with
   Google through Android's Credential Manager. The refresh token is kept in Android's
-  encrypted storage. Sign-out removes the device's FCM token.
+  encrypted storage.
   - [x] Email and password, with a password reset link. The refresh token is sealed by the
     app's own `TokenStore` plugin with an AES key held in the Android Keystore; the ID token
     stays in memory. Sign-out forgets the token and every kept summary.
@@ -291,14 +312,16 @@ second app for iOS.
     in it with its seats (checked on the Pixel 8, 28 November 2026). Log out forgets the
     chosen Google account. There is no guest to link, so a Google account new to the project
     gets an account with no seats.
-  - [ ] Removing the FCM token, with the turn alert (step 7).
 - [x] **My galaxies**, from `GET /_me`. With one galaxy, it opens straight to its pages.
 - [x] **The pages panel** with News, Planets, Ships, Recon and Overview, under the turn
-  header, in the canvas's look. Planets, Ships and Recon show disabled until steps 5 and 6.
+  header, in the canvas's look. Recon shows disabled until step 6.
   The header and the galaxy list come from `/_me`, which carries the turn, the deadline and
   whether the orders are in, so the app makes no `/state` call.
 - [ ] **The five pages**, each a sortable list in the client's column order and wording.
-- [ ] **The turn alert** opens the app on that galaxy's News page.
+  - [x] Planets (Name, System, Population, Current Production) and Ships (Name, Condition,
+    Crew, Location, Command, ETA), 29 November 2026. A tap on a header sorts by it and a
+    second tap reverses. An unnamed planet shows its label, and an undermanned ship's crew
+    is red, as in the client.
 - [ ] **Pull to refresh** on every screen, and a "Turn 41 is the latest" line when nothing
   is new. The relay may serve `/state` up to 60 s old, so a refresh right after a tick can
   lag by that much.
@@ -371,8 +394,8 @@ declarations it wants before the first rollout (privacy policy, app access with 
 testers and reviewers can use, ads, content rating, target audience); fill in what it asks.
 
 - [ ] **Privacy policy URL**: the Privacy section of the site's terms page
-  (`support_terms.php.html#privacy`). It gains the companion's new data: the FCM device token
-  and what it is used for (Privacy Checklist).
+  (`support_terms.php.html#privacy`). Milestone 1 collects nothing the launcher does not; the
+  FCM device token arrives with the turn alert.
 - [ ] **Target audience 13 and up**, as decided under **PRIV-1**.
 - [ ] **A Google Group of beta testers.** Players ask to join; the operator adds them. Each
   tester opens the opt-in link from the internal track once, then installs from Play as
@@ -424,15 +447,16 @@ must allow installs from an unknown source, and updates do not arrive on their o
    - [ ] Pull to refresh. The page has a Refresh button and checks again when the app
      returns to the screen.
 5. Planets and Ships.
+   - [x] `summary.py` and its tests, and both pages in the app (29 November 2026).
+   - [ ] Checked on the Pixel 8 against the live galaxies, then 0.3.0 (versionCode 3) on the
+     internal track.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
-7. Device registration and the turn alert from the referee worker.
-8. Invite the beta group.
+7. Invite the beta group.
 
 Milestone 1 is done when a beta player installs the companion from Play's internal track,
 signs in with their launcher account, sees the sandbox galaxy's turn and whether their orders
-are in, reads their news, planets, ships, recon and overview, and gets a notification when
-the next turn is published.
+are in, and reads their news, planets, ships, recon and overview.
 
 ---
 
@@ -441,4 +465,5 @@ the next turn is published.
 - Operations Checklist: the mobile Firebase items (**FB-A-6** and its neighbours) move from
   N/A to open (edit `build_ops_checklist.py`).
 - Multiplayer Checklist: **GAG-Vis-I5** (screen reader support on mobile) stops being N/A.
-- Privacy Checklist: the FCM device token is new personal data, and the privacy page says so.
+- Privacy Checklist: with the turn alert, the FCM device token is new personal data, and the
+  privacy page says so.
