@@ -367,9 +367,10 @@ second app for iOS.
     Crew, Location, Command, ETA), 29 November 2026. A tap on a header sorts by it and a
     second tap reverses. An unnamed planet shows its label, and an undermanned ship's crew
     is red, as in the client.
-- [ ] **Pull to refresh** on every screen, and a "Turn 41 is the latest" line when nothing
+- [x] **Pull to refresh** on every screen, and a "Turn 41 is the latest" line when nothing
   is new. The relay may serve `/state` up to 60 s old, so a refresh right after a tick can
-  lag by that much.
+  lag by that much. On a galaxy's pages a pull does what Refresh does, and one made while a
+  check runs waits on that check; on Your galaxies it asks `/_me` again.
 - [ ] **Errors in the launcher's words**: unverified email, galaxy refuses guests, no seat,
   relay down, and a view the summary code cannot read (with the app's version, so the report
   names the build).
@@ -489,8 +490,10 @@ must allow installs from an unknown source, and updates do not arrive on their o
      Installed from Play on the Pixel 8, it signs in and loads both galaxies.
    - [x] Google sign-in, after the app is registered in Firebase with three SHA-1s (§4).
      Checked on a debug build, then on 0.2.0 (versionCode 2) installed from the internal track.
-   - [ ] Pull to refresh. The page has a Refresh button and checks again when the app
-     returns to the screen.
+   - [x] Pull to refresh, beside the Refresh button and the check when the app returns to
+     the screen. Checked on the Pixel 8 against the live galaxies (29 November 2026): Your
+     galaxies, Galaxy One at turn 13 and The Sandbox at turn 254, including a pull during
+     the page's first read.
 5. Planets and Ships.
    - [x] `summary.py` and its tests, and both pages in the app (29 November 2026).
    - [x] Checked on the Pixel 8 against the live galaxies with a 0.3.0 debug build (29

@@ -53,7 +53,17 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.body { padding: 10px 12px; overflow: auto; min-height: 0; flex: 1; }
+.body { padding: 10px 12px; overflow: auto; min-height: 0; flex: 1; overscroll-behavior-y: contain; }
+.pull {
+  height: 0;
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim);
+  font-size: 13px;
+}
 
 .btn {
   display: flex;
@@ -146,6 +156,7 @@ a, .link { color: #c8e4ff; background: none; border: 0; padding: 0; font: inheri
 .top { display: flex; gap: 8px; align-items: center; flex: none; }
 .top .pill { flex: 1; }
 .page > .panel { flex: 1; }
+.page > .panel > .status:not(:empty) { padding: 8px 12px 0; }
 
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-weight: bold; color: var(--dim); padding: 4px 6px; border-bottom: 1px solid #59626b; white-space: nowrap; }

@@ -31,6 +31,37 @@ function h(tag, attrs, ...kids) {
 const show = (...els) => app.replaceChildren(...els);
 const icon = (name) => h('img', { src: `art/${name}.png`, alt: '' });
 
+// Pulling a list down from its top runs `run`, as the Refresh button does.
+const PULL_PX = 56;               // the drag that counts as a pull, after halving
+function pullable(scroller, run) {
+  const mark = h('div', { class: 'pull', 'aria-hidden': 'true' });
+  let from = null;
+  let pulled = 0;
+  let busy = false;
+  const set = (px, text) => { mark.style.height = `${px}px`; mark.textContent = text; };
+  scroller.addEventListener('touchstart', (e) => {
+    from = !busy && scroller.scrollTop <= 0 ? e.touches[0].clientY : null;
+    pulled = 0;
+  }, { passive: true });
+  scroller.addEventListener('touchmove', (e) => {
+    if (from === null) return;
+    pulled = scroller.scrollTop > 0 ? 0 : Math.max(0, e.touches[0].clientY - from) / 2;
+    if (!pulled) return set(0, '');
+    set(Math.min(pulled, PULL_PX), pulled >= PULL_PX ? 'Release to refresh' : 'Pull to refresh');
+  }, { passive: true });
+  const end = async () => {
+    if (from === null) return;
+    from = null;
+    if (pulled < PULL_PX) return set(0, '');
+    busy = true;
+    set(PULL_PX / 2, 'Refreshing…');
+    try { await run(); } finally { busy = false; set(0, ''); }
+  };
+  scroller.addEventListener('touchend', end);
+  scroller.addEventListener('touchcancel', () => { from = null; set(0, ''); });
+  return mark;
+}
+
 // ----- what the phone keeps -------------------------------------------------
 
 const PREFIX = 'cs.';
@@ -172,6 +203,7 @@ async function galaxiesScreen(opened) {
   show(h('div', { class: 'center' },
     h('div', { class: 'panel list' },
       h('div', { class: 'hdr' }, 'Your galaxies'),
+      pullable(list, () => reload(false)),
       list,
       h('div', { class: 'foot' },
         h('span', { class: 'who' }, auth.email()), logOut))));
@@ -189,24 +221,34 @@ async function galaxiesScreen(opened) {
     h('span', { class: 'sub' }, `${r.civ} · Turn ${r.turn ?? '?'}`), h('span', { class: 'sub n' }, due(r)))));
   }
 
+  // True while the list is still the screen.
+  async function reload(opening) {
+    try {
+      const rows = await relay.seats();
+      save('seats', rows);
+      for (const r of rows) checked.set(r.id, Date.now());
+      if (opening && rows.length === 1) {
+        go(`g/${encodeURIComponent(rows[0].id)}/news`, true);
+        return false;
+      }
+      fill(rows);
+    } catch (e) {
+      // Kept rows stay up through a network fault, but not past an ended login.
+      const rows = load('seats');
+      if (!rows || e?.code === 'SIGNED_OUT') {
+        failed(e, list);
+        return false;
+      }
+      fill(rows);
+      list.prepend(h('p', { class: 'error' }, e.message));
+    }
+    return true;
+  }
+
   const kept = load('seats');
   if (kept) fill(kept);
   else list.replaceChildren(h('p', { class: 'status' }, 'Loading your galaxies…'));
-  try {
-    const rows = await relay.seats();
-    save('seats', rows);
-    for (const r of rows) checked.set(r.id, Date.now());
-    if (opened && rows.length === 1) {
-      go(`g/${encodeURIComponent(rows[0].id)}/news`, true);
-      return;
-    }
-    fill(rows);
-  } catch (e) {
-    // Kept rows stay up through a network fault, but not past an ended login.
-    if (!kept || e?.code === 'SIGNED_OUT') return failed(e, list);
-    list.prepend(h('p', { class: 'error' }, e.message));
-  }
-  ticking = setInterval(() => fill(load('seats') || []), 30_000);
+  if (await reload(opened)) ticking = setInterval(() => fill(load('seats') || []), 30_000);
 }
 
 // ----- one galaxy -----------------------------------------------------------
@@ -244,7 +286,7 @@ function galaxyScreen(id, page) {
   show(h('div', { class: 'split' }, nav,
     h('main', { class: 'page' },
       h('div', { class: 'top' }, pill, again),
-      h('section', { class: 'panel' }, title, status, content))));
+      h('section', { class: 'panel' }, title, pullable(content, () => refresh(true)), status, content))));
 
   function paintHeader() {
     const r = row();
@@ -273,7 +315,14 @@ function galaxyScreen(id, page) {
     content.replaceChildren(draw(s));
   }
 
-  async function refresh(force) {
+  // A refresh asked for while one runs waits on that one.
+  let running = null;
+  function refresh(force) {
+    if (!running) running = check(force).finally(() => { running = null; });
+    return running;
+  }
+
+  async function check(force) {
     if (!force && Date.now() - (checked.get(id) || 0) < RECHECK_MS && kept()) return;
     again.disabled = true;
     status.className = 'status';
