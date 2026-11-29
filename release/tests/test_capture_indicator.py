@@ -554,6 +554,52 @@ check("a serve that fails ends any sending", app.mp_sending, False)
 app._refresh_turn()
 check("and the readout stops saying it",
       app.view.turn_label, lambda t: "sending" not in t)
+check("it says to press Play instead", app.view.turn_label,
+      L.SERVE_FAILED_NOTE)
+
+# A game that never appeared was never seen closing, so the failure itself
+# marks it gone; Play then asks the loop to reopen.
+app = bare(mp_store=Store(turn=14, left=930.0), mp_thread=Thread(alive=True))
+app._mp_state("serving", turn=14, civ="DemoPlayer")
+app._mp_state("serve_failed", turn=14, civ="DemoPlayer",
+              error="client did not become readable within 180s")
+check("a failed serve leaves the game marked gone", app.mp_client_gone, True)
+
+print()
+print("a game this launcher started holds the followed galaxy's turn")
+
+
+class Proc:
+    def __init__(self, code=None):
+        self.code = code
+
+    def poll(self):
+        return self.code
+
+
+app = bare(mp_store=Store(turn=14, left=930.0), mp_thread=Thread(alive=True),
+           replay_proc=None, child=Proc())
+check("Single Player running holds the turn loop", app.client_in_use(), True)
+app._mp_state("held")
+check("the readout says why", app.mp_note, L.HELD_BY_GAME_NOTE)
+queued = []
+while not app.msgs.empty():
+    queued.append(app.msgs.get())
+check("and the log says it",
+      any(isinstance(m, str) and L.HELD_BY_GAME_NOTE in m for m in queued),
+      True)
+app.child = Proc(code=0)
+check("a game that has exited holds nothing", app.client_in_use(), False)
+app.child = None
+check("nor does no game", app.client_in_use(), False)
+app.replay_proc = Proc()
+check("the replay still holds it", app.client_in_use(), True)
+app._mp_state("held")
+check("with its own reason", app.mp_note,
+      lambda t: t.startswith("the replay is open"))
+loop_src = inspect.getsource(L.Launcher.start_multiplayer)
+check("the turn loop is given that hold",
+      "hold=self.client_in_use" in loop_src, True)
 
 print()
 print("quitting while a turn is still being sent")
