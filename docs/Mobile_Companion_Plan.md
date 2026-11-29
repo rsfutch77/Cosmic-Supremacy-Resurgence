@@ -349,9 +349,13 @@ Robert has a personal Play developer account, and FPS LLC may own the app later.
   upload keystore and `upload.properties` live in `%USERPROFILE%\.cs-companion\`, outside
   the repo; `build.gradle` reads them (`CS_UPLOAD_PROPERTIES` names another place), and
   `npm run aab` builds the signed bundle.
-- [x] **Firebase registration.** The Android app is in project `cs-resurgence` with three
-  SHA-1s (the debug key, the upload key, Play's app signing key), and each has its Android
-  OAuth client. The app asks Google for a token for the project's Web client
+- [x] **Firebase registration.** The Android app is in project `cs-resurgence` with four
+  SHA-1s: the debug key, the upload key, and both of Play's app signing keys, the current
+  quantum-ready one and the previous one. Play signs each build with both, and Google's
+  sign-in check matched the previous key on a Pixel 8 on Android 17, so a Play build fails
+  Google sign-in ("Logging in was cancelled", `UNREGISTERED_ON_API_CONSOLE` in logcat)
+  unless that key is registered. A key Play adds later goes in too. Each SHA-1 has its
+  Android OAuth client. The app asks Google for a token for the project's Web client
   (`GOOGLE_WEB_CLIENT` in `bundle_app.py`).
 - [ ] **The Operations Checklist's mobile Firebase items** (**FB-A-6** and its neighbours)
   are N/A today; they become live, edited in `build_ops_checklist.py`.
@@ -416,7 +420,7 @@ must allow installs from an unknown source, and updates do not arrive on their o
      a signed `.aab` (versionCode 1, 0.1.0) on the internal track (28 November 2026).
      Installed from Play on the Pixel 8, it signs in and loads both galaxies.
    - [x] Google sign-in, after the app is registered in Firebase with three SHA-1s (§4).
-     Checked on a debug build; the next upload carries it to the internal track.
+     Checked on a debug build, then on 0.2.0 (versionCode 2) installed from the internal track.
    - [ ] Pull to refresh. The page has a Refresh button and checks again when the app
      returns to the screen.
 5. Planets and Ships.
