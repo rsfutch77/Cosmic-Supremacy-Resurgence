@@ -457,7 +457,9 @@ must allow installs from an unknown source, and updates do not arrive on their o
      turn (fully paid; the client may say it waits on resources).
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
-7. Upload the finished milestone to the internal track and invite the beta group. Builds
+7. Icons, in milestone 1 (Robert, 29 November 2026): the launcher icon and splash from the
+   original game's art, and sharper icons for the page buttons and list rows (§3, App work).
+8. Upload the finished milestone to the internal track and invite the beta group. Builds
    between 0.2.0 and then are checked as debug builds on the Pixel 8; step 4 proved the
    track (Robert, 29 November 2026).
 

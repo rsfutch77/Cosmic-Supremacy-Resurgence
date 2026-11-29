@@ -47,7 +47,7 @@ def quiet(_msg=''):
 
 
 OWN_FIELDS = ('turn', 'civ', 'credits', 'reputation', 'planets', 'ships',
-              'population')
+              'recon', 'population')
 
 # Turn 110 and the engine's turn 111 of one game, with facilities building and
 # ships under way.
@@ -137,6 +137,26 @@ def main():
               sum(r['ships'] for r in ships), len(galaxy.civ_ships(own.oid)))
         check('every ship row says where it is',
               all(r.get('location') for r in ships), True)
+
+        scouted = out['recon']['planets']
+        mine = {p.oid for p in galaxy.civ_planets(own.oid)}
+        seen = {oid: (turn, got) for sun, (turn, planets) in own.seen.items()
+                for oid, got in planets.items()}
+        check('scouted planets are in systems the civ has entered',
+              all(r['oid'] in seen for r in scouted), True)
+        check('none of them is the civ\'s own',
+              any(r['oid'] in mine for r in scouted), False)
+        check('each carries the population and turn as the civ last saw them',
+              all((r['seen'], r['population'])
+                  == (seen[r['oid']][0], seen[r['oid']][1][1]) for r in scouted),
+              True)
+        check('an owned one names a civ of the galaxy',
+              all(r['owner'] in names for r in scouted if 'owner' in r), True)
+        check('the civ has scouted planets to list', bool(scouted), True)
+        check('every planet the civ has seen and does not own is listed',
+              len(scouted),
+              sum(1 for oid, (_t, (o, _p)) in seen.items()
+                  if oid not in mine and o != own.oid))
 
     print('\nplace labels as the client writes them')
     whole = summary.summarize(sp.encode_save(blob), 'BadGuy')

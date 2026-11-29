@@ -12,9 +12,9 @@ standard library and the project's own parsers, never anything installed.
 Reads only the view it is given. A field the view does not hold is left out.
 The civ is always named: a view keeps the whole turn's player field, so it
 does not say whose view it is. The app knows its civ from `/_me`.
-Holds the Overview, the News, Planets and Ships; Recon comes next. Values the
-client works out on screen (maximum population, turns left, ETA) come from
-the simulator's formulas.
+Holds the Overview, the News, Planets, Ships and Recon's Scouted Planets.
+Values the client works out on screen (maximum population, turns left, ETA)
+come from the simulator's formulas.
 """
 import json
 import math
@@ -41,14 +41,15 @@ from sim import state                                           # noqa: E402
 from sim import tables                                          # noqa: E402
 
 # Bumped when a field changes meaning, so a cached summary is rebuilt.
-VERSION = 3
+VERSION = 4
 
 # The client's Command column, by order kind; the target's name follows.
 COMMANDS = {1: 'Moving to', 2: 'Scouting', 3: 'Colonizing Planet', 4: 'Attacking',
             5: 'Conquering Planet', 6: 'Bio-bombing Planet'}
-UNNAMED = merge_orders.DEFAULT_SUN_NAME.decode()    # what the client shows for a system with no name
+UNNAMED = merge_orders.DEFAULT_SUN_NAME.decode()    # a system with no stored name
 WEALTH = 'Piling-Up-Wealth'
 SECTOR_SIZE = 200               # GSET's sectorsize when it does not read
+UNKNOWN_PLAYER = 'Unknown Player'   # the client's word for an owner it cannot name
 
 # The client's text markup, as news and messages carry it.
 TOOLTIP = '\x07'    # \x07 shown \x07<tooltip>; <|clickable> marks a link
@@ -296,6 +297,25 @@ def _ships(galaxy, own, places):
     return out
 
 
+def _scouted(galaxy, own, places):
+    """Recon's Scouted Planets: each planet in a system the civ has entered
+    and does not own, with the owner and population as it last saw them."""
+    out = []
+    for sun, (turn, planets) in own.seen.items():
+        for oid, (owner, population) in planets.items():
+            p = galaxy.planets.get(oid)
+            if p is None or p.owner == own.oid or owner == own.oid:
+                continue
+            row = {'oid': oid, 'name': p.name, 'label': places.planet_label(oid),
+                   'system': places.system(sun), 'system_label': places.system_label(sun),
+                   'population': population, 'seen': turn}
+            if owner:
+                civ = galaxy.civs.get(owner)
+                row['owner'] = civ.name if civ else UNKNOWN_PLAYER
+            out.append(row)
+    return out
+
+
 def summarize(wire, civ: str) -> dict:
     """`civ`'s summary of a view in the wire form (base64 of size and zlib)."""
     blob = turn_store.decode_capped(wire)
@@ -311,6 +331,7 @@ def summarize(wire, civ: str) -> dict:
         'reputation': round(own.reputation, 2),
         'planets': _planets(galaxy, own, places),
         'ships': _ships(galaxy, own, places),
+        'recon': {'planets': _scouted(galaxy, own, places)},
         'population': _population(galaxy, own),
     }
     if own.credits is not None:

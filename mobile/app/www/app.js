@@ -216,7 +216,7 @@ const PAGES = [
   { key: 'overview', name: 'Overview' },
   { key: 'planets', name: 'Planets', art: 'ic_planet' },
   { key: 'ships', name: 'Ships', art: 'ic_ship' },
-  { key: 'recon', name: 'Recon', art: 'ic_recon', later: true },
+  { key: 'recon', name: 'Recon', art: 'ic_recon' },
 ];
 
 function galaxyScreen(id, page) {
@@ -269,7 +269,7 @@ function galaxyScreen(id, page) {
       content.replaceChildren();
       return;
     }
-    const draw = { overview, planets, ships }[page] || news;
+    const draw = { overview, planets, ships, recon }[page] || news;
     content.replaceChildren(draw(s));
   }
 
@@ -476,6 +476,25 @@ function ships(s) {
     { name: 'Command', sort: (r) => r.command, cell: (r) => r.command || '' },
     { name: 'ETA', n: true, sort: (r) => r.eta, cell: (r) => r.eta ?? '' },
   ], rows);
+}
+
+// Scouted Planets shows each planet as the civ last saw it, stale values
+// included, as the client does.
+function recon(s) {
+  const rows = s.recon?.planets || [];
+  return h('div', {},
+    h('h2', {}, 'Scouted Planets'),
+    rows.length
+      ? list('recon', [
+        { name: 'Planet', sort: (r) => (r.name || label(r)).toLowerCase(),
+          cell: (r) => [r.name || label(r), sub(r.name ? label(r) : '')] },
+        { name: 'Owner', sort: (r) => r.owner?.toLowerCase(), cell: (r) => r.owner || '' },
+        { name: 'System', sort: (r) => r.system_label,
+          cell: (r) => [r.system, sub(`(${r.system_label})`)] },
+        { name: 'Population', n: true, down: true, sort: (r) => r.population,
+          cell: (r) => [num(r.population), sub(`turn ${r.seen}`)] },
+      ], rows)
+      : h('p', { class: 'status' }, 'No planets scouted yet.'));
 }
 
 // ----- start ----------------------------------------------------------------
