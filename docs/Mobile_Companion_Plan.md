@@ -538,8 +538,14 @@ must allow installs from an unknown source, and updates do not arrive on their o
    - [x] 0.6.0 (versionCode 6) on the internal track, to the "Internal" and "CSResurgence
      Testers" lists (29 November 2026). Play's one warning is the missing deobfuscation
      file, which does not apply while the build is not minified.
-   - [ ] Installed from Play on the Pixel 8 and signed in on The Sandbox (release step 4).
-     The debug build must be uninstalled first, since Play signs with its own key.
+   - [x] Installed from Play on the Pixel 8 and signed in on The Sandbox (release step 4),
+     29 November 2026. The debug build had to be uninstalled first, since Play signs with its
+     own key, and Play served 0.2.0 for about four minutes before it offered 0.6.0. News,
+     Planets, Ships and Recon load at turn 254; Recon lists an Elder Race ship in vicinity
+     and as a threat, "Orbiting (1/1/1-5)" with "22 from (1/1/1-2)" under it.
+   - [ ] The same turn 254 showed no ship in vicinity on the 0.5.0 debug build at 11:55 that
+     day, with the same summary code. Find out whether the view was published again or the
+     sight rule reads it differently.
    - [ ] The CSResurgence tester has the opt-in link and has installed it.
 
 Milestone 1 is done when a beta player installs the companion from Play's internal track,
