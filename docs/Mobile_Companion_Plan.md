@@ -543,9 +543,7 @@ must allow installs from an unknown source, and updates do not arrive on their o
      own key, and Play served 0.2.0 for about four minutes before it offered 0.6.0. News,
      Planets, Ships and Recon load at turn 254; Recon lists an Elder Race ship in vicinity
      and as a threat, "Orbiting (1/1/1-5)" with "22 from (1/1/1-2)" under it.
-   - [ ] The same turn 254 showed no ship in vicinity on the 0.5.0 debug build at 11:55 that
-     day, with the same summary code. Find out whether the view was published again or the
-     sight rule reads it differently.
+     The ship is a newly built one (Robert); the 0.5.0 build showed none earlier that day.
    - [ ] The CSResurgence tester has the opt-in link and has installed it.
 
 Milestone 1 is done when a beta player installs the companion from Play's internal track,
