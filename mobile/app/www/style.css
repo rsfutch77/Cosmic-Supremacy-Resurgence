@@ -83,7 +83,7 @@ body {
 }
 .btn:active, .btn.on { border-image-source: url(art/ui_btn_sel.png); color: #2a1800; }
 .btn:disabled { border-image-source: url(art/ui_btn_disabled.png); color: #59626b; }
-.btn img { height: 26px; image-rendering: pixelated; }
+.btn img { height: 26px; }
 .btn.small { height: 36px; font-size: 13px; }
 
 .pill {
@@ -163,7 +163,7 @@ th { text-align: left; font-weight: bold; color: var(--dim); padding: 4px 6px; b
 td { padding: 5px 6px; border-bottom: 1px solid var(--row); }
 .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.mine td { background: var(--mine); }
-td img { height: 18px; vertical-align: middle; margin-right: 6px; image-rendering: pixelated; }
+td img { height: 18px; vertical-align: middle; margin-right: 6px; }
 
 /* The Planets and Ships lists. */
 .rows { margin-bottom: 14px; }

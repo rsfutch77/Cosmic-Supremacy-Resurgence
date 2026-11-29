@@ -339,11 +339,15 @@ second app for iOS.
   phone's own 127.0.0.1 only; release builds keep HTTPS only.
 - [ ] **A bundled font close to Tahoma.** Tahoma itself cannot ship; pick an openly licensed
   face with close metrics and check the canvas styles with it.
-- [ ] **Sharper icons for phone screens**, from the Report's §14 item, for the page buttons
-  and list rows.
-- [ ] **The app's launcher icon and splash from the original game's art**, before milestone 1
-  ships. The build carries Capacitor's placeholder icon and splash, which do not match the
-  game's look.
+- [x] **Sharper icons for phone screens**, from the Report's §14 item, for the page buttons
+  and list rows (`app_*.png` in `mobile/build_art.py`). Ships is the client's shuttle
+  (`SHIPSHUTTLE`), as on its Ships page button; Recon and the Overview's rows are smoothed
+  with Scale2x; News and Planets keep the client's square pixels (Robert's choice).
+- [x] **The app's launcher icon and splash from the original game's art**, before milestone 1
+  ships: the exe's own icon, as the desktop launcher shows it, with its light bevel on the
+  top and left shaded into the sky (`mobile/build_launcher_art.py`, written into the Android
+  project). The splash sets it on the game's starfield, and Android 12 and later draw it on
+  the icon's sky colour.
 - [ ] **Sign in** with email and password (Identity Toolkit, as the launcher does) and with
   Google through Android's Credential Manager. The refresh token is kept in Android's
   encrypted storage.
@@ -519,6 +523,8 @@ must allow installs from an unknown source, and updates do not arrive on their o
      but neither has a rival ship in range, so the ship rows are seen only on the emulator.
 7. Icons, in milestone 1 (Robert, 29 November 2026): the launcher icon and splash from the
    original game's art, and sharper icons for the page buttons and list rows (§3, App work).
+   - [x] Checked on the Pixel 8 with a 0.5.0 debug build (29 November 2026): the page
+     buttons and the Overview's rows, the launcher icon in the app drawer, and the splash.
 8. Upload the finished milestone to the internal track and invite the beta group. Builds
    between 0.2.0 and then are checked as debug builds on the Pixel 8; step 4 proved the
    track (Robert, 29 November 2026).

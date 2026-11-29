@@ -273,6 +273,45 @@ for n in ('COMMANDMOVETO', 'COMMANDMOVENEAR', 'COMMANDATTACK', 'COMMANDSCOUT', '
     im = art(n)
     save(im.resize((im.width * 2, im.height * 2), Image.NEAREST), 'ic_' + n.lower() + '.png')
 
+# The companion app's page and row icons, sharper for phone screens. Most are
+# scaled with Scale2x, which rounds their stairs and keeps their colours; News
+# and Planets keep their square pixels, and Ships is the client's larger art.
+def scale2x(im):
+    w, h = im.size
+    src = im.load()
+    out = Image.new('RGBA', (w * 2, h * 2))
+    dst = out.load()
+    for y in range(h):
+        for xx in range(w):
+            e = src[xx, y]
+            b = src[xx, max(y - 1, 0)]
+            d = src[max(xx - 1, 0), y]
+            f = src[min(xx + 1, w - 1), y]
+            hh = src[xx, min(y + 1, h - 1)]
+            dst[xx * 2, y * 2] = d if d == b and b != f and d != hh else e
+            dst[xx * 2 + 1, y * 2] = f if b == f and b != d and f != hh else e
+            dst[xx * 2, y * 2 + 1] = d if d == hh and d != b and hh != f else e
+            dst[xx * 2 + 1, y * 2 + 1] = f if hh == f and d != hh and b != f else e
+    return out
+
+
+def app_icon(name, out, times=2):
+    im = art(name)
+    im = im.crop(im.getbbox())
+    for _ in range(times):
+        im = scale2x(im)
+    save(im, out)
+
+
+for n, out in (('RECON', 'app_recon.png'), ('FOOD', 'app_food.png'),
+               ('PRODUCTION', 'app_production.png'), ('SCIENCE', 'app_science.png'),
+               ('GOLD', 'app_gold.png'), ('CREW', 'app_crew.png')):
+    app_icon(n, out)
+app_icon('SHIPSHUTTLE', 'app_ships.png', times=1)  # the client's Ships page shows SHIPSHUTTLESMALL
+for n, out in (('NEWSMESSAGE', 'app_news.png'), ('PLANET', 'app_planets.png')):
+    im = art(n)
+    save(im.resize((im.width * 8, im.height * 8), Image.NEAREST), out)
+
 # Tickboxes and slider handle at 2x.
 for n in ('TICKBOX', 'TICKBOXTICKED', 'TICKBOXDISABLED', 'TICKBOXTICKEDDISABLED', 'SLIDERHANDLENORMAL', 'SLIDERHANDLESELECTED'):
     im = art(n)

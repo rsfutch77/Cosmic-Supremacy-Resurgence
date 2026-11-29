@@ -39,9 +39,9 @@ PYODIDE_FILES = ('pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm',
 
 # The images the app draws, as mobile/build_art.py names them.
 ART_FILES = ('ui_header.png', 'ui_btn_normal.png', 'ui_btn_sel.png',
-             'ui_btn_disabled.png', 'map_bg.jpg', 'ic_newsmessage.png',
-             'ic_planet.png', 'ic_ship.png', 'ic_recon.png', 'ic_food.png',
-             'ic_production.png', 'ic_science.png', 'ic_gold.png', 'ic_crew.png')
+             'ui_btn_disabled.png', 'map_bg.jpg', 'app_news.png',
+             'app_planets.png', 'app_ships.png', 'app_recon.png', 'app_food.png',
+             'app_production.png', 'app_science.png', 'app_gold.png', 'app_crew.png')
 
 # The beta's relay, as the launcher's BETA_DIRECTORY names it.
 RELAY = 'https://relay-r5t6py5oxa-uw.a.run.app'

@@ -254,11 +254,11 @@ async function galaxiesScreen(opened) {
 // ----- one galaxy -----------------------------------------------------------
 
 const PAGES = [
-  { key: 'news', name: 'News', art: 'ic_newsmessage' },
+  { key: 'news', name: 'News', art: 'app_news' },
   { key: 'overview', name: 'Overview' },
-  { key: 'planets', name: 'Planets', art: 'ic_planet' },
-  { key: 'ships', name: 'Ships', art: 'ic_ship' },
-  { key: 'recon', name: 'Recon', art: 'ic_recon' },
+  { key: 'planets', name: 'Planets', art: 'app_planets' },
+  { key: 'ships', name: 'Ships', art: 'app_ships' },
+  { key: 'recon', name: 'Recon', art: 'app_recon' },
 ];
 
 function galaxyScreen(id, page) {
@@ -392,12 +392,12 @@ function news(s) {
 }
 
 const JOBS = [
-  ['farmer', 'Farmers', 'ic_food'],
-  ['worker', 'Workers', 'ic_production'],
+  ['farmer', 'Farmers', 'app_food'],
+  ['worker', 'Workers', 'app_production'],
   ['miner', 'Miners', null],
-  ['banker', 'Bankers', 'ic_gold'],
-  ['scientist', 'Scientists', 'ic_science'],
-  ['military', 'Military', 'ic_crew'],
+  ['banker', 'Bankers', 'app_gold'],
+  ['scientist', 'Scientists', 'app_science'],
+  ['military', 'Military', 'app_crew'],
 ];
 
 const num = (n) => Number(n).toLocaleString('en-US');
@@ -418,15 +418,15 @@ function overview(s) {
   const left = h('div', {},
     h('h2', {}, 'Population'),
     h('table', {}, h('tbody', {}, jobs,
-      line('Military on planets', num(pop.stationed ?? 0), 'ic_crew'),
-      line('Crew on ships', num(pop.crew ?? 0), 'ic_crew'),
+      line('Military on planets', num(pop.stationed ?? 0), 'app_crew'),
+      line('Crew on ships', num(pop.crew ?? 0), 'app_crew'),
       line('Citizens', num(citizens)))),
     h('h2', {}, 'Empire'),
     h('table', {}, h('tbody', {},
-      'credits' in s ? line('Credits', num(s.credits), 'ic_gold') : null,
+      'credits' in s ? line('Credits', num(s.credits), 'app_gold') : null,
       line('Reputation', rep(s.reputation)),
-      line('Planets', num(s.planets.length), 'ic_planet'),
-      line('Ships', num(s.ships.reduce((n, r) => n + r.ships, 0)), 'ic_ship'),
+      line('Planets', num(s.planets.length), 'app_planets'),
+      line('Ships', num(s.ships.reduce((n, r) => n + r.ships, 0)), 'app_ships'),
       line('Fleets', num(s.ships.filter((r) => r.fleet).length)))));
   const scores = s.scores || [];
   const right = h('div', {},
