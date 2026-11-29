@@ -2589,7 +2589,7 @@ Each replacement is written into its original's slot and the remainder is NUL-fi
 
 [x] Patch 31 is seen on screen (14 November 2026). A scratch copy of the patched TestBed with the success branch at `0x005728D0` (`74 4F`, `je 0x00572921`) NOPped takes the `CreateDevice` failure path on a working machine. Its dialog reads `Failed to initialize the Renderer.`, `DirextX CreateDevice returned an unknown error: 00000000`, then the patched paragraph: attach the saved file to an issue at the tracker URL with the latest log file, saved at the client's `log.txt` path. No host appears in it. The forced copy is a probe only and never ships.
 
-### Patches 32–33, Main window sized to the screen (165 bytes, November 2026)
+### Patches 32–33, Main window sized to the screen (145 bytes, November 2026)
 
 **Release only**, like 28–31: `client/dev_tools/patch_window_size.py` patches each client `release/build.ps1` stages. The bytes are at the same offsets in all four clients. It replaces the October patch, which raised the fixed default 10% to 1,045 by 670, and accepts a client carrying it as a starting point.
 
@@ -2598,9 +2598,9 @@ The main window's `OnCreate` (`0x00404CA0`) first restores the `MainWindowPos` v
 | # | file | VA | original | patched |
 |---|---|---|---|---|
 | 32 | `0x30B0` | `0x00403CB0` | `push esi; mov esi, [GetSystemMetrics]` | `jmp 0x006D2480` |
-| 33 | `0x2D1880` | `0x006D2480` | `int3` padding | the sizing stub, 160 bytes |
+| 33 | `0x2D1880` | `0x006D2480` | `int3` padding | the sizing stub, 140 bytes |
 
-The stub reads the screen size from `GetSystemMetrics` (slot `0x0074E678`) and opens the window at three quarters of the screen's width in the original's 950:609 shape, no taller than three fifths of the screen's height, and never smaller than 950 by 609. It places it as the original does and returns the `RECT*` in `eax`. A 3,440 by 1,440 or 2,560 by 1,440 screen gets 1,347 by 864, a 1,920 by 1,080 screen 1,010 by 648, and 1,366 by 768 or smaller the original 950 by 609. The stub sits after the Notes label at `0x006D2400` and ends before `0x006D2530`.
+The stub reads the screen size from `GetSystemMetrics` (slot `0x0074E678`) and opens the window at 1,667 by 1,111, the size Robert chose with the wider columns of patches 46–50 (29 November 2026), shrunk to leave 100 pixels of a smaller screen and never smaller than 950 by 609. It places it as the original does and returns the `RECT*` in `eax`. A 3,440 by 1,440 or 2,560 by 1,440 screen gets 1,667 by 1,111, a 1,920 by 1,080 screen 1,667 by 980, and 1,366 by 768 gets 1,266 by 668. The stub sits after the Notes label at `0x006D2400` and ends before `0x006D2530`.
 
 A saved `MainWindowPos` still wins outside the Tutorial, so an existing player sees the change only after holding Ctrl at startup or in the Tutorial. **CONFIRMED** on screen in the Tutorial on a 3,440 by 1,440 screen (22 November 2026). Robert found four fifths of the height too big and three fifths right.
 
@@ -2657,6 +2657,24 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 
 [x] Seen on screen on 8 November 2026 in 0.5.0.5: under the launcher the bar shows "Turn: N" and no countdown or connection label.
 
+### Patches 46–50, Client bugs from the original list (November 2026)
+
+**Release only**: `client/dev_tools/patch_original_bugs.py`, applied to every client `release/build.ps1` stages, after patches 28–35. Each fix checks every byte it replaces, and its stubs sit in `.text` padding clear of the other patches. `test_original_bugs_patch.py` checks that only these sites change and that the build's chain leaves every fix patched. All five seen working on screen by Robert (29 November 2026).
+
+| # | fix | GitHub | sites | stubs |
+|---|---|---|---|---|
+| 46 | `part_cost` | #11 | the part tooltip's cost call, `0x0055FC03` | `0x006D2540` |
+| 47 | `columns` | #166 | `AddColumn`'s entry, `0x0061CB80` | `0x006D4880`, table `0x006D48C0` |
+| 48 | `governor_groups` | #14, #18 | Create group `0x0049E6CB`, `0x0049E75B`; Copy `0x0049EC6D`, `0x0049EC99` | `0x006D4700` to `0x006D4836` |
+| 49 | `radar_menu` | #17, #20 | the Radar Marks right-click handler, `0x00487F61`, `0x00487FA6`, `0x00487FFD` | `0x006DB500` to `0x006DB5D4` |
+| 50 | `radar_width` | | `0x0048727F`, `0x00487667`, `0x0048766C`, `0x00488A75`; template `0x007D3794`, `0x007D36B0` | |
+
+- **46.** A part's tooltip (`0x0055FA40`) prints the part's table cost, while a design's cost (`0x005481D0`) halves the summed parts when the galaxy's speed setting is set (`get_setting(1)`, `0x004D4320`, byte `+0x30`). The tooltip's cost now goes through the same halving. The Ship Design screen and the research page's unlock tooltips share the routine.
+- **47.** Every list's column widths are the third argument of `SkinnedListCtrl::AddColumn`, pushed at 103 call sites and saved nowhere. A hook at its entry looks the caller's return address up in a table of 74 and sets the width: Planets, Ships, Ship Design, Scanning, both Battle Calculator lists, both Recon lists, Diplomacy's known players and Radar Marks. The widths are the ones Robert set by hand, read from his client's list controls.
+- **48.** The editor's list is a multi-select listbox whose rows are numbered in pre-order. Create group moved every selected row into the new group, so a group selected with its own rule made a cycle and emptied the governor. Copy stripped a copied group's rules. Both now skip a row whose ancestor row is also selected, the new group never goes inside a subtree it takes, and Copy keeps a group's rules. Paste already kept whatever hierarchy it was given.
+- **49.** The window's right-click handler (`0x00487CC0`) shows the ship and planet menus and dropped the command `Track` returns; MFC never routes the admiral and governor ids. The handler now gives the choice to each selected object the player owns, as the map's handler does (`0x0048C730`, `0x0049A2D0`), then refreshes once. The menu's kind travels in a dead stack slot of the selection loop.
+- **50.** The window opened 138 pixels wide and grew by 164 once it had marks, with a 160-pixel list. It now opens at 462 with a 320-pixel list (template `cx` 88 to 176 dialog units), and Sufficient Crew's checkbox is 75 dialog units, not 60, so its text is not clipped.
+
 ### Summary
 
 Patches 1–4 (54 bytes) redirect all network traffic from the dead production servers (`www.cosmicsupremacy.com`, `cosmicsupremacy.com`, and a hardcoded IP) to `127.0.0.1:8888`, where the local stub server (`cs_server.py`) listens. Patch 1 converts a conditional branch (JZ) to an unconditional jump (JMP), forcing the client to always take the "success" path past a connection-validation check.
@@ -2667,13 +2685,15 @@ Patches 12–17 (14 bytes, T1, T4a, T4b and T5) bypass turn-pipeline sync checks
 
 Patches 28–31 (1,571 bytes) rewrite the setup and login messages to send a player to the launcher, and the renderer failure message to send a report to the issue tracker instead of an email address at the host. Applied only to the clients a release ships.
 
-Patches 32–33 (165 bytes) open the main window sized to the screen by default. Applied to every client a release ships.
+Patches 32–33 (145 bytes) open the main window at 1,667 by 1,111 by default, shrunk to fit the screen. Applied to every client a release ships.
 
 Patches 36–40 fix the Tutorial: a larger panel, early orders that count, a one-turn Scout Ship with a free soldier, and coloured tasks in a new `.tutor` section. Applied only to `CosmicSupremacy.exe` in a release.
 
 Patch 41 (6 bytes) makes Single Player's civ name dialog send the name on every OK. Applied only to `CosmicSupremacy_Resurgence.exe` in a release.
 
 Patches 42–45 (81 bytes) cut the multiplayer status bar to the turn number, dropping its countdown and connection label. Applied only to `CosmicSupremacy_Player.exe` in a release.
+
+Patches 46–50 fix client bugs from the original developers' list: part costs in speed galaxies, column widths, governor groups, and the Radar Marks window's menus and width. Applied to every client a release ships.
 
 ### EXE Variants
 

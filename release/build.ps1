@@ -878,19 +878,22 @@ if (Test-Path $License) {
 # patch_launch_messages.py writes each client into the stage with its setup
 # message pointing at the launcher and its renderer failure message pointing at
 # the issue tracker. The tracked binary is only read. patch_window_size.py then
-# opens each client's main window 10% larger by default, patch_tutorial.py
+# opens each client's main window at 1667 by 1111 by default, patch_tutorial.py
 # fixes the Tutorial's panel, step checks and texts in the client that runs it,
 # and patch_civ_name.py makes Single Player send a chosen civ name every time.
 # patch_save_message.py gives every client a handler that saves on a window
 # message, so the launcher captures a turn without a remote thread.
 # patch_notes_label.py makes the News screen's Notes row say that its link
-# makes a new note.
+# makes a new note. patch_original_bugs.py fixes client bugs from the original
+# developers' list: part costs in speed galaxies, column widths, governor
+# groups, and the Radar Marks window's menus and width.
 $PatchMessages = Join-Path $ClientDir 'dev_tools\patch_launch_messages.py'
 $PatchWindow   = Join-Path $ClientDir 'dev_tools\patch_window_size.py'
 $PatchSave     = Join-Path $ClientDir 'dev_tools\patch_save_message.py'
 $PatchNotes    = Join-Path $ClientDir 'dev_tools\patch_notes_label.py'
 $PatchTutorial = Join-Path $ClientDir 'dev_tools\patch_tutorial.py'
 $PatchCivName  = Join-Path $ClientDir 'dev_tools\patch_civ_name.py'
+$PatchBugs     = Join-Path $ClientDir 'dev_tools\patch_original_bugs.py'
 function Copy-Client {
     param($src, $dst)
     & $VenvPy $PatchMessages --source $src --out $dst | Out-Null
@@ -901,6 +904,8 @@ function Copy-Client {
     if ($LASTEXITCODE -ne 0) { throw "patch_save_message failed for $(Split-Path -Leaf $src)" }
     & $VenvPy $PatchNotes --source $dst --out $dst | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "patch_notes_label failed for $(Split-Path -Leaf $src)" }
+    & $VenvPy $PatchBugs --source $dst --out $dst | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "patch_original_bugs failed for $(Split-Path -Leaf $src)" }
     if ((Split-Path -Leaf $src) -eq 'CosmicSupremacy.exe') {
         & $VenvPy $PatchTutorial --source $dst --out $dst | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "patch_tutorial failed for $(Split-Path -Leaf $src)" }

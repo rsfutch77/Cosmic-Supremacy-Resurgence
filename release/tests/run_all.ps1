@@ -31,6 +31,9 @@
                            minimised. No game, no network.
       test_tutorial_patch  The Tutorial and main-window-size patches the
                            build applies to the clients. No game.
+      test_original_bugs_patch
+                           The fixes for the original list's client bugs
+                           the build applies to the clients. No game.
       test_continue        Single Player Play continues the newest save,
                            New Game starts over, and a finished Tutorial is
                            marked. No game.
@@ -98,6 +101,7 @@ Invoke-Test 'test_save_protocol.py'
 Invoke-Test 'test_save_message_path.py'
 Invoke-Test 'test_minimised_poll.py'
 Invoke-Test 'test_tutorial_patch.py'
+Invoke-Test 'test_original_bugs_patch.py'
 Invoke-Test 'test_continue.py'
 Invoke-Test 'test_turn_clock_hold.py'
 Invoke-Test 'test_mark_active.py'

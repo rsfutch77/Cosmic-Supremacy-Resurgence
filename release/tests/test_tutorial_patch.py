@@ -115,12 +115,12 @@ for name in ("CosmicSupremacy.exe", "CosmicSupremacy_Resurgence.exe",
           (bytes(client[W.offset(W.HOOK):W.offset(W.HOOK) + 5]) == W.hook(),
            bytes(client[W.offset(W.STUB):W.offset(W.STUB) + len(W.stub())])
            == W.stub()), (True, True))
-check("the size follows the screen, in the original's shape",
-      [W.size_for(*s) for s in ((1920, 1080), (2560, 1440), (3440, 1440))],
-      [(1010, 648), (1347, 864), (1347, 864)])
+check("the size is Robert's, shrunk to leave 100 pixels of a smaller screen",
+      [W.size_for(*s) for s in ((3440, 1440), (2560, 1440), (1920, 1080), (1366, 768))],
+      [(1667, 1111), (1667, 1111), (1667, 980), (1266, 668)])
 check("and is never below the original's 950 x 609",
-      [W.size_for(*s) for s in ((1366, 768), (1280, 720), (1024, 768))],
-      [(950, 609)] * 3)
+      [W.size_for(*s) for s in ((1024, 600), (800, 600))],
+      [(950, 609)] * 2)
 check("the stub sits clear of the save, scan and Notes label stubs",
       W.STUB >= 0x006D2400 + 0x80 and W.STUB + W.STUB_ROOM <= 0x006D3000, True)
 both = bytearray(original)

@@ -16,10 +16,11 @@ saved position still wins everywhere else. The four clients hold these bytes
 at the same offsets.
 
 The routine's first five bytes become a jump to a stub in the `.text` padding
-at `0x006D2480`, clear of the Notes label at `0x006D2400`. The stub sizes the
-window from the screen (`GetSystemMetrics`): three quarters of its width, in
-the original's 950:609 shape, no taller than three fifths of its height, and
-never smaller than 950 by 609. It places it as the original does.
+at `0x006D2480`, clear of the Notes label at `0x006D2400`. The stub opens the
+window at 1667 by 1111, wide enough for the Planets screen's columns
+(patch_original_bugs.py), shrunk to leave 100 pixels of the screen
+(`GetSystemMetrics`) on a smaller screen, and never smaller than 950 by 609.
+It places it as the original does.
 """
 import argparse
 import os
@@ -44,8 +45,10 @@ STUB = 0x006D2480                     # inside 3947 bytes of int3 padding
 STUB_ROOM = 0xB0
 
 BASE_W, BASE_H = 950, 609             # the original default, and the floor
+WANT_W, WANT_H = 1667, 1111           # Robert's chosen size (29 November 2026)
 MARGIN = 40                           # from the screen's right and bottom edges
 FLOOR = 60                            # the least x and y
+ROOM = MARGIN + FLOOR                 # screen kept free on a small screen
 
 # The old patch's four constants (10% larger), accepted as a starting point.
 OLD_SITES = [(0x30C4, '<i', -(BASE_W + MARGIN), -(1045 + MARGIN)),
@@ -71,19 +74,15 @@ def stub():
     c += b'\x8B\x35' + struct.pack('<I', GET_SYSTEM_METRICS)   # mov esi, [GetSystemMetrics]
     c += b'\x6A\x00\xFF\xD6\x8B\xF8'                       # edi = screen width
     c += b'\x6A\x01\xFF\xD6\x8B\xD8'                       # ebx = screen height
-    c += b'\x8D\x0C\x7F\xC1\xE9\x02'                       # ecx = width * 3 / 4
-    c += b'\x69\xC1' + struct.pack('<I', BASE_H)           # imul eax, ecx, 609
-    c += b'\x99\xBE' + struct.pack('<I', BASE_W)           # cdq; mov esi, 950
-    c += b'\xF7\xFE\x8B\xF0'                               # idiv esi; esi = height
-    c += b'\x8D\x04\x5B'                                   # lea eax, [ebx + ebx*2]
-    c += b'\x99\x6A\x05\xF7\x3C\x24\x83\xC4\x04'           # eax = screen height * 3 / 5
-    c += b'\x3B\xF0\x7E\x16'                               # cmp esi, eax; jle +22
-    c += b'\x8B\xF0'                                       # esi = the cap
-    c += b'\x69\xC6' + struct.pack('<I', BASE_W)           # imul eax, esi, 950
-    c += b'\x99\x68' + struct.pack('<I', BASE_H)           # cdq; push 609
-    c += b'\xF7\x3C\x24\x83\xC4\x04\x8B\xC8'               # ecx = height * 950 / 609
-    c += b'\x81\xF9' + struct.pack('<I', BASE_W) + b'\x7D\x0A'   # cmp ecx, 950; jge +10
+    c += b'\x8D\x4F' + struct.pack('<b', -ROOM)            # ecx = sw - 100
+    c += b'\x81\xF9' + struct.pack('<I', WANT_W) + b'\x7E\x05'   # cmp ecx, 1624; jle +5
+    c += b'\xB9' + struct.pack('<I', WANT_W)               # mov ecx, 1624
+    c += b'\x81\xF9' + struct.pack('<I', BASE_W) + b'\x7D\x05'   # cmp ecx, 950; jge +5
     c += b'\xB9' + struct.pack('<I', BASE_W)               # mov ecx, 950
+    c += b'\x8D\x73' + struct.pack('<b', -ROOM)            # esi = sh - 100
+    c += b'\x81\xFE' + struct.pack('<I', WANT_H) + b'\x7E\x05'   # cmp esi, 763; jle +5
+    c += b'\xBE' + struct.pack('<I', WANT_H)               # mov esi, 763
+    c += b'\x81\xFE' + struct.pack('<I', BASE_H) + b'\x7D\x05'   # cmp esi, 609; jge +5
     c += b'\xBE' + struct.pack('<I', BASE_H)               # mov esi, 609
     c += b'\x8B\xC7\x2B\xC1\x83\xE8' + bytes([MARGIN])     # eax = sw - w - 40
     c += b'\x83\xF8' + bytes([FLOOR]) + b'\x7D\x05'        # cmp eax, 60; jge +5
@@ -107,14 +106,8 @@ def hook():
 
 def size_for(screen_w, screen_h):
     """(width, height) the stub opens the window at, for a screen."""
-    w = screen_w * 3 // 4
-    h = int(w * BASE_H / BASE_W)
-    cap = screen_h * 3 // 5
-    if h > cap:
-        h = cap
-        w = int(h * BASE_W / BASE_H)
-    if w < BASE_W:
-        w, h = BASE_W, BASE_H
+    w = max(BASE_W, min(WANT_W, screen_w - ROOM))
+    h = max(BASE_H, min(WANT_H, screen_h - ROOM))
     return w, h
 
 
