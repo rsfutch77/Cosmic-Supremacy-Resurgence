@@ -455,10 +455,11 @@ must allow installs from an unknown source, and updates do not arrive on their o
    - [ ] Compare with the client's own Planets and Ships pages on the same turn: the Farm's
      turns left in Galaxy One, and The Sandbox's `f2-1`, which reads 6,450 / 6,450 and 1
      turn (fully paid; the client may say it waits on resources).
-   - [ ] 0.3.0 (versionCode 3) on the internal track.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
-7. Invite the beta group.
+7. Upload the finished milestone to the internal track and invite the beta group. Builds
+   between 0.2.0 and then are checked as debug builds on the Pixel 8; step 4 proved the
+   track (Robert, 29 November 2026).
 
 Milestone 1 is done when a beta player installs the companion from Play's internal track,
 signs in with their launcher account, sees the sandbox galaxy's turn and whether their orders
