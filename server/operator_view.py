@@ -238,7 +238,7 @@ def galaxy_report(store, gid: str = None, name: str = None, status: str = None,
         'civs': [], 'submitted': [], 'waiting': [],
         'last_tick': None, 'history': [],
         'worker': {'seen': None, 'failures': None},
-        'seats': None, 'seat_claim': None, 'guests': None,
+        'seats': None, 'seat_claim': None, 'guests': None, 'bots': [],
         'end_votes': None,
         'read_at': time.time(),
     }
@@ -267,6 +267,8 @@ def galaxy_report(store, gid: str = None, name: str = None, status: str = None,
         out['reclaimed'] = reclaimed_of(state) or {}
     # Bots and reclaimed seats do not vote, so they are not counted.
     out['voters'] = end_vote.voters(state)
+    # The bot worker plays these civs, so they need no sign-in.
+    out['bots'] = turn_store.bots_of(state)
 
     turn = state.get('turn')
     out['turn'] = turn
@@ -384,8 +386,9 @@ def _problems(r: dict) -> list:
                    f'stopped rather than retrying')
 
     if r.get('seats') is not None and r.get('seat_claim') != 'first-use':
+        bots = set(r.get('bots') or [])
         for row in r['seats']:
-            if row['uid']:
+            if row['uid'] or row['civ'] in bots:
                 continue
             asked = (f' It joined as {short_uid(row["joined_uid"])}.'
                      if row.get('joined_uid') else '')
@@ -560,8 +563,11 @@ def _seat_lines(r: dict) -> list:
         line += (f'; {len(unseen)} seat(s) have not written since sign-ins '
                  f'were recorded')
     lines.append(line)
+    bots = set(r.get('bots') or [])
     for row in r['seats']:
-        if row['uid']:
+        if row['civ'] in bots and not row['uid']:
+            line = f'{row["civ"]:<16} played by the bot'
+        elif row['uid']:
             line = (f'{row["civ"]:<16} {short_uid(row["uid"])}  '
                     f'{provider_name(row.get("provider"))}')
             if row.get('rebound_at'):
