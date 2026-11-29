@@ -3812,3 +3812,13 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   30 May 2009). The merge matches: `identity_orders` carries the choice once. v0.7.2's fix was
   a different problem, a galaxy offering arms uploaded in another galaxy (`4434561`). The v0.9
   release notes leave it out of Known issues.
+
+- [ ] **Coats of arms have an approval process, not only a tool** (Robert, 28 November 2026).
+  `arms_tool.py` approves and refuses uploads, but nothing tells the operator one is waiting:
+  on 28 November four uploads were pending, the oldest since 9 November (ids 2 to 5), while
+  their owners saw them and nobody else did. Decide, and then build: how the operator hears of
+  a new upload (a notice like the end-vote one, `end_vote.py`, or a daily summary); what an
+  image may show, written into the Community Guidelines; how long a decision may take; and what
+  the player is told while it is pending, once approved, and when refused, with the reason.
+  Done when an upload reaches the operator without them looking, the guidelines say what is
+  accepted, and a player learns the outcome.
