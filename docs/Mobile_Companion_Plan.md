@@ -451,8 +451,9 @@ testers and reviewers can use, ads, content rating, target audience); fill in wh
   tester opens the opt-in link from the internal track once, then installs from Play as
   usual and gets updates the same way. The group is separate from the developer account, so
   it carries over a transfer.
-- [ ] **Version numbers**: `versionCode` rises with every upload; `versionName` is the
-  companion's own (`0.1.0`), separate from the launcher's.
+- [x] **Version numbers**: `versionCode` rises with every upload; `versionName` is the
+  companion's own, separate from the launcher's, and matches `package.json`. Milestone 1
+  ships as 0.6.0, versionCode 6, with its notes in `mobile/RELEASE_NOTES_0.6.0.txt`.
 
 ### The other way: Firebase App Distribution
 

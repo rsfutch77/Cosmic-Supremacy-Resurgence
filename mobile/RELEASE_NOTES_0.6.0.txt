@@ -1,0 +1,10 @@
+<en-US>
+CS Companion 0.6.0 reads your galaxies on your phone.
+
+- Log in with your launcher account, by email or with Google.
+- See each galaxy's turn, the time left, and whether your orders are in.
+- Read News, Planets, Ships, Recon and the Overview for the latest turn.
+- Pull a list down to check for a new turn.
+
+Orders are still given in the launcher.
+</en-US>
