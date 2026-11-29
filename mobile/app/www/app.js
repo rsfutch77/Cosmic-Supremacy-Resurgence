@@ -496,8 +496,9 @@ function recon(s) {
     h('h2', {}, 'Ships Posing A Threat'),
     threats.length
       ? list('threats', [kind, owner,
-        { name: 'Location', n: true, sort: (r) => r.distance,
-          cell: (r) => [r.near || '', sub(`${num(r.distance)} away`)] }], threats)
+        { name: 'Location', sort: (r) => r.distance,
+          cell: (r) => [r.location || '',
+            sub(r.near ? `${num(r.distance)} from ${r.near}` : '')] }], threats)
       : h('p', { class: 'status' }, 'None in range.'),
     h('h2', {}, 'Scouted Planets'),
     rows.length

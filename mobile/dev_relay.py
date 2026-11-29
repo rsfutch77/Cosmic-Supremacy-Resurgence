@@ -5,6 +5,7 @@ galaxies for the companion app to read.
     (in another window, with the three variables emulators.py prints)
     server\\.venv\\Scripts\\python.exe mobile\\dev_relay.py
     server\\.venv\\Scripts\\python.exe mobile\\dev_relay.py --next
+    server\\.venv\\Scripts\\python.exe mobile\\dev_relay.py --fixture unruled\\tw1.b64
 
     adb reverse tcp:8095 tcp:8095
     adb reverse tcp:9099 tcp:9099
@@ -14,7 +15,9 @@ The app built with `bundle_app.py --dev` signs in to the Auth emulator and
 reads this relay. Both galaxies hold the turn-181 fixture, GoodGuy and BadGuy,
 with each civ's own view; the test account sits in one as GoodGuy and in the
 other as BadGuy. `--next` publishes each galaxy's next turn, with the same
-views, to show the app a new turn. Nothing here reaches a real project.
+views, to show the app a new turn. `--fixture` serves another fixture under
+`server\\tests\\fixtures` in place of `d9`, with the same flag on `--next`;
+`unruled\\tw1` fills every Recon list. Nothing here reaches a real project.
 """
 import json
 import os
@@ -130,6 +133,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(argv):
+    global FIXTURE
+    if '--fixture' in argv[1:]:
+        FIXTURE = os.path.join(ROOT, 'server', 'tests', 'fixtures',
+                               argv[argv.index('--fixture') + 1])
     if '--next' in argv[1:]:
         publish_next()
         return 0

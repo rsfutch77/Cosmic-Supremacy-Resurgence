@@ -240,7 +240,7 @@ what the client would show. A field the view does not hold is left out, never fi
     in `test_summary.py`: every row is a planet the civ has scouted and does not own, with
     the values its memory holds, and the list reads the same from the view as from the
     whole turn.
-  - [ ] Recon's Ships In Vicinity, with the sight rule.
+  - [x] Recon's Ships In Vicinity, with the sight rule.
 
 ### The turn alert, after milestone 1
 
@@ -503,10 +503,13 @@ must allow installs from an unknown source, and updates do not arrive on their o
      the population, since a phone has no tooltip), checked on the Pixel 8 with a 0.4.0
      debug build on The Sandbox's turn 251 (29 November 2026). The client's Space, Food,
      Production, Science and Resource columns are left out for width.
-   - [ ] Ships In Vicinity (Ship/Fleet, Owner, Location) and Ships Posing A Threat (the
-     ships at war or neutral, with the nearest of the civ's planets and ships and the
-     distance) are built in 0.5.0 and tested on `d4`. Not yet checked on the phone, and
-     not done until the capture comparison above passes.
+   - [x] Ships In Vicinity (Ship/Fleet, Owner, Location) and Ships Posing A Threat (the
+     ships at war or neutral: where each is, with the distance to the nearest of the civ's
+     planets and ships under it). The capture comparison passes. Checked on the Pixel 8
+     emulator with a 0.5.0 dev build on `dev_relay.py --fixture unruled\tw1.b64`, a galaxy
+     at war, as both civs (29 November 2026). There a threat first showed only the nearest
+     planet or ship of the civ's, which read as the rival's own place; it now shows the
+     rival's location. Not yet seen on the phone.
 7. Icons, in milestone 1 (Robert, 29 November 2026): the launcher icon and splash from the
    original game's art, and sharper icons for the page buttons and list rows (§3, App work).
 8. Upload the finished milestone to the internal track and invite the beta group. Builds
