@@ -101,8 +101,19 @@ Both values are pinned, read from the client's code (29 November 2026), and the 
   - [x] `fog.client_seen`, used by `summary.py`, with `sim/tests/test_client_sight.py`: each
     branch of the client's code on a small galaxy, and `d4`, where the client drew BadGuy's
     ship 662 only after GoodGuy's system scan of sun 232 (Report, 20 November 2026).
-  - [ ] The capture comparison. It needs the running client: a Single Player galaxy with
-    rival ships near and far, cloaked and not, and each ship's `+0x18` read from memory.
+  - [x] The capture comparison (29 November 2026). The seen byte is `+0x18` of the ship's
+    allocation: 1 when the local civ sees it, and 1 on every ship of its own. Each galaxy
+    was loaded into the client and every rival group's byte read from memory. All agree
+    with `client_seen`:
+    - Eleven fixtures (`d4`, `d7`, `d9`, `cs3`, `m6`, `n2`, `a0`, `a3`, `a10`, `af0`,
+      `ar1`): 27 rival groups, 9 seen.
+    - `d4` with GoodGuy's ships 29.9, 30 and 30.1 from BadGuy's ship 662 (range 30): only
+      the one at 29.9 is seen.
+    - `d4` with a cloaked copy of design 668 on two ships, 11.9 and 12.1 from 662, and an
+      uncloaked one at 20: the cloaked one at 11.9 and the uncloaked one are seen (cloak
+      share 0.4).
+    A partly cloaked fleet and the owner traits 12 and 13 are covered only by the
+    synthetic tests, since no fixture holds them.
   - [ ] Live system scans as eyes. The view holds them as `SCSY` reports, whose layout is
     not decoded and no save here holds one. Until then a ship only a system scan reaches
     is left out of the list, which hides more than the client does, never less.
