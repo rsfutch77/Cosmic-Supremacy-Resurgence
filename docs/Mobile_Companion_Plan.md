@@ -448,8 +448,14 @@ must allow installs from an unknown source, and updates do not arrive on their o
      returns to the screen.
 5. Planets and Ships.
    - [x] `summary.py` and its tests, and both pages in the app (29 November 2026).
-   - [ ] Checked on the Pixel 8 against the live galaxies, then 0.3.0 (versionCode 3) on the
-     internal track.
+   - [x] Checked on the Pixel 8 against the live galaxies with a 0.3.0 debug build (29
+     November 2026): The Sandbox at turn 251 lists its planets and five scouts with their
+     commands and ETAs, Galaxy One at turn 7 shows the homeworld's Farm at 220 / 400 with 3
+     turns left, and a tap on ETA sorts the ships.
+   - [ ] Compare with the client's own Planets and Ships pages on the same turn: the Farm's
+     turns left in Galaxy One, and The Sandbox's `f2-1`, which reads 6,450 / 6,450 and 1
+     turn (fully paid; the client may say it waits on resources).
+   - [ ] 0.3.0 (versionCode 3) on the internal track.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
 7. Invite the beta group.
