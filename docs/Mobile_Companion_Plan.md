@@ -447,10 +447,16 @@ testers and reviewers can use, ads, content rating, target audience); fill in wh
   (`support_terms.php.html#privacy`). Milestone 1 collects nothing the launcher does not; the
   FCM device token arrives with the turn alert.
 - [ ] **Target audience 13 and up**, as decided under **PRIV-1**.
-- [ ] **A Google Group of beta testers.** Players ask to join; the operator adds them. Each
-  tester opens the opt-in link from the internal track once, then installs from Play as
-  usual and gets updates the same way. The group is separate from the developer account, so
-  it carries over a transfer.
+- [x] **The beta testers** are Play Console email lists on the internal track: "Internal"
+  (2) and "CSResurgence Testers" (1), 29 November 2026. "Alpha Testers" belongs to another
+  game and stays off. Each tester opens the track's opt-in link once, then installs from
+  Play as usual and gets updates the same way.
+  - [ ] A Google Group in place of the lists, when the beta grows: players ask to join, the
+    operator adds them, and the group sits outside the developer account, so it carries over
+    a transfer.
+  - [ ] The closed test that unlocks production (12 testers opted in for 14 days in a row on
+    a personal account) waits for that bigger group. It needs Google's review, the store
+    listing and the declarations, which internal testing does not.
 - [x] **Version numbers**: `versionCode` rises with every upload; `versionName` is the
   companion's own, separate from the launcher's, and matches `package.json`. Milestone 1
   ships as 0.6.0, versionCode 6, with its notes in `mobile/RELEASE_NOTES_0.6.0.txt`.
@@ -529,6 +535,12 @@ must allow installs from an unknown source, and updates do not arrive on their o
 8. Upload the finished milestone to the internal track and invite the beta group. Builds
    between 0.2.0 and then are checked as debug builds on the Pixel 8; step 4 proved the
    track (Robert, 29 November 2026).
+   - [x] 0.6.0 (versionCode 6) on the internal track, to the "Internal" and "CSResurgence
+     Testers" lists (29 November 2026). Play's one warning is the missing deobfuscation
+     file, which does not apply while the build is not minified.
+   - [ ] Installed from Play on the Pixel 8 and signed in on The Sandbox (release step 4).
+     The debug build must be uninstalled first, since Play signs with its own key.
+   - [ ] The CSResurgence tester has the opt-in link and has installed it.
 
 Milestone 1 is done when a beta player installs the companion from Play's internal track,
 signs in with their launcher account, sees the sandbox galaxy's turn and whether their orders
