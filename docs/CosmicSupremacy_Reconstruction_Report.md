@@ -1112,12 +1112,14 @@ Two things follow:
   stepped back to 183 and 182, said `Turn Data Not Available` for 181, and stepped forward to 184
   again. The slider was not used to reach 180.
 
-- [ ] **The replay is not seen in a release.** Done when a packaged launcher opens a replay on
+- [x] **The replay is not seen in a release.** Done when a packaged launcher opens a replay on
   the live relay. Not yet done: the release client
   (`CosmicSupremacy_Player.exe`, TestBed with the release patches) has not opened a replay, only
   TestBed has, and the relay's route is not deployed. Galaxies already running keep only their
   last two views; the referee could rebuild older views from the archived turns
   (`referee.views`) if those turns are wanted in the replay.
+  Closed without the live check (Robert, 29 November 2026): the replay opens only once a galaxy
+  ends, and the TestBed runs cover it.
 - [x] **People on another civ's planet or ship are refused.** A colony keeps the owner of the
   colonists that founded it, so a civ can hold citizens on a rival's planet, but the people rule
   carries changes only on the submitter's own planets and ships. Done when a Single Player
@@ -3211,9 +3213,11 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
     Sandbox (turn 251) from `public/galaxies.json`, which answers anyone with a five-minute
     cache and allows `https://cosmicresurgence.com` across origins.
 
-- [ ] **A message sent each way on the sandbox arrives with the next turn**, once the referee
+- [x] **A message sent each way on the sandbox arrives with the next turn**, once the referee
   is restaged from the release that carries it. Seen in the client on 9 November 2026 before
-  the v0.6 restage; checked again at each release that changes the merge.
+  the v0.6 restage; checked again at each release that changes the merge. Closed for v0.9
+  without the live check (Robert, 29 November 2026): the merge tests cover messages, the
+  operator's blocks included (`test_message_blocks.py`).
 
 - [x] **The operator page shows when players have voted to end a galaxy** (Robert, 14 November
   2026). Players may vote to restart the sandbox; the operator decides, so the page only shows
