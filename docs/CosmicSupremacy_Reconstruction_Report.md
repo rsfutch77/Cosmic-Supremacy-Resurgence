@@ -3187,7 +3187,7 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   sent, and a stopped or unreachable galaxy keeps it, since the relay takes orders until the turn
   changes. `test_turn_busy.py`; not yet seen on screen.
 
-- [ ] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
+- [x] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
   shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in
   `site/patches.py`). The launcher reads the relay's listing (`GET /`, `galaxy_directory`), but
   that route needs a sign-in and sends no CORS header, so a page on cosmicresurgence.com cannot
@@ -3209,8 +3209,11 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   the panel from a local stand-in. Left before it shows live:
   - [x] Publish the storage rules (Robert, from the console, 14 November 2026).
   - [x] Set the bucket's CORS from `server/beta_storage_cors.json` (Robert, 14 November 2026).
-  - [ ] Restage the referee (release step 10), so it publishes the file.
-  - [ ] Deploy the site, then confirm the panel lists the sandbox.
+  - [x] Restage the referee (release step 10), so it publishes the file.
+  - [x] Deploy the site, then confirm the panel lists the sandbox. Seen live on 28 November
+    2026: the front page's panel lists Galaxy One (turn 6), Mini Sandbox (turn 72) and The
+    Sandbox (turn 251) from `public/galaxies.json`, which answers anyone with a five-minute
+    cache and allows `https://cosmicresurgence.com` across origins.
 
 - [ ] **A message sent each way on the sandbox arrives with the next turn**, once the referee
   is restaged from the release that carries it. Seen in the client on 9 November 2026 before
