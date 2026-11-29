@@ -198,7 +198,12 @@ what the client would show. A field the view does not hold is left out, never fi
     moved exactly its `speed`, and each ETA fell by one. The Command wording and
     "Piling-Up-Wealth" are the client's own strings. Unnamed systems read "Unnamed", as the
     client writes them.
-  - [ ] Recon, with the sight rule.
+  - [x] Recon's Scouted Planets (29 November 2026), from the civ's `EXSY` memory as the
+    loader reads it (`civ.seen`): owner and population as last seen, and that turn. Tested
+    in `test_summary.py`: every row is a planet the civ has scouted and does not own, with
+    the values its memory holds, and the list reads the same from the view as from the
+    whole turn.
+  - [ ] Recon's Ships In Vicinity, with the sight rule.
 
 ### The turn alert, after milestone 1
 
@@ -457,6 +462,11 @@ must allow installs from an unknown source, and updates do not arrive on their o
      turn (fully paid; the client may say it waits on resources).
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
+   - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under
+     the population, since a phone has no tooltip), checked on the Pixel 8 with a 0.4.0
+     debug build on The Sandbox's turn 251 (29 November 2026). The client's Space, Food,
+     Production, Science and Resource columns are left out for width.
+   - [ ] Ships In Vicinity and Ships Posing A Threat.
 7. Icons, in milestone 1 (Robert, 29 November 2026): the launcher icon and splash from the
    original game's art, and sharper icons for the page buttons and list rows (§3, App work).
 8. Upload the finished milestone to the internal track and invite the beta group. Builds
