@@ -210,12 +210,12 @@ what the client would show. A field the view does not hold is left out, never fi
 
 ### Server work
 
-- [ ] **The archive route checks a seat.** `GET /<g>/archive/<n>` serves the whole turn
-  record to any signed-in caller the galaxy does not refuse. The record's `joined` entries
-  hold each joiner's `uid` and name, and `refused` holds every civ's notes, which is the
-  uid-to-civ mapping `PRIVATE_FIELDS` keeps out of `/state`. Serve a seated caller only its
-  own lines, or drop the route if only the operator uses it. This is a fix in its own right,
-  needed before a second client calls the relay.
+- [x] **The archive route checks a seat** (26 November 2026, merged into `v0.9`).
+  `GET /<g>/archive/<n>` served the whole turn record to any signed-in caller the galaxy
+  did not refuse. The record's `joined` entries hold each joiner's `uid` and name, and
+  `refused` holds every civ's notes, which is the uid-to-civ mapping `PRIVATE_FIELDS` keeps
+  out of `/state`. It now serves only a seated player, and only the lines about their own
+  civ.
 - [x] **`GET /_me` lists the account's seats** (27 November 2026). Underscored like
   `/_logs` and `/_guest`, so no galaxy id can take its name. For each galaxy whose `seats`
   holds the token's uid: galaxy id, name, civ, turn, deadline, turn length, status, whether
@@ -286,7 +286,7 @@ second app for iOS.
 
 ### App work
 
-- [ ] **A Pyodide spike first**, before any screen: a bare Capacitor app that bundles
+- [x] **A Pyodide spike first**, before any screen: a bare Capacitor app that bundles
   Pyodide and the Python modules, downloads one real view from the sandbox, and builds its
   summary. Measure on a low-end Android phone: app size, time from tap to summary on a cold
   start and a warm one, and memory. Done when the numbers are written here and Robert finds
@@ -310,6 +310,8 @@ second app for iOS.
     The emulator ran a plain JavaScript loop at about half the PC's speed but Python in
     WebAssembly at a fifth to a tenth, so its numbers say little about a phone. The phone
     ran the JavaScript loop at about the PC's speed and Python at about half.
+  - [x] Robert accepted the Pixel 8 numbers (29 November 2026); the summary stays on the
+    phone.
   - [ ] Measured on a low-end Android phone. The Pixel 8 is a flagship; a budget phone may
     take two to three times as long.
   - [x] News titles carry the client's `<|clickable>` link marker; `summary.py` strips it,
@@ -359,7 +361,8 @@ second app for iOS.
   header, in the canvas's look. Recon shows disabled until step 6.
   The header and the galaxy list come from `/_me`, which carries the turn, the deadline and
   whether the orders are in, so the app makes no `/state` call.
-- [ ] **The five pages**, each a sortable list in the client's column order and wording.
+- [x] **The five pages**, each a sortable list in the client's column order and wording.
+  News and Overview came with the app shell, and Recon with step 6.
   - [x] Planets (Name, System, Population, Current Production) and Ships (Name, Condition,
     Crew, Location, Command, ETA), 29 November 2026. A tap on a header sorts by it and a
     second tap reverses. An unnamed planet shows its label, and an undermanned ship's crew
@@ -509,7 +512,8 @@ must allow installs from an unknown source, and updates do not arrive on their o
      emulator with a 0.5.0 dev build on `dev_relay.py --fixture unruled\tw1.b64`, a galaxy
      at war, as both civs (29 November 2026). There a threat first showed only the nearest
      planet or ship of the civ's, which read as the rival's own place; it now shows the
-     rival's location. Not yet seen on the phone.
+     rival's location. The fixed build on the Pixel 8 shows both live galaxies' Recon,
+     but neither has a rival ship in range, so the ship rows are seen only on the emulator.
 7. Icons, in milestone 1 (Robert, 29 November 2026): the launcher icon and splash from the
    original game's art, and sharper icons for the page buttons and list rows (§3, App work).
 8. Upload the finished milestone to the internal track and invite the beta group. Builds
