@@ -3801,6 +3801,14 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   alliance paying credits declined. Section K's note and rows K7 to K9 say what BadGuy answers.
   Left: one proposal of each from a human, in Single Player and to a bot civ on the sandbox.
 
-- [ ] **A coat of arms cannot be changed after the empire is named.** A known issue in the
-  v0.7.2 to v0.8.1 release notes. Done when a player can pick new arms in a galaxy where their
+- [x] **A coat of arms cannot be changed after the empire is named.** A known issue in the
+  v0.7.2 to v0.8.2 release notes. Done when a player can pick new arms in a galaxy where their
   empire is already named, and the next turn shows them to other players once approved.
+  **Kept as the original** (Robert, 28 November 2026). The client has no way to reopen dialog
+  225: its show routine `0x004982D0` has one caller, the load-time prompt `0x0056E700`, which
+  offers the dialog only while the empire's name is empty, and the dialog's singleton
+  (`0x004976F0`) is reached from nowhere else. The original site announced the name and arms as
+  a choice made once in each galaxy ("New Feature: Custom Civilization Name and Coat-Of-Arms",
+  30 May 2009). The merge matches: `identity_orders` carries the choice once. v0.7.2's fix was
+  a different problem, a galaxy offering arms uploaded in another galaxy (`4434561`). The v0.9
+  release notes leave it out of Known issues.
