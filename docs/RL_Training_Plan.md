@@ -1532,9 +1532,14 @@ build or extend:
     gains under two standard errors on both kinds and `farmer` still wins client galaxies
     on every seed, so the first gate condition holds; food margin has no head, so the
     second holds too. Tier 2 goes in
-  - [ ] Merge `tools-tier2` (c96e7b7) into fast-sim; its `Rules` and `Player` overrides
-        are here already, so only its learner heads are new. Then train m13 with the
-        tier 2 heads from each m12 best, against `farmer`
+  - [x] Merge `tools-tier2` (c96e7b7) into fast-sim; its `Rules` and `Player` overrides
+        are here already, so only its learner heads are new
+  - Tier 2 in `sim/learn.py`: heads for recruitment (table, 0, 10, 20 or 99 percent under
+    the planet's cap), food margin (table, 0.4, 0.8 or 1.2), science share (table, 0.1,
+    0.25 or 0.5) and the build mix (the table, or any posture's build list), each holding
+    in every posture. `Player.recruit`, `food_margin` and `science_share` replace the
+    tables as `builds` does, and `Rules` gives the heuristic the same three.
+  - [ ] Train m13 with the tier 2 heads from each m12 best, against `farmer`
 - **Shorter runs** (Robert, 28 November 2026). m11 took about 20 hours for four seeds side by
   side: an iteration's 72 games are 95% of it (340 seconds on three workers, busy 96% of
   that), the update 8 seconds, and judging 800 seconds every ten iterations, 17% more. Its

@@ -100,14 +100,16 @@ def main():
     env = learn.Env(learn.galaxies.of(learn.JUDGE_SEED - 3), horizon=20, observe=False, reward=False)
     env.reset()
     civ = sorted(env.g.civs)[0]
-    tools = 2 * len(learn.TOOL_HEADS) + 1       # the tool heads and their option features
+    tools = len(learn.OPTION) - learn.OPTION.index('head_colony')   # the tool heads and their option features
     old = learn.new_net(np.random.default_rng(0), learn.WIDTH - tools, learn.HIDDEN)
     path = os.path.join(tempfile.mkdtemp(), 'old.npz')
     np.savez(path, **old)
     s = learn.Strategist(learn.load(path), civ)
     s.decide(env.g)
+    pl = s.player
     check('a net from before the tools keeps the tables',
-          (s.player.colony_ships, s.player.settle_reach), ({}, learn.sg.SETTLE_REACH))
+          (pl.colony_ships, pl.settle_reach, pl.recruit, pl.food_margin, pl.science_share, pl.builds),
+          ({}, learn.sg.SETTLE_REACH, {}, {}, {}, {}))
     net = {k: np.zeros_like(v) for k, v in learn.new_net(np.random.default_rng(0), learn.WIDTH, learn.HIDDEN).items()}
     col = {k: len(learn.STATE) + i for i, k in enumerate(learn.OPTION)}
     net['W1'][0, col['colony_ships']], net['W1'][0, col['colony_table']], net['w2'][0] = 1.0, -1.0, 1.0
@@ -115,6 +117,15 @@ def main():
     s.decide(env.g)
     check('a net that wants the most colony ships keeps them in hand in every posture',
           s.player.colony_ships, dict.fromkeys(learn.sg.POSTURES, max(n for n in learn.COLONY_SHIPS if n)))
+    net = {k: np.zeros_like(v) for k, v in net.items()}
+    net['W1'][0, col['science']], net['W1'][0, col['science_table']] = 1.0, -1.0
+    net['W1'][0, col['builds_grow']], net['w2'][0] = 1.0, 1.0
+    s = learn.Strategist(net, civ)
+    s.decide(env.g)
+    check('and one that wants the most science and the grow builds has them in every posture',
+          (s.player.science_share, s.player.builds),
+          (dict.fromkeys(learn.sg.POSTURES, max(v for v in learn.SCIENCE_SHARE if v)),
+           dict.fromkeys(learn.sg.POSTURES, learn.sg.BUILDS['grow'])))
 
     print('films')
     job = dict(learner=learn.YARDSTICK, opponents=['arm/weapons'], galaxy=learn.JUDGE_SEED - 3, seat=1,
