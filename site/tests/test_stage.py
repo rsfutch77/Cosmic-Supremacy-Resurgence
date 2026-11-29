@@ -33,6 +33,16 @@ def main():
           ("<a href='/wiki/guides/customs.html#civilization-traits'>", 1))
     check('an in-page anchor is left alone',
           stage.rewrite_links('<a href="#top">', 'wiki/guides/x.html', staged), ('<a href="#top">', 0))
+
+    print('the analytics tag loads only on the live hosts')
+    page = stage.analytics('<html><head><title>x</title></head><body></body></html>')
+    check('the tag goes in before </head>', page.index('gtag(') < page.index('</head>'))
+    check('the host check comes first',
+          page.index('["cosmicresurgence.com", "www.cosmicresurgence.com"].indexOf(location.hostname)')
+          < page.index('googletagmanager.com'))
+    check('no script tag loads Google\'s tag unconditionally',
+          '<script async src="https://www.googletagmanager.com' in page, False)
+    check('a second pass adds nothing', stage.analytics(page), page)
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 
