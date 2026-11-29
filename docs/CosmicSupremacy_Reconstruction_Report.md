@@ -915,7 +915,9 @@ Two things follow:
   getter `0x005479C0` throws "invalid vector<T> subscript" (`0x004E4E50`) when `ShipDesign:152`
   is empty. The Ship Design tab, the designer's stats (`0x004A92B0`), a ship filter and a
   fleet's scan range (`0x004D9A20`) all call it, so the client takes one scanner per design as
-  given. The designer writes a default scanner into a new design when it opens. Its OK
+  given. The Battle Calculator closes the same way, on opening it or adding a ship (seen with
+  Robert on 28 November 2026, on saves built from the diplomacy fixtures, whose GoodGuy holds
+  673 and 674). The designer writes a default scanner into a new design when it opens. Its OK
   (`0x004A5D40`) checks the name, the space and cloaking, and asks before saving a design with
   no engines, but never looks at scanners, and neither do `CRSD` and `MOSD`. What the original
   server did is not known. 674 (`e1x4`) did not come from the designer: it and 673 (`e1x2`) are
