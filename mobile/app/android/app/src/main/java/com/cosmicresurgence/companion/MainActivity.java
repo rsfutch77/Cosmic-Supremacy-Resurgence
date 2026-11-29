@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TokenStore.class);
+        registerPlugin(GoogleSignIn.class);
         super.onCreate(savedInstanceState);
         // Back walks the app's screens, which live in the page's history, and
         // leaves the app only from the first one.

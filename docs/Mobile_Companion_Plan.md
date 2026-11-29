@@ -285,7 +285,12 @@ second app for iOS.
   - [x] Email and password, with a password reset link. The refresh token is sealed by the
     app's own `TokenStore` plugin with an AES key held in the Android Keystore; the ID token
     stays in memory. Sign-out forgets the token and every kept summary.
-  - [ ] Google, once the app is registered in Firebase (§4, one-time setup).
+  - [x] Google, through Android's Credential Manager (`GoogleSignIn.java`): it returns an ID
+    token for the project's Web client, which `signInWithIdp` trades for the account, as the
+    launcher's `log_in_google` does. A Google login whose email already has an account lands
+    in it with its seats (checked on the Pixel 8, 28 November 2026). Log out forgets the
+    chosen Google account. There is no guest to link, so a Google account new to the project
+    gets an account with no seats.
   - [ ] Removing the FCM token, with the turn alert (step 7).
 - [x] **My galaxies**, from `GET /_me`. With one galaxy, it opens straight to its pages.
 - [x] **The pages panel** with News, Planets, Ships, Recon and Overview, under the turn
@@ -337,17 +342,20 @@ Robert has a personal Play developer account, and FPS LLC may own the app later.
 
 ### One-time setup
 
-- [ ] **The application id**, for example `com.cosmicresurgence.companion`. It can never
-  change, and it moves unchanged in a transfer, so it should not name the person or the
-  LLC.
-- [ ] **Play App Signing.** Google holds the app signing key; we keep an upload key. The
-  upload keystore and its passwords live outside the repo, with the other signing values.
-- [ ] **Firebase registration.** Add the Android app to project `cs-resurgence`, create an
-  Android OAuth client, and register the SHA-1 of both the upload key and Play's app signing
-  key, or Google sign-in fails on installed builds. The Operations Checklist marks this
-  (**FB-A-6**) and the other mobile Firebase items N/A today; they become live, edited in
-  `build_ops_checklist.py`.
-- [ ] **Target API level 36** (Android 16). Google requires it for new apps and updates
+- [x] **The application id** is `com.cosmicresurgence.companion`, the package name in Play
+  and Firebase. It can never change, and it moves unchanged in a transfer, so it does not
+  name the person or the LLC.
+- [x] **Play App Signing.** Google holds the app signing key; we keep an upload key. The
+  upload keystore and `upload.properties` live in `%USERPROFILE%\.cs-companion\`, outside
+  the repo; `build.gradle` reads them (`CS_UPLOAD_PROPERTIES` names another place), and
+  `npm run aab` builds the signed bundle.
+- [x] **Firebase registration.** The Android app is in project `cs-resurgence` with three
+  SHA-1s (the debug key, the upload key, Play's app signing key), and each has its Android
+  OAuth client. The app asks Google for a token for the project's Web client
+  (`GOOGLE_WEB_CLIENT` in `bundle_app.py`).
+- [ ] **The Operations Checklist's mobile Firebase items** (**FB-A-6** and its neighbours)
+  are N/A today; they become live, edited in `build_ops_checklist.py`.
+- [x] **Target API level 36** (Android 16). Google requires it for new apps and updates
   from 31 August 2026.
 
 ### The internal testing track
@@ -404,9 +412,11 @@ must allow installs from an unknown source, and updates do not arrive on their o
      galaxies up, and a new sign-in clears what was kept for an earlier account.
    - [ ] The Sandbox's highscore row for the player reads `tmog66-` where the seat says
      `tmog66`. Check the name against the client's Highscores page.
-   - [ ] Play Console: the app created under the final application id, an upload key, and
-     a signed `.aab` on the internal track (§4). Robert's accounts.
-   - [ ] Google sign-in, after the app is registered in Firebase with both SHA-1s (§4).
+   - [x] Play Console: the app created under the final application id, an upload key, and
+     a signed `.aab` (versionCode 1, 0.1.0) on the internal track (28 November 2026).
+     Installed from Play on the Pixel 8, it signs in and loads both galaxies.
+   - [x] Google sign-in, after the app is registered in Firebase with three SHA-1s (§4).
+     Checked on a debug build; the next upload carries it to the internal track.
    - [ ] Pull to refresh. The page has a Refresh button and checks again when the app
      returns to the screen.
 5. Planets and Ships.

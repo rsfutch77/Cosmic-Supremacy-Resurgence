@@ -46,6 +46,11 @@ ART_FILES = ('ui_header.png', 'ui_btn_normal.png', 'ui_btn_sel.png',
 # The beta's relay, as the launcher's BETA_DIRECTORY names it.
 RELAY = 'https://relay-r5t6py5oxa-uw.a.run.app'
 
+# The project's Web client. Google issues the phone an ID token for it, which
+# Firebase accepts; the Android clients only vouch for the app's signing keys.
+GOOGLE_WEB_CLIENT = ('520820100135-qvnudsgn42tot6cctp0lqm1gq9hgks9j'
+                     '.apps.googleusercontent.com')
+
 # dev_relay.py's addresses, reached from the phone through `adb reverse`.
 DEV_HOST = '127.0.0.1'
 
@@ -127,10 +132,12 @@ def config(dev: bool) -> dict:
         return {'relay': f'http://{DEV_HOST}:8095', 'api_key': 'fake-api-key',
                 'toolkit': auth + 'identitytoolkit.googleapis.com/v1/',
                 'securetoken': auth + 'securetoken.googleapis.com/v1/token',
-                'storage': [f'{DEV_HOST}:9199'], 'dev': True}
+                'storage': [f'{DEV_HOST}:9199'], 'google': GOOGLE_WEB_CLIENT,
+                'dev': True}
     return {'relay': RELAY, 'api_key': fb_auth.WEB_API_KEY,
             'toolkit': fb_auth.TOOLKIT, 'securetoken': fb_auth.REFRESH_URL,
-            'storage': ['storage.googleapis.com'], 'dev': False}
+            'storage': ['storage.googleapis.com'], 'google': GOOGLE_WEB_CLIENT,
+            'dev': False}
 
 
 def write_json(name, obj):

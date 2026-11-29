@@ -91,22 +91,28 @@ function loginScreen(message = '') {
   const password = h('input', { id: 'password', type: 'password', autocomplete: 'current-password' });
   const said = h('div', { class: 'error', role: 'alert' }, message);
   const submit = h('button', { type: 'submit', class: 'btn' }, 'Log in');
+  const google = h('button', { type: 'button', class: 'btn', onclick: () => enter(auth.logInGoogle) },
+    'Log in with Google');
 
-  async function logIn(e) {
-    e.preventDefault();
-    submit.disabled = true;
+  async function enter(how) {
+    submit.disabled = google.disabled = true;
     said.className = 'error';
     said.textContent = '';
     try {
-      await auth.logIn(email.value, password.value);
+      await how();
       forgetAll();      // nothing read for an earlier account shows for this one
       first = true;    // one galaxy opens straight to its pages
       go('galaxies', true);
     } catch (x) {
       said.textContent = x.message;
     } finally {
-      submit.disabled = false;
+      submit.disabled = google.disabled = false;
     }
+  }
+
+  function logIn(e) {
+    e.preventDefault();
+    enter(() => auth.logIn(email.value, password.value));
   }
 
   async function reset() {
@@ -128,10 +134,10 @@ function loginScreen(message = '') {
         h('label', { for: 'password' }, 'Password'), password,
         h('div', { class: 'row' }, submit,
           h('button', { type: 'button', class: 'link', onclick: reset }, 'Forgot password?')),
+        h('div', { class: 'row' }, google),
         said,
         h('p', { class: 'note' },
-          'Log in with the account you use in the launcher. If you play as a guest, ',
-          'link an email address in the launcher first; your seats move with it.'),
+          'Log in with the account you use in the desktop launcher.'),
         h('p', { class: 'note' }, `Companion ${cfg.version}${cfg.dev ? ', test server' : ''}`)))));
 }
 

@@ -91,6 +91,26 @@ export async function logIn(address, password) {
   await keep();
 }
 
+// Android picks the Google account; Firebase turns its ID token into the
+// project's account for that Google login, as the launcher's log_in_google.
+export async function logInGoogle() {
+  const google = window.Capacitor?.Plugins?.GoogleSignIn;
+  if (!google) throw refusal('GOOGLE_REFUSED');
+  let picked;
+  try {
+    picked = await google.signIn({ client: cfg.google });
+  } catch (e) {
+    throw refusal(e?.code === 'CANCELLED' ? 'CANCELLED' : 'GOOGLE_REFUSED');
+  }
+  const got = await call(`${cfg.toolkit}accounts:signInWithIdp?key=${cfg.api_key}`, {
+    postBody: `id_token=${encodeURIComponent(picked.idToken)}&providerId=google.com`,
+    requestUri: 'http://localhost', returnSecureToken: true,
+  });
+  if (got.needConfirmation || !got.idToken) throw refusal('GOOGLE_REFUSED');
+  took(got, got.email);
+  await keep();
+}
+
 export async function sendReset(address) {
   address = (address || '').trim();
   if (!address) throw refusal('MISSING_EMAIL');
@@ -123,4 +143,5 @@ export async function logOut() {
   account = null;
   const s = store();
   if (s) await s.remove({ name: KEPT });
+  try { await window.Capacitor?.Plugins?.GoogleSignIn?.signOut(); } catch { /* none chosen */ }
 }
