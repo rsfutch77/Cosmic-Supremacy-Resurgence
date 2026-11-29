@@ -28,6 +28,14 @@ it replaces, and stubs go in `.text` int3 padding clear of the other patches.
   returns, which MFC never routes. It now hands the admiral or governor choice
   to each selected object the player owns, as the map's handler does
   (`0x0048C730`, `0x0049A2D0`), then refreshes once.
+- radar_width: the Radar Marks window opens at its full width, with a wider
+  list and room for Sufficient Crew's text.
+- renamed_planet (GitHub #13): the Ships tab draws a row once and redraws it
+  only when the row's ship object changes, so a ship's destination and hover
+  keep a renamed planet's old name. Renaming (`0x005730A0`) now marks every
+  Ships row for redrawing. It also copies the new name into the local civ's
+  cached map of the system, which names planets the player does not own; the
+  rename updated only the cached sun name.
 """
 import argparse
 import os
@@ -370,12 +378,101 @@ def radar_width():
     ]
 
 
+# renamed_planet (#13)
+RENAME_SITE = 0x00573251              # call 0x526D00, the cached sun name
+SUN_NAME = 0x00526D00                 # thiscall (system), ret 4
+CACHED_PLANET = 0x00526DC0            # thiscall (planet, &owner, &pop, &name), ret 10h
+ASSIGN = 0x00401470                   # thiscall string assign (src, pos, count)
+RENAME_STUB = 0x006DB600              # after the radar stubs
+RENAME_TAIL = 0x00573256              # push edi; call 0x403450; add esp, 4
+RENAME_TAIL_CALL = 0x00403450
+REDRAW_STUB = 0x006DB680
+MAIN_FRAME = 0x0086EFDC               # the main frame
+SHIP_ROWS = 0x388 + 0x324 + 0xEF0 + 0x18    # Ships page, its list, row map's head
+
+
+def renamed_planet():
+    stub = asm(RENAME_STUB, [
+        h('51'),                      # push ecx, the civ's map
+        h('FF 74 24 08'),             # push the system
+        ('call', SUN_NAME),
+        h('59'),                      # pop ecx
+        h('83 EC 0C'),                # owner, pop and name slots
+        h('8D 44 24 08 50'),          # push &name
+        h('8D 44 24 08 50'),          # push &pop
+        h('8D 44 24 08 50'),          # push &owner
+        h('57'),                      # push the renamed object
+        ('call', CACHED_PLANET),      # false for a sun or a system never seen
+        h('84 C0'),
+        ('jcc8', 0x74, 'done'),
+        h('56'),                      # push esi
+        h('8B 74 24 0C'),             # mov esi, the cached name
+        h('8B 46 1C 85 C0'),          # its converted copy, freed as 0x526D00 does
+        h('74 10'),
+        h('8B 08 8B 51 04 8D 0C 02 8B 01 8B 10 6A 01 FF D2'),
+        h('6A FF 6A 00'),
+        h('8D 47 38 50'),             # push the new name, object +38h
+        h('8B CE'),
+        h('C7 46 1C 00 00 00 00'),
+        ('call', ASSIGN),
+        h('5E'),                      # pop esi
+        ('label', 'done'),
+        h('83 C4 0C'),
+        h('C2 04 00'),
+    ])
+    # Walks the row map in order and clears each row's drawn byte (+14h).
+    # Nodes: left +0, parent +4, right +8, the head's nil byte +35h.
+    redraw = asm(REDRAW_STUB, [
+        h('A1') + struct.pack('<I', MAIN_FRAME),
+        h('85 C0'),
+        ('jcc8', 0x74, 'done'),
+        h('8B 90') + struct.pack('<I', SHIP_ROWS),    # mov edx, the head
+        h('85 D2'),
+        ('jcc8', 0x74, 'done'),
+        h('8B 0A'),                   # the leftmost row
+        ('label', 'next'),
+        h('3B CA'),
+        ('jcc8', 0x74, 'done'),
+        h('C6 41 14 00'),             # not drawn
+        h('8B 41 08'),                # right child
+        h('80 78 35 00'),
+        ('jcc8', 0x75, 'up'),
+        ('label', 'down'),            # its leftmost descendant
+        h('8B C8 8B 01'),
+        h('80 78 35 00'),
+        ('jcc8', 0x74, 'down'),
+        ('jmp8', 'next'),
+        ('label', 'up'),              # the first ancestor reached from the left
+        h('8B 41 04'),
+        h('80 78 35 00'),
+        ('jcc8', 0x75, 'parent'),
+        h('3B 48 08'),
+        ('jcc8', 0x75, 'parent'),
+        h('8B C8'),
+        ('jmp8', 'up'),
+        ('label', 'parent'),
+        h('8B C8'),
+        ('jmp8', 'next'),
+        ('label', 'done'),
+        h('57'),
+        ('call', RENAME_TAIL_CALL),
+        h('83 C4 04'),
+        h('C3'),
+    ])
+    tail_old = h('57') + call_at(RENAME_TAIL + 1, RENAME_TAIL_CALL) + h('83 C4 04')
+    return [(RENAME_SITE, call_at(RENAME_SITE, SUN_NAME), call_at(RENAME_SITE, RENAME_STUB)),
+            (RENAME_TAIL, tail_old, call_at(RENAME_TAIL, REDRAW_STUB) + h('90') * 4),
+            stub_site(RENAME_STUB, stub),
+            stub_site(REDRAW_STUB, redraw)]
+
+
 FIXES = {
     'part_cost': part_cost,
     'columns': columns,
     'governor_groups': governor_groups,
     'radar_menu': radar_menu,
     'radar_width': radar_width,
+    'renamed_planet': renamed_planet,
 }
 
 

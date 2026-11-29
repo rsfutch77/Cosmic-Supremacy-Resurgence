@@ -94,6 +94,18 @@ check("the template's list is the one with id 1009",
 check("the template's Sufficient Crew is id 1099",
       struct.unpack_from("<I", original, P.RADAR_CREW_CX + 4)[0], 1099)
 
+print("\n4b. a rename marks the Ships rows for redrawing")
+tail = P.offset(P.RENAME_TAIL)
+check("the rename's tail calls the redraw stub",
+      bytes(data[tail:tail + 9]), P.call_at(P.RENAME_TAIL, P.REDRAW_STUB) + b"\x90" * 4)
+stub = P.offset(P.REDRAW_STUB)
+check("which still runs the call it replaced",
+      P.RENAME_TAIL_CALL in [P.REDRAW_STUB + i + 5 + struct.unpack_from(
+          "<i", data, stub + i + 1)[0] for i in range(0x60) if data[stub + i] == 0xE8], True)
+check("and the rename still updates the cached sun name first",
+      struct.unpack_from("<i", data, P.offset(P.RENAME_STUB) + 6)[0] + P.RENAME_STUB + 10,
+      P.SUN_NAME)
+
 print("\n5. the main window opens at Robert's size")
 check("on a large screen", W.size_for(3440, 1440), (W.WANT_W, W.WANT_H))
 check("shrunk to fit a small one", W.size_for(1366, 768), (1266, 668))

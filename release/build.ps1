@@ -886,7 +886,8 @@ if (Test-Path $License) {
 # patch_notes_label.py makes the News screen's Notes row say that its link
 # makes a new note. patch_original_bugs.py fixes client bugs from the original
 # developers' list: part costs in speed galaxies, column widths, governor
-# groups, and the Radar Marks window's menus and width.
+# groups, the Radar Marks window's menus and width, and renamed planets on the
+# Ships tab.
 $PatchMessages = Join-Path $ClientDir 'dev_tools\patch_launch_messages.py'
 $PatchWindow   = Join-Path $ClientDir 'dev_tools\patch_window_size.py'
 $PatchSave     = Join-Path $ClientDir 'dev_tools\patch_save_message.py'

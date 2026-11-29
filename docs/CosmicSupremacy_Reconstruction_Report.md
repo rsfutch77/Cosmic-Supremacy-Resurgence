@@ -2657,9 +2657,9 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 
 [x] Seen on screen on 8 November 2026 in 0.5.0.5: under the launcher the bar shows "Turn: N" and no countdown or connection label.
 
-### Patches 46–50, Client bugs from the original list (November 2026)
+### Patches 46–51, Client bugs from the original list (November 2026)
 
-**Release only**: `client/dev_tools/patch_original_bugs.py`, applied to every client `release/build.ps1` stages, after patches 28–35. Each fix checks every byte it replaces, and its stubs sit in `.text` padding clear of the other patches. `test_original_bugs_patch.py` checks that only these sites change and that the build's chain leaves every fix patched. All five seen working on screen by Robert (29 November 2026).
+**Release only**: `client/dev_tools/patch_original_bugs.py`, applied to every client `release/build.ps1` stages, after patches 28–35. Each fix checks every byte it replaces, and its stubs sit in `.text` padding clear of the other patches. `test_original_bugs_patch.py` checks that only these sites change and that the build's chain leaves every fix patched. All six seen working on screen by Robert (29 November 2026).
 
 | # | fix | GitHub | sites | stubs |
 |---|---|---|---|---|
@@ -2668,12 +2668,14 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 | 48 | `governor_groups` | #14, #18 | Create group `0x0049E6CB`, `0x0049E75B`; Copy `0x0049EC6D`, `0x0049EC99` | `0x006D4700` to `0x006D4836` |
 | 49 | `radar_menu` | #17, #20 | the Radar Marks right-click handler, `0x00487F61`, `0x00487FA6`, `0x00487FFD` | `0x006DB500` to `0x006DB5D4` |
 | 50 | `radar_width` | | `0x0048727F`, `0x00487667`, `0x0048766C`, `0x00488A75`; template `0x007D3794`, `0x007D36B0` | |
+| 51 | `renamed_planet` | #13 | the rename's cached sun name call `0x00573251`, its tail `0x00573256` | `0x006DB600`, `0x006DB680` |
 
 - **46.** A part's tooltip (`0x0055FA40`) prints the part's table cost, while a design's cost (`0x005481D0`) halves the summed parts when the galaxy's speed setting is set (`get_setting(1)`, `0x004D4320`, byte `+0x30`). The tooltip's cost now goes through the same halving. The Ship Design screen and the research page's unlock tooltips share the routine.
 - **47.** Every list's column widths are the third argument of `SkinnedListCtrl::AddColumn`, pushed at 103 call sites and saved nowhere. A hook at its entry looks the caller's return address up in a table of 74 and sets the width: Planets, Ships, Ship Design, Scanning, both Battle Calculator lists, both Recon lists, Diplomacy's known players and Radar Marks. The widths are the ones Robert set by hand, read from his client's list controls.
 - **48.** The editor's list is a multi-select listbox whose rows are numbered in pre-order. Create group moved every selected row into the new group, so a group selected with its own rule made a cycle and emptied the governor. Copy stripped a copied group's rules. Both now skip a row whose ancestor row is also selected, the new group never goes inside a subtree it takes, and Copy keeps a group's rules. Paste already kept whatever hierarchy it was given.
 - **49.** The window's right-click handler (`0x00487CC0`) shows the ship and planet menus and dropped the command `Track` returns; MFC never routes the admiral and governor ids. The handler now gives the choice to each selected object the player owns, as the map's handler does (`0x0048C730`, `0x0049A2D0`), then refreshes once. The menu's kind travels in a dead stack slot of the selection loop.
 - **50.** The window opened 138 pixels wide and grew by 164 once it had marks, with a 160-pixel list. It now opens at 462 with a 320-pixel list (template `cx` 88 to 176 dialog units), and Sufficient Crew's checkbox is 75 dialog units, not 60, so its text is not clipped.
+- **51.** The Ships tab keeps a row per ship (a map at its list `+0xEF0`, keyed by ship id) and draws a row once, redrawing it only when the row's ship object changes (byte `+0x14` of the node). A renamed planet kept its old name in the destination and hover of every ship bound for it until the next turn. The rename (`0x005730A0`) now clears that byte on every row before the screens refresh. It also copies the new name into the local civ's cached map of the system (`0x00526DC0`), which names planets the player does not own; the rename updated only the cached sun name (`0x00526D00`).
 
 ### Summary
 
@@ -2693,7 +2695,7 @@ Patch 41 (6 bytes) makes Single Player's civ name dialog send the name on every 
 
 Patches 42–45 (81 bytes) cut the multiplayer status bar to the turn number, dropping its countdown and connection label. Applied only to `CosmicSupremacy_Player.exe` in a release.
 
-Patches 46–50 fix client bugs from the original developers' list: part costs in speed galaxies, column widths, governor groups, and the Radar Marks window's menus and width. Applied to every client a release ships.
+Patches 46–51 fix client bugs from the original developers' list: part costs in speed galaxies, column widths, governor groups, the Radar Marks window's menus and width, and renamed planets on the Ships tab. Applied to every client a release ships.
 
 ### EXE Variants
 
