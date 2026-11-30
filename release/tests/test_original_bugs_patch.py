@@ -106,6 +106,16 @@ check("and the rename still updates the cached sun name first",
       struct.unpack_from("<i", data, P.offset(P.RENAME_STUB) + 6)[0] + P.RENAME_STUB + 10,
       P.SUN_NAME)
 
+print("\n4c. a linked governor rule keeps its link")
+entry = P.offset(P.RELINK)
+check("the relink's entry jumps to the stub",
+      bytes(data[entry:entry + 5]), P.jmp_at(P.RELINK, P.TARGET_STUB, 5)[:5])
+stub = P.offset(P.TARGET_STUB)
+jumps = [P.TARGET_STUB + i + 5 + struct.unpack_from("<i", data, stub + i + 1)[0]
+         for i in range(0x30) if data[stub + i] in (0xE8, 0xE9)]
+check("which clears the stale name or goes on with the relink",
+      (P.CLEAR_NAME in jumps, P.RELINK_REST in jumps), (True, True))
+
 print("\n5. the main window opens at Robert's size")
 check("on a large screen", W.size_for(3440, 1440), (W.WANT_W, W.WANT_H))
 check("shrunk to fit a small one", W.size_for(1366, 768), (1266, 668))

@@ -36,6 +36,11 @@ it replaces, and stubs go in `.text` int3 padding clear of the other patches.
   Ships row for redrawing. It also copies the new name into the local civ's
   cached map of the system, which names planets the player does not own; the
   rename updated only the cached sun name.
+- governor_target (GitHub #25): the Assign Governor and Run Governor rules
+  hold a link to their governor and, while it is unresolved, its name. Choosing
+  a governor in the editor sets the link and leaves the old name, and relinking
+  (`0x005C3570`) looks the old name up again and drops the link. A rule whose
+  link is set now only clears its stale name.
 """
 import argparse
 import os
@@ -466,6 +471,31 @@ def renamed_planet():
             stub_site(REDRAW_STUB, redraw)]
 
 
+# governor_target (#25)
+RELINK = 0x005C3570                   # thiscall (civ), al = linked; ret 4
+RELINK_HEAD = h('56 8B F1 83 7E 24 00')     # push esi; mov esi, ecx; cmp [esi+24h], 0
+RELINK_REST = 0x005C3577
+CLEAR_NAME = 0x00402900               # thiscall string clear
+TARGET_STUB = 0x006DB700
+
+
+def governor_target():
+    stub = asm(TARGET_STUB, [
+        h('56 8B F1'),                # push esi; mov esi, ecx
+        h('8B 46 0C'),                # the link
+        h('83 38 00'),
+        ('jcc8', 0x74, 'unlinked'),
+        h('8D 4E 10'),                # its stale name
+        ('call', CLEAR_NAME),
+        h('B0 01 5E C2 04 00'),       # linked
+        ('label', 'unlinked'),
+        h('83 7E 24 00'),             # the name's length
+        ('jmp', RELINK_REST),
+    ])
+    return [(RELINK, RELINK_HEAD, jmp_at(RELINK, TARGET_STUB, len(RELINK_HEAD))),
+            stub_site(TARGET_STUB, stub)]
+
+
 FIXES = {
     'part_cost': part_cost,
     'columns': columns,
@@ -473,6 +503,7 @@ FIXES = {
     'radar_menu': radar_menu,
     'radar_width': radar_width,
     'renamed_planet': renamed_planet,
+    'governor_target': governor_target,
 }
 
 
