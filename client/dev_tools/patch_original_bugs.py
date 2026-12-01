@@ -41,6 +41,11 @@ it replaces, and stubs go in `.text` int3 padding clear of the other patches.
   a governor in the editor sets the link and leaves the old name, and relinking
   (`0x005C3570`) looks the old name up again and drops the link. A rule whose
   link is set now only clears its stale name.
+- pd_condition (GitHub #10): the Battle Calculator's planet keeps its
+  defence's damage in units (`+0x7C`) and shows its condition as the units
+  left over its total (virtual `+0x80`), so a damaged defence went negative as
+  turrets were removed and recovered as they were added. Adding or removing a
+  facility now scales the damage with the total, so the condition stays put.
 """
 import argparse
 import os
@@ -496,6 +501,74 @@ def governor_target():
             stub_site(TARGET_STUB, stub)]
 
 
+# pd_condition (#10)
+PD_DEC = 0x0044B9DA                   # add [eax], -1; jne, one facility fewer
+PD_DEC_OLD = h('83 00 FF 0F 85 84 00 00 00')
+PD_DEC_NONZERO = 0x0044BA67
+PD_DEC_ZERO = 0x0044B9E3
+PD_ERASE = 0x0044D711                 # lea ecx, [ebx+5Ch]; call, a facility type gone
+PD_ERASE_OLD = h('8D 4B 5C E8 17 C9 FF FF')
+PD_ADD = (0x0044B814, 0x0044DDCD)    # call; inc [eax], one facility more
+PD_ADD_OLD = (h('E8 77 E7 FF FF FF 00'), h('E8 BE C1 FF FF FF 00'))
+FACILITY_COUNT = 0x00449F90           # thiscall (map, &type), ret 4; &count
+ERASE_FACILITY = 0x0044A030           # thiscall (map, &type), ret 4
+UNITS_SLOT = 0x80                     # the planet's defence, out-param 1 its units
+PD_STUB = 0x006DB740                  # after the governor_target stub
+
+
+def pd_condition():
+    units, scale, dec, erase, add = (PD_STUB + 0x30 * i for i in range(5))
+    units_code = asm(units, [         # ecx = planet; eax = its defence's units
+        h('83 EC 10'),
+        h('6A 00 6A 00 6A 00'),
+        h('8D 44 24 18 50') * 4,      # the four out-params, the units first
+        h('8B 01 FF 90'), struct.pack('<I', UNITS_SLOT),
+        h('8B 04 24 83 C4 10 C3'),
+    ])
+    scale_code = asm(scale, [         # ecx = planet, arg = the units before; ret 4
+        h('51 52 56 8B F1'),
+        ('call', units),
+        h('8B 4C 24 10'),             # the units before
+        h('3B C1'),
+        ('jcc8', 0x74, 'done'),       # unchanged
+        h('85 C9'),
+        ('jcc8', 0x7E, 'done'),       # no defence before
+        h('F7 6E 7C'),                # damage * units now
+        h('51 D1 F9 03 C1 83 D2 00 59'),    # rounded
+        h('F7 F9 89 46 7C'),          # / units before
+        ('label', 'done'),
+        h('5E 5A 59 C2 04 00'),
+    ])
+    dec_code = asm(dec, [             # eax = &count, ebx = planet
+        h('50 8B CB'), ('call', units),
+        h('59 83 01 FF 9C 50 8B CB'), ('call', scale),
+        h('9D'),
+        ('jcc32', 0x75, 'nonzero'),
+        ('jmp', PD_DEC_ZERO),
+        ('label', 'nonzero'), ('jmp', PD_DEC_NONZERO),
+    ])
+    erase_code = asm(erase, [         # ebx = planet, arg = &type; ret 4
+        h('8B CB'), ('call', units),
+        h('50 FF 74 24 08 8D 4B 5C'), ('call', ERASE_FACILITY),
+        h('8B CB'), ('call', scale),
+        h('C2 04 00'),
+    ])
+    add_code = asm(add, [             # ecx = the planet's facility map, arg = &type; ret 4
+        h('56 8D 71 A4 51 8B CE'), ('call', units),
+        h('59 50 FF 74 24 0C'), ('call', FACILITY_COUNT),
+        h('FF 00 8B CE'), ('call', scale),
+        h('5E C2 04 00'),
+    ])
+    stubs = ((units, units_code), (scale, scale_code), (dec, dec_code),
+             (erase, erase_code), (add, add_code))
+    for at, code in stubs:
+        assert len(code) <= 0x30, hex(at)
+    return ([(PD_DEC, PD_DEC_OLD, jmp_at(PD_DEC, dec, len(PD_DEC_OLD))),
+             (PD_ERASE, PD_ERASE_OLD, call_at(PD_ERASE, erase) + b'\x90' * 3)]
+            + [(va, old, call_at(va, add) + b'\x90' * 2) for va, old in zip(PD_ADD, PD_ADD_OLD)]
+            + [stub_site(at, code) for at, code in stubs])
+
+
 FIXES = {
     'part_cost': part_cost,
     'columns': columns,
@@ -504,6 +577,7 @@ FIXES = {
     'radar_width': radar_width,
     'renamed_planet': renamed_planet,
     'governor_target': governor_target,
+    'pd_condition': pd_condition,
 }
 
 

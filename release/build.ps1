@@ -887,7 +887,8 @@ if (Test-Path $License) {
 # makes a new note. patch_original_bugs.py fixes client bugs from the original
 # developers' list: part costs in speed galaxies, column widths, governor
 # groups, the Radar Marks window's menus and width, renamed planets on the
-# Ships tab, and governor rules pointed at a new governor.
+# Ships tab, governor rules pointed at a new governor, and the Battle
+# Calculator's defence condition.
 $PatchMessages = Join-Path $ClientDir 'dev_tools\patch_launch_messages.py'
 $PatchWindow   = Join-Path $ClientDir 'dev_tools\patch_window_size.py'
 $PatchSave     = Join-Path $ClientDir 'dev_tools\patch_save_message.py'

@@ -116,6 +116,20 @@ jumps = [P.TARGET_STUB + i + 5 + struct.unpack_from("<i", data, stub + i + 1)[0]
 check("which clears the stale name or goes on with the relink",
       (P.CLEAR_NAME in jumps, P.RELINK_REST in jumps), (True, True))
 
+print("\n4d. changing the turrets keeps the defence's condition")
+def calls_from(va, n):
+    o = P.offset(va)
+    return {va + i + 5 + struct.unpack_from("<i", data, o + i + 1)[0]
+            for i in range(n) if data[o + i] in (0xE8, 0xE9)}
+sites = [P.PD_DEC, P.PD_ERASE] + list(P.PD_ADD)
+check("every count change goes through a stub",
+      all(calls_from(va, 1) and min(calls_from(va, 1)) >= P.PD_STUB for va in sites), True)
+check("which still change the count",
+      (P.ERASE_FACILITY in calls_from(P.PD_STUB + 0x90, 0x30),
+       P.FACILITY_COUNT in calls_from(P.PD_STUB + 0xC0, 0x30)), (True, True))
+check("and the units come from the planet's defence virtual",
+      struct.unpack_from("<I", data, P.offset(P.PD_STUB) + 0x21)[0], P.UNITS_SLOT)
+
 print("\n5. the main window opens at Robert's size")
 check("on a large screen", W.size_for(3440, 1440), (W.WANT_W, W.WANT_H))
 check("shrunk to fit a small one", W.size_for(1366, 768), (1266, 668))

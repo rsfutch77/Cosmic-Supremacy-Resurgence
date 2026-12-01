@@ -2657,9 +2657,9 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 
 [x] Seen on screen on 8 November 2026 in 0.5.0.5: under the launcher the bar shows "Turn: N" and no countdown or connection label.
 
-### Patches 46–52, Client bugs from the original list (November 2026)
+### Patches 46–53, Client bugs from the original list (November 2026)
 
-**Release only**: `client/dev_tools/patch_original_bugs.py`, applied to every client `release/build.ps1` stages, after patches 28–35. Each fix checks every byte it replaces, and its stubs sit in `.text` padding clear of the other patches. `test_original_bugs_patch.py` checks that only these sites change and that the build's chain leaves every fix patched. All seven seen working on screen by Robert (29 and 30 November 2026).
+**Release only**: `client/dev_tools/patch_original_bugs.py`, applied to every client `release/build.ps1` stages, after patches 28–35. Each fix checks every byte it replaces, and its stubs sit in `.text` padding clear of the other patches. `test_original_bugs_patch.py` checks that only these sites change and that the build's chain leaves every fix patched. All eight seen working on screen by Robert (29 November to 1 December 2026).
 
 | # | fix | GitHub | sites | stubs |
 |---|---|---|---|---|
@@ -2670,6 +2670,7 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 | 50 | `radar_width` | | `0x0048727F`, `0x00487667`, `0x0048766C`, `0x00488A75`; template `0x007D3794`, `0x007D36B0` | |
 | 51 | `renamed_planet` | #13 | the rename's cached sun name call `0x00573251`, its tail `0x00573256` | `0x006DB600`, `0x006DB680` |
 | 52 | `governor_target` | #25 | the rule relink's entry, `0x005C3570` | `0x006DB700` |
+| 53 | `pd_condition` | #10 | one facility fewer `0x0044B9DA`, a type gone `0x0044D711`, one more `0x0044B814`, `0x0044DDCD` | `0x006DB740` to `0x006DB824` |
 
 - **46.** A part's tooltip (`0x0055FA40`) prints the part's table cost, while a design's cost (`0x005481D0`) halves the summed parts when the galaxy's speed setting is set (`get_setting(1)`, `0x004D4320`, byte `+0x30`). The tooltip's cost now goes through the same halving. The Ship Design screen and the research page's unlock tooltips share the routine.
 - **47.** Every list's column widths are the third argument of `SkinnedListCtrl::AddColumn`, pushed at 103 call sites and saved nowhere. A hook at its entry looks the caller's return address up in a table of 74 and sets the width: Planets, Ships, Ship Design, Scanning, both Battle Calculator lists, both Recon lists, Diplomacy's known players and Radar Marks. The widths are the ones Robert set by hand, read from his client's list controls.
@@ -2678,6 +2679,7 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 - **50.** The window opened 138 pixels wide and grew by 164 once it had marks, with a 160-pixel list. It now opens at 462 with a 320-pixel list (template `cx` 88 to 176 dialog units), and Sufficient Crew's checkbox is 75 dialog units, not 60, so its text is not clipped.
 - **51.** The Ships tab keeps a row per ship (a map at its list `+0xEF0`, keyed by ship id) and draws a row once, redrawing it only when the row's ship object changes (byte `+0x14` of the node). A renamed planet kept its old name in the destination and hover of every ship bound for it until the next turn. The rename (`0x005730A0`) now clears that byte on every row before the screens refresh. It also copies the new name into the local civ's cached map of the system (`0x00526DC0`), which names planets the player does not own; the rename updated only the cached sun name (`0x00526D00`).
 - **52.** The Assign Governor and Run Governor rules hold a link to their governor (`+0xC`) and, while it is unresolved, its name (`+0x10`). Choosing a governor in the editor sets the link and leaves the old name, and relinking (`0x005C3570`, shared by both rules) looked the old name up again and dropped the link, so a rule pointed at a new governor showed the old one with a "does not exist" warning. A rule whose link is set now only clears its stale name.
+- **53.** The calculator's planet keeps its defence's damage as a count of units (`+0x7C`), as a real planet does, and shows the defence's condition as its total units (virtual `+0x80`, `0x0044BB10`) less the damage, over the total. A battle set the damage, and changing the number of turrets afterwards changed only the total: 40 B1 against 20 LT left 3,491 units of damage on 20,000, about 83%, and lowering the LT to 3 (about 3,000 units) showed −16%; raising them made the defence recover. Adding or removing a facility, or a whole type, now scales the damage by the new total over the old, so the condition stays put. A real planet takes a destroyed facility's units off its damage (`0x004F59E4`).
 
 ### Summary
 
@@ -2697,7 +2699,7 @@ Patch 41 (6 bytes) makes Single Player's civ name dialog send the name on every 
 
 Patches 42–45 (81 bytes) cut the multiplayer status bar to the turn number, dropping its countdown and connection label. Applied only to `CosmicSupremacy_Player.exe` in a release.
 
-Patches 46–52 fix client bugs from the original developers' list: part costs in speed galaxies, column widths, governor groups, the Radar Marks window's menus and width, renamed planets on the Ships tab, and governor rules pointed at a new governor. Applied to every client a release ships.
+Patches 46–53 fix client bugs from the original developers' list: part costs in speed galaxies, column widths, governor groups, the Radar Marks window's menus and width, renamed planets on the Ships tab, governor rules pointed at a new governor, and the Battle Calculator's defence condition. Applied to every client a release ships.
 
 ### EXE Variants
 
