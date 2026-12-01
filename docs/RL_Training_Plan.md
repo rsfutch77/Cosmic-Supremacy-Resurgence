@@ -1540,7 +1540,51 @@ build or extend:
     in every posture. `Player.recruit`, `food_margin` and `science_share` replace the
     tables as `builds` does, and `Rules` gives the heuristic the same three. Replaying the
     three `m12` best assessments under tier 2 changed none of 1662 games
-  - [ ] Train m13 with the tier 2 heads from each m12 best, against `farmer`
+  - [x] Train m13 with the tier 2 heads from each m12 best, against `farmer`
+  - **Runs `m13_s0` to `m13_s2`,** from each `m12` best (`--init`, rate 0.003), `farmer`
+    alone in the field, 100 iterations at about 3.75 minutes each, stamp 2f60ca5ec7296a63,
+    all three in 6 hours 50 minutes. Picks at iterations 79, 19 and 99. Of 80 decisions
+    over four check games each, the food head takes 1.2, the end of its list, on all 80
+    in every seed; recruitment takes 99 on 57 to 80; `m13_s1` and `m13_s2` take `arm`'s
+    build list on about 70 and `m13_s0` keeps the table on 59; `m13_s2` takes science
+    share 0.1 on all 80. The colony head takes 30 less often than in m11, and `m13_s2`
+    keeps the table on 68. Mean of three seeds (standard deviation between seeds):
+
+    | Suite | m13 best | m13 last | m12 best | Yardstick |
+    |---|---|---|---|---|
+    | Field, drawn (100) | +0.679 (0.01) | +0.692 (0.01) | +0.669 (0.00) | +0.187 |
+    | Field, source (70) | +0.845 (0.01) | +0.839 (0.00) | +0.820 (0.01) | +0.428 |
+    | Field, client (100) | +0.772 (0.02) | +0.785 (0.02) | +0.754 (0.01) | +0.270 |
+    | Held out, drawn (100) | +0.760 (0.00) | +0.756 (0.00) | +0.715 (0.00) | +0.238 |
+    | Held out, source (20) | +0.857 (0.02) | +0.872 (0.01) | +0.851 (0.01) | +0.296 |
+    | Held out, client (100) | +0.863 (0.01) | +0.864 (0.01) | +0.834 (0.01) | +0.280 |
+    | Hard (64) | +0.598 (0.00) | +0.595 (0.00) | +0.555 (0.01) | +0.006 |
+    | Hard, the first 43 | +0.760 (0.00) | +0.757 (0.00) | +0.720 (0.01) | +0.251 |
+    | Hard, against `reactive` (21) | +0.268 (0.01) | +0.263 (0.00) | +0.217 (0.02) | -0.495 |
+
+    m13 gains 0.01 to 0.05 over m12 on every suite, 0.045 on held out drawn and 0.05
+    against `reactive`. On held out drawn it loses 17.6 citizens a game and takes 20.9,
+    where m12 loses 50.7 and takes 34.0; it loses its homeworld in 0.27 of games, m12 in
+    0.42
+  - `farmer` as the scored side against each pick, on the galaxies of the m11 round, gain
+    of m13 over m12 paired by galaxy (standard error):
+
+    | Model | `m*_s0` | `m*_s1` | `m*_s2` | Pooled gain |
+    |---|---|---|---|---|
+    | m13 best, drawn | -0.146 | -0.135 | -0.111 | +0.077 (0.007), 11.4 errors |
+    | m13 best, client | +0.006 | -0.018 | -0.052 | +0.061 (0.011), 5.6 errors |
+    | m12 best, drawn | -0.060 | -0.066 | -0.037 | |
+    | m12 best, client | +0.043 | +0.017 | +0.060 | |
+
+    Every seed gains on both kinds, drawn by 5.4 to 8.8 errors. `settler` against m13
+    scores -0.234 to -0.262 drawn and -0.136 to -0.203 client, a pooled gain of +0.098
+    drawn and +0.075 client. The first gate condition fails, so no new tools: the heads
+    were what m12 lacked, and the heuristic is the loser on both kinds of galaxy
+  - [ ] Next loser after m13: the heuristic, by 0.13 drawn and 0.02 client. A heuristic
+        round against the m13 picks, starting from `farmer`, with the levers the heads
+        moved: recruit 99, `arm`'s build list, science share 0.1
+  - [ ] The food head takes 1.2, the end of its list, on every decision; widen it (1.0,
+        1.4, 1.6) with the colony head when the tools change next
 - **Shorter runs** (Robert, 28 November 2026). m11 took about 20 hours for four seeds side by
   side: an iteration's 72 games are 95% of it (340 seconds on three workers, busy 96% of
   that), the update 8 seconds, and judging 800 seconds every ten iterations, 17% more. Its
@@ -1552,5 +1596,7 @@ build or extend:
   less time, and the four `m11` best assessments replay unchanged
   - [ ] The colony head takes 30, the end of its list, most of the time; widen it (60, all
         targets) when tier 1 trains again
-  - [ ] m11 loses more citizens than m10 and m9 on held out drawn galaxies while scoring
-        level with m9 there; find what it trades them for before the next run
+  - [x] m11 loses more citizens than m10 and m9 on held out drawn galaxies while scoring
+        level with m9 there; find what it trades them for before the next run. m12 loses
+        50.7 a game there and m13 17.6, under m9's 41.1, so the food and recruitment
+        heads answer it
