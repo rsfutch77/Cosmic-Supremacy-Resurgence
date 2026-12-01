@@ -1,7 +1,9 @@
 """
-battle_reports.py: an ally reads a shared battle report as an outsider would
+battle_reports.py: an ally reads a shared battle report as an outsider would,
+and every reader sees each civ's name once
     import battle_reports
     blob = battle_reports.for_outsiders(blob, log=log)   # after every tick
+    blob = battle_reports.without_name_shadows(blob, log=log)
 
 A battle report is a `NEWS` item of type 2 whose title and body are strings in
 `NWDB`. Each civ that fought gets its own text, naming its own ship designs and
@@ -18,6 +20,15 @@ are not touched.
 What is not matched: the enemy's copy counts destroyed ships per class
 ("2 x Shuttle-Class Ships"); an outsider's keeps one line per design, each now
 naming its class.
+
+The engine writes each civ name in a report as a black copy, a move back by
+the name's width as measured where the report was written, and the name in
+the civ's colour (template at file 0x3688B8). The colour copy lands 1 px right
+of the black one only where the reader's fonts measure the same. The referee
+measures at 96 DPI, so on a scaled display the black copy shows beside the
+name. `without_name_shadows` drops the black copy and its moves for one move
+of 2 px, so the coloured name sits where it did. A `\\t<N>` moves the pen N px
+and is not a column, so the line's bare tabs keep their columns (0x6090F6).
 """
 import os
 import re
@@ -35,6 +46,9 @@ CHASSIS = ('Shuttle', 'Corvette', 'Frigate', 'Destroyer', 'Cruiser',
 # A ship icon and the label after it, up to the colon or line end.
 LABEL = re.compile(rb'(\x0c<Ship\w*>)([^:\n\r\t\x0b\x0c<]+)')
 PARTIES = re.compile(rb':\s*([^:]+?)\s*$')
+# A name's black copy and the moves around it, ahead of its coloured copy.
+SHADOW = re.compile(rb'\r<000000>\t<1>[^\t\r]*\t<-?\d+>(?=\r<[0-9a-fA-F]{6})')
+UNSHADOWED = b'\t<2>'       # where the coloured copy started after the shadow
 
 
 def design_classes(blob):
@@ -85,6 +99,26 @@ def by_class(body, classes):
             return m.group(0)
         return m.group(1) + classes[name] + label[len(name):]
     return LABEL.sub(swap, body)
+
+
+def without_name_shadows(blob, log=print):
+    """`blob` with every news string's name shadows dropped. Each string keeps
+    its id."""
+    table = news.read_table(blob)
+    if table is None:
+        return blob
+    next_id, strings = table
+    changed, names = 0, 0
+    for sid, text in strings.items():
+        plain, n = SHADOW.subn(UNSHADOWED, text)
+        if n:
+            strings[sid] = plain
+            changed, names = changed + 1, names + n
+    if not changed:
+        return blob
+    log(f"  battle report: {names} name shadow(s) dropped from {changed} "
+        f"news string(s)")
+    return news.write_table(blob, next_id, strings)
 
 
 def for_outsiders(blob, log=print):

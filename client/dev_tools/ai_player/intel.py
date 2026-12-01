@@ -40,8 +40,10 @@ AT_PLANET = 1.0            # a report this close to a planet is about it
 MAX_AGE = 40               # turns; older intel is treated as unknown
 
 # One block per side and topic: "<1>Name\t<-NN>\n<rrggbb|id>Name\n<default>..."
-BLOCK = re.compile(r"<1>([^\t\n]+)\t<-?\d+>\n<[0-9a-fA-F]{6}\|\d+>\1\n"
-                   r"<default>([^\t\n:]*):")
+# as the engine writes it, or "\t<2>\n<rrggbb|id>Name\n<default>..." once the
+# referee drops the name's black copy (battle_reports.without_name_shadows).
+BLOCK = re.compile(r"(?:<1>[^\t\n]+\t<-?\d+>|\t<2>)\n<[0-9a-fA-F]{6}\|\d+>"
+                   r"([^\t\n]+)\n<default>([^\t\n:]*):")
 NUMBER = r"([\d,]+)"
 
 
