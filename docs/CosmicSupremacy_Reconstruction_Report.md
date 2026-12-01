@@ -3801,11 +3801,11 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   destroyed civ keeps its final share. `galaxy_tool.py close` pays it into
   `<prefix>_fame/<uid>`, the relay answers a sign-in's total at `/<galaxy>/fame`, and
   `cs_server` answers `getplayerfame` from it (`test_fame.py`, `test_relay_function.py`).
-  Left: mark `sandbox` and `mini-sandbox` Sandbox before the referee is restaged with this,
-  or they stop reclaiming, mark Galaxy One Unranked, deploy the relay, and release a launcher
-  that carries the new `cs_server`.
+  Live (checked 1 December 2026): `sandbox` and `mini-sandbox` are Sandbox and Galaxy One is
+  Unranked, the referee runs it since 28 November (9ae0157), and the relay serves `/fame` since
+  revision relay-00021 that day. Left: release a launcher that carries the new `cs_server`.
 
-- [ ] **The operator is told when a galaxy's players vote to end it** (Robert, 26 November
+- [x] **The operator is told when a galaxy's players vote to end it** (Robert, 26 November
   2026). The operator page counts the votes and marks a majority, but nothing reaches the
   operator unless they look. Ending a galaxy is never automatic: the operator decides. Done when
   a vote that reaches a majority of a galaxy's seated civs sends the operator a notice outside
@@ -3817,8 +3817,8 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   fails is retried next turn. The Cloud Monitoring policy "A galaxy's players vote to end it"
   emails the Operator email channel on that log, and `cs-referee` was granted
   `roles/logging.logWriter` for it. A test entry was sent through the policy on 27 November.
-  The operator page counts against the same voters (`test_end_vote.py`). Left: the referee
-  restaged with it.
+  The operator page counts against the same voters (`test_end_vote.py`). Live since the
+  referee was restaged on 28 November 2026 (9ae0157), whose tick calls `end_vote.check`.
 
 - [ ] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
   (Singleplayer UI Checklist, section K). A fair trade is hard to judge, so a bot refuses any

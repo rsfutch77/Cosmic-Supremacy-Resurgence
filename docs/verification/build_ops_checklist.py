@@ -327,7 +327,15 @@ PRIV = [
 MARK = {'apply': '- [ ]', 'done': '- [x]', 'cond': '- COND', 'deviation': '- DEVIATION', 'na': '- N/A'}
 
 
+def settled(d):
+    """An item that applies is done once it has sub-items and every one is ticked."""
+    if d and d[0] == 'apply' and d[2] and all(s.startswith('[x] ') for s in d[2]):
+        return ('done',) + tuple(d[1:])
+    return d
+
+
 def render(head, d):
+    d = settled(d)
     if d is None:
         return [f'- [ ] {head}', '  - TO TAILOR']
     status, note, subs = d
@@ -349,7 +357,7 @@ def section(title, items, table, counts, label):
         elif current is None:
             current = sect
             out += ['']
-        d = table.get(iid)
+        d = settled(table.get(iid))
         k = d[0] if d else 'untailored'
         c[k] = c.get(k, 0) + 1
         out += render(f'**{iid}** {" ".join(text.split())}', d)
@@ -360,8 +368,9 @@ def authored(items, counts, label):
     out = ['']
     c = counts.setdefault(label, {})
     for iid, req, source, subs in items:
-        c['apply'] = c.get('apply', 0) + 1
-        out += [f'- [ ] **{iid}** {req}', f'  - Source: {source}.']
+        k = 'done' if subs and all(s.startswith('[x] ') for s in subs) else 'apply'
+        c[k] = c.get(k, 0) + 1
+        out += [f'{MARK[k]} **{iid}** {req}', f'  - Source: {source}.']
         out += [f'  - [x] {s[4:]}' if s.startswith('[x] ') else f'  - [ ] {s}' for s in subs]
     return out
 

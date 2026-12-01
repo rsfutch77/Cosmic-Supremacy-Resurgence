@@ -113,7 +113,7 @@ M = [
         ('M17', 'A player can stop receiving messages from another player.',
          'Xbox XR-015, test cases 015-02 (muting) and 015-03 (blocked users)',
          ['[x] The operator blocks on a player\'s request, since the client has no block control (Robert, 26 November 2026): `server/dev_tools/block_tool.py add <civ> <sender>` writes the galaxy\'s `blocks`, which no player is served, and the merge leaves the sender\'s messages out of that civ\'s news. The sender keeps its sent copy and is not told; a reclaim clears the civ from the list (`test_message_blocks.py`).',
-          'The guidelines page says a player can ask an admin to block another player\'s messages. Written (`site/overrides/support_guidelines.php.html`, under Reporting a problem); live once the site is deployed.']),
+          '[x] The guidelines page says a player can ask an admin to block another player\'s messages (`site/overrides/support_guidelines.php.html`, under Reporting a problem). Live, checked 1 December 2026.']),
         ('M18', 'Message text cannot harm the receiver: it is limited in length and characters, and a message that would crash a client is not delivered.',
          'Xbox XR-018 (text-string verification); Security_Checklist ASVS V1.3.10 and V2.2.1',
          ['As the security checklist items.']),
@@ -313,7 +313,15 @@ def gag_rows():
             yield f'GAG-{CATS[cat]}-{LEVELS[level]}{n}', cat, level, text
 
 
+def settled(d):
+    """An item that applies is done once it has sub-items and every one is ticked."""
+    if d and d[0] == 'apply' and d[2] and all(s.startswith('[x] ') for s in d[2]):
+        return ('done',) + tuple(d[1:])
+    return d
+
+
 def render(head, d):
+    d = settled(d)
     if d is None:
         return [f'- [ ] {head}', '  - TO TAILOR']
     status, note, subs = d
@@ -335,23 +343,25 @@ def main():
         if (c, lv) != (cat, level) or lv != level:
             level = lv
             gag += ['', f'#### {c}, {lv}', '']
-        d = G.get(text)
+        d = settled(G.get(text))
         k = d[0] if d else 'untailored'
         counts[k] = counts.get(k, 0) + 1
         gag += render(f'**{gid}** {text}', d)
 
-    mitems = []
+    mitems, m_done = [], 0
     for section, items in M:
         mitems += ['', f'### {section}', '']
         for mid, req, source, subs in items:
-            mitems += [f'- [ ] **{mid}** {req}', f'  - Source: {source}.']
+            done = bool(subs) and all(s.startswith('[x] ') for s in subs)
+            m_done += done
+            mitems += [f'{MARK["done" if done else "apply"]} **{mid}** {req}', f'  - Source: {source}.']
             mitems += [f'  - [x] {s[4:]}' if s.startswith('[x] ') else f'  - [ ] {s}' for s in subs]
     n_m = sum(len(i) for _, i in M)
 
     order = ['apply', 'done', 'limit', 'na', 'untailored']
     totals = ['| Source | apply | done | limit | N/A | to tailor | total |',
               '|---|---|---|---|---|---|---|',
-              f'| M items | {n_m} | 0 | 0 | 0 | 0 | {n_m} |',
+              f'| M items | {n_m - m_done} | {m_done} | 0 | 0 | 0 | {n_m} |',
               '| GAG | ' + ' | '.join(str(counts.get(k, 0)) for k in order)
               + f' | {sum(counts.values())} |']
 
