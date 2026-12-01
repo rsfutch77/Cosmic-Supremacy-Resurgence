@@ -2334,6 +2334,20 @@ def row_stalled_for(g, view=None) -> float:
                        None if view is None else view.clock)
 
 
+def row_processing(g, view) -> bool:
+    """Whether the referee is closing this row's turn: past its deadline, not
+    stopped and not ended.
+
+    A failed or old listing cannot say, since the next turn may have opened
+    since it was read.
+    """
+    if g.status == CLOSED or not g.deadline or view.stale:
+        return False
+    if view.listed is not None and view.clock - view.listed > STALL_FLOOR:
+        return False
+    return g.deadline <= view.clock and not row_stalled_for(g, view)
+
+
 def stall_hint(stalled) -> str:
     """The line under the table when a galaxy's turns have stopped.
 
@@ -2453,8 +2467,9 @@ def _left_text(g, view):
     if left is None:
         return ""
     # The heading says it is the time left, so the cell leaves out "left".
-    return (f"{fmt_left(left)}, due {fmt_due(g.deadline, view.clock)}"
-            if left > 0 else "time is up")
+    if left > 0:
+        return f"{fmt_left(left)}, due {fmt_due(g.deadline, view.clock)}"
+    return "processing" if row_processing(g, view) else "time is up"
 
 
 def _joining(g) -> int:
@@ -3156,14 +3171,21 @@ class GalaxyRow(typing.NamedTuple):
     on_replay: "typing.Callable | None" = None
 
 
-# What the followed galaxy's turn is doing while every row's Play is greyed
-# out (`Launcher.turn_busy`), and the line the Galaxies page says then.
+# Why a row's Play is greyed out (`Launcher.row_busy`). Sending holds every
+# row; processing holds only the galaxies whose turn is closing.
 TURN_SENDING = "sending"
 TURN_PROCESSING = "processing"
-TURN_BUSY_HINT = {
-    TURN_SENDING: "Your turn is being sent. Please wait.",
-    TURN_PROCESSING: ("The turn is being processed. Please wait."),
-}
+TURN_SENDING_HINT = "Your turn is being sent. Please wait."
+# How often the Galaxies page re-lists while a row is processing, so Play
+# comes back soon after the next turn opens.
+PROCESSING_POLL_S = 30.0
+
+
+def processing_hint(names) -> str:
+    """The line under the table while galaxies the player is in are
+    processing their turn."""
+    return (f"The turn is being processed in {', '.join(names)}. Play comes "
+            "back when the next turn opens.")
 
 # The capture indicator: what the turn loop last did with the player's work,
 # shown beside the server dot.
@@ -4166,9 +4188,8 @@ class Launcher:
             self._show_hint(rows, view)
             return
         drawn = []
-        # Every row's Play waits out a turn being sent or processed.
         busy = self.turn_busy()
-        self._drawn_busy = busy
+        self._drawn_busy = self._busy_rows(view, busy)
         for r, g in enumerate(rows):
             action = row_action(g, view.recs, view.own)
             # Lit rows are this player's business: in it, asked to join it, or
@@ -4181,7 +4202,8 @@ class Launcher:
                               self._cell_colour(col, g, view, near)))
                 if col in LIVE_COLUMNS:
                     self._clocks.append((r, i, col, g, near))
-            live = action is not None and not (busy and action == PLAY)
+            live = action is not None and not (
+                action == PLAY and self.row_busy(g, view, busy))
             drawn.append(GalaxyRow(
                 cells, ACTION_TEXT[action] if action is not None else None,
                 (lambda gg=g, a=action: self.on_row(gg, a)) if live else None,
@@ -4230,10 +4252,14 @@ class Launcher:
         ended = [g for g, a in zip(rows, actions) if a == ENDED]
         text = ""
         busy = self.turn_busy()
+        processing = [g for g, a in zip(rows, actions)
+                      if a == PLAY and self.row_busy(g, view, busy)]
         if busy == TURN_SENDING and self._mp_retrying():
             text = unsent_hint(self._mp_retry_outage())
-        elif busy:
-            text = TURN_BUSY_HINT[busy]
+        elif busy == TURN_SENDING:
+            text = TURN_SENDING_HINT
+        elif processing:
+            text = processing_hint([g.name or g.id for g in processing])
         elif stalled:
             text = stall_hint(stalled)
         elif refused:
@@ -4269,12 +4295,20 @@ class Launcher:
         do not move under the pointer. The hint is redrawn too, since a galaxy
         becomes stopped by the clock.
         """
+        view = self._galaxy_view()
         if (self.games_rows is not None
-                and self.turn_busy() != getattr(self, "_drawn_busy", None)):
-            # Play greys out or comes back as the turn is sent and processed.
+                and self._busy_rows(view, self.turn_busy())
+                != getattr(self, "_drawn_busy", None)):
+            # Play greys out or comes back as turns are sent and processed.
             self._draw_galaxies()
             return
-        view = self._galaxy_view()
+        if (TURN_PROCESSING in (self._drawn_busy or ()) and not view.stale
+                and view.listed is not None
+                and view.clock - view.listed > PROCESSING_POLL_S
+                and not getattr(self, "games_busy", False)
+                and self.page == "galaxies" and not self.view.is_minimized()):
+            # The next turn opening is only seen in a new listing.
+            self.refresh_games()
         for r, i, col, g, near in self._clocks:
             self.view.set_cell(r, i, cell_text(col, g, view),
                                self._cell_colour(col, g, view, near))
@@ -4289,7 +4323,7 @@ class Launcher:
         """What a row's one button does. View reads, Play plays, Review
         explains a refusal, an ended galaxy or a seat taken back."""
         if action == PLAY:
-            busy = self.turn_busy()
+            busy = self.row_busy(g, self._galaxy_view(), self.turn_busy())
             if busy:
                 # A press that raced the greying out.
                 self.say(f"multiplayer: Play waits, the turn is {busy}")
@@ -4641,6 +4675,28 @@ class Launcher:
                                                  None))):
             return None
         return TURN_PROCESSING
+
+    def row_busy(self, g, view, busy):
+        """Why this row's Play is greyed out, or None. `busy` is `turn_busy`.
+
+        Orders being sent hold every row, since switching galaxies stops the
+        loop that sends them. Otherwise a row is held while its own turn is
+        processing: the followed galaxy by the loop's deadline, any other by
+        its listed one, since Play on it would open a turn already collected.
+        """
+        if busy == TURN_SENDING:
+            return busy
+        playing = (self.playing_now() if getattr(self, "mp_thread", None)
+                   else None)
+        if playing is not None and same_store(playing.get("store"), g.store):
+            return busy
+        return TURN_PROCESSING if row_processing(g, view) else None
+
+    def _busy_rows(self, view, busy):
+        """`row_busy` for every listed row, in listing order, so a change
+        between ticks is seen whatever the sort."""
+        return tuple(self.row_busy(g, view, busy)
+                     for g in self.games_rows or [])
 
     def _take_turn_loop(self, g) -> bool:
         """Whether the turn loop is free for this galaxy, asking to switch.

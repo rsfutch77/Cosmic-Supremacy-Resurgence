@@ -292,8 +292,10 @@ check("joins waiting are added to the seats and named as joining",
 check("and sort with them",
       L.galaxy_column("players").value(row(players=1, joining=3),
                                        L.View(now=now)), 4)
-check("an overdue turn says so", cells(row(deadline=now - 5))["left"],
-      "time is up")
+check("a turn just past its deadline is processing",
+      cells(row(deadline=now - 5))["left"], "processing")
+check("one overdue past the stall says time is up",
+      cells(row(deadline=now - 2 * L.STALL_CEILING))["left"], "time is up")
 check("a galaxy this player is in says so",
       cells(row(joined=True))["you"], "you are in")
 mine = {"sandbox": {"galaxy": "sandbox", "store": "x", "name": "Alice"}}

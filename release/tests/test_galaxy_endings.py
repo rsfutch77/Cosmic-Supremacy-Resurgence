@@ -87,6 +87,11 @@ class Page:
     def turn_busy(self):
         return None            # no turn loop behind this page
 
+    def playing_now(self):
+        return None
+
+    row_busy = L.Launcher.row_busy
+
     def _draw_galaxies(self):
         self.drawn += 1
         self.games_recs = L.load_joined(self.data_dir)
@@ -265,6 +270,11 @@ class App:
 
     def turn_busy(self):
         return None            # no turn loop behind this page
+
+    def playing_now(self):
+        return None
+
+    row_busy = L.Launcher.row_busy
 
     say_threadsafe = say
 
