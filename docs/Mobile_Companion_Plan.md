@@ -494,8 +494,9 @@ must allow installs from an unknown source, and updates do not arrive on their o
      turn 245 and Galaxy One at turn 0 list, and both show News and the Overview from the
      live views. An ended login now goes to the login screen instead of leaving the kept
      galaxies up, and a new sign-in clears what was kept for an earlier account.
-   - [ ] The Sandbox's highscore row for the player reads `tmog66-` where the seat says
-     `tmog66`. Check the name against the client's Highscores page.
+   - [x] The Sandbox's highscore row for the player reads `tmog66-` where the seat says
+     `tmog66`. A highscore row holds the civ name chosen in dialog 225, not the player name,
+     and the client's Highscores page shows `tmog66-` too (Robert, 1 December 2026).
    - [x] Play Console: the app created under the final application id, an upload key, and
      a signed `.aab` (versionCode 1, 0.1.0) on the internal track (28 November 2026).
      Installed from Play on the Pixel 8, it signs in and loads both galaxies.
