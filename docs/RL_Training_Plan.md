@@ -1580,11 +1580,32 @@ build or extend:
     scores -0.234 to -0.262 drawn and -0.136 to -0.203 client, a pooled gain of +0.098
     drawn and +0.075 client. The first gate condition fails, so no new tools: the heads
     were what m12 lacked, and the heuristic is the loser on both kinds of galaxy
-  - [ ] Next loser after m13: the heuristic, by 0.13 drawn and 0.02 client. A heuristic
+  - [x] Next loser after m13: the heuristic, by 0.13 drawn and 0.02 client. A heuristic
         round against the m13 picks, starting from `farmer`, with the levers the heads
         moved: recruit 99, `arm`'s build list, science share 0.1
+  - **Heuristic round against m13.** `farmer` with one lever changed, against `m13_s0`
+    best, 100 drawn and 100 client galaxies, gap over `farmer` paired by galaxy (standard
+    error); `farmer` scores -0.146 drawn and +0.006 client:
+
+    | Lever | Drawn gap | Client gap |
+    |---|---|---|
+    | Science share 0.1 | +0.009 (0.008) | +0.010 (0.010) |
+    | `arm`'s build list, expanding and defending | +0.007 (0.009) | +0.001 (0.015) |
+    | Food margin 1.4 | +0.007 (0.010) | -0.035 (0.016) |
+    | Recruit 99, `arm`'s build list | +0.001 (0.009) | -0.074 (0.015) |
+    | Recruit 99 | -0.010 (0.012) | -0.032 (0.015) |
+    | The same with science share 0.1 | -0.012 (0.011) | -0.060 (0.015) |
+    | `arm`'s build list, expanding only | -0.019 (0.009) | -0.044 (0.012) |
+    | Food margin 1.0 | -0.028 (0.011) | -0.046 (0.014) |
+
+    No lever gains a standard error and a half on either kind. What helps the learner
+    does not help the heuristic: recruit 99 and `arm`'s build list cost it client
+    galaxies, and `arm`'s list loses 21 to 25 citizens a game where `farmer` loses 2 to 3.
+    Food margin 1.2 stays the best of 1.0, 1.2 and 1.4. The heuristic is still the loser
+    and these levers do not move it
   - [ ] The food head takes 1.2, the end of its list, on every decision; widen it (1.0,
-        1.4, 1.6) with the colony head when the tools change next
+        1.4, 1.6) with the colony head when the tools change next. The heuristic finds
+        1.0 and 1.4 worse than 1.2 against m13, so the head may already be at its best
 - **Shorter runs** (Robert, 28 November 2026). m11 took about 20 hours for four seeds side by
   side: an iteration's 72 games are 95% of it (340 seconds on three workers, busy 96% of
   that), the update 8 seconds, and judging 800 seconds every ten iterations, 17% more. Its
