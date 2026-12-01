@@ -3,17 +3,18 @@ test_turn_busy.py: Play greys out while a turn is sent and processed
 
     python release/tests/test_turn_busy.py
 
-From the followed galaxy's orders going until the next turn opens, every row's
-Play is drawn disabled with a line saying why. Before the deadline a player
-who closed the game early can still press Play to change their orders, and a
-stopped or unreachable galaxy keeps Play, since the relay takes orders until
-the turn changes. Headless, against a Launcher built without `__init__`.
+While the followed galaxy's orders are going, every row's Play is drawn
+disabled. Once they are sent, only the galaxies whose own turn is processing
+grey out: the followed one by the loop's deadline, any other by its listed
+deadline. Their "Next turn" cell reads "processing". Before the deadline a
+player who closed the game early can still press Play to change their orders,
+and a stopped or unreachable galaxy keeps Play, since the relay takes orders
+until the turn changes. Headless, against a Launcher built without `__init__`.
 """
 import os
 import shutil
 import sys
 import tempfile
-import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,10 +50,11 @@ class Thread:
         return True
 
 
-def row(gid, joined=True, status="open"):
-    return galaxy_directory.Galaxy(gid, gid.title(), status, 4,
-                                   time.time() + 3600, 3, joined,
-                                   f"C:\\g\\{gid}")
+def row(gid, joined=True, status="open", deadline=None):
+    return galaxy_directory.Galaxy(
+        gid, gid.title(), status, 4,
+        time.time() + 3600 if deadline is None else deadline, 3, joined,
+        f"C:\\g\\{gid}", turn_seconds=FOUR_HOURS)
 
 
 def app(**over):
@@ -69,8 +71,10 @@ def app(**over):
     a.mp_unreachable = None
     a.data_dir = fresh_dir()
     a.view = FakeView()
+    a.page = "galaxies"
     a.games_rows = [row("sandbox"), row("frontier"), row("draco", joined=False)]
     a.games_extra, a.games_err, a.games_dir = {}, None, "relay"
+    a.games_listed, a.games_stale, a.games_busy = time.time(), False, False
     a.games_recs = {}
     a.own_store = None
     a.sort_key, a.sort_desc = "name", False
@@ -81,7 +85,19 @@ def app(**over):
     return a
 
 
-print("1. when a turn counts as busy")
+def drawn(a):
+    L.Launcher._draw_galaxies(a)
+    return {r.cells[0][0]: r for r in a.view.rows}
+
+
+LEFT = [c.key for c in L.GALAXY_COLUMNS].index("left")
+
+
+def left(r):
+    return r.cells[LEFT][0]
+
+
+print("1. when the followed turn counts as busy")
 check("following nothing is never busy",
       app(mp_thread=None).turn_busy(), None)
 check("with the game open it is not",
@@ -102,48 +118,98 @@ check("nor while the galaxy cannot be reached",
 check("nor once it has closed",
       app(mp_deadline=due, mp_closed=True).turn_busy(), None)
 
-print("\n2. every row's Play is drawn disabled, with a line saying why")
+print("\n2. only the processing galaxy's Play greys out")
 a = app(mp_deadline=due)
-L.Launcher._draw_galaxies(a)
-by_name = {r.cells[0][0]: r for r in a.view.rows}
+by_name = drawn(a)
 check("the followed galaxy's Play is greyed out",
       (by_name["Sandbox"].action, by_name["Sandbox"].enabled,
        by_name["Sandbox"].on_action), ("Play", False, None))
-check("and another galaxy's Play too",
-      (by_name["Frontier"].enabled, by_name["Frontier"].on_action),
-      (False, None))
+check("another galaxy with time left keeps Play",
+      (by_name["Frontier"].enabled, by_name["Frontier"].on_action is not None),
+      (True, True))
 check("a View is left live", (by_name["Draco"].action,
                               by_name["Draco"].enabled,
                               by_name["Draco"].on_action is not None),
       ("View", True, True))
-check("the line under the table says the turn is being processed",
-      a.view.hint, L.TURN_BUSY_HINT[L.TURN_PROCESSING])
+check("the line under the table names the galaxy",
+      a.view.hint, L.processing_hint(["Sandbox"]))
 a = app(mp_sending=True, mp_waiting=False)
-L.Launcher._draw_galaxies(a)
-check("while sending it says the turn is being sent",
-      a.view.hint, L.TURN_BUSY_HINT[L.TURN_SENDING])
+by_name = drawn(a)
+check("while sending every Play is greyed out",
+      [by_name[n].enabled for n in ("Sandbox", "Frontier")], [False, False])
+check("and the line says the turn is being sent",
+      a.view.hint, L.TURN_SENDING_HINT)
 a = app()
 L.Launcher._draw_galaxies(a)
 check("before the deadline Play is live",
       [r.enabled for r in a.view.rows], [True, True, True])
 check("and the line says nothing about processing",
-      a.view.hint in L.TURN_BUSY_HINT.values(), False)
+      a.view.hint in (L.TURN_SENDING_HINT, L.processing_hint(["Sandbox"])),
+      False)
 
-print("\n3. Play comes back without a new listing")
+print("\n3. a galaxy nobody is following greys out by its listed deadline")
+rows = [row("sandbox"), row("frontier", deadline=due),
+        row("draco", joined=False, deadline=due),
+        row("lapsed", deadline=time.time() - 2 * 3600)]
+a = app(mp_thread=None, games_rows=rows)
+by_name = drawn(a)
+check("its Play is greyed out", (by_name["Frontier"].enabled,
+                                 by_name["Frontier"].on_action), (False, None))
+check("and its next turn reads processing", left(by_name["Frontier"]),
+      "processing")
+check("a galaxy the player is not in reads processing too",
+      left(by_name["Draco"]), "processing")
+check("and keeps its View", by_name["Draco"].enabled, True)
+check("a stopped galaxy keeps Play", by_name["Lapsed"].enabled, True)
+check("and reads time is up", left(by_name["Lapsed"]), "time is up")
+check("a galaxy with time left keeps Play", by_name["Sandbox"].enabled, True)
+check("the line names the processing galaxy",
+      a.view.hint, L.processing_hint(["Frontier"]))
+a = app(mp_thread=None, games_rows=rows, games_stale=True)
+check("a failed listing cannot say it is processing",
+      drawn(a)["Frontier"].enabled, True)
+a = app(mp_thread=None, games_rows=rows,
+        games_listed=time.time() - L.STALL_FLOOR - 60)
+check("nor can an old one", drawn(a)["Frontier"].enabled, True)
+
+print("\n4. Play comes back without a new listing")
 a = app()
 L.Launcher._draw_galaxies(a)
 a.mp_deadline = due
 L.Launcher._tick_clocks(a)
-check("the deadline passing greys it out on the next tick",
+check("the followed deadline passing greys its own row on the next tick",
       {r.cells[0][0]: r.enabled for r in a.view.rows},
-      {"Draco": True, "Frontier": False, "Sandbox": False})
+      {"Draco": True, "Frontier": True, "Sandbox": False})
 a.mp_waiting = False
 a.mp_client_gone = False
 L.Launcher._tick_clocks(a)
 check("and the next turn opening brings it back",
       [r.enabled for r in a.view.rows], [True, True, True])
+a = app(mp_thread=None)
+L.Launcher._draw_galaxies(a)
+a.games_rows = [row("sandbox"), row("frontier", deadline=due),
+                row("draco", joined=False)]
+L.Launcher._tick_clocks(a)
+check("a listed deadline passing greys that row on the next tick",
+      {r.cells[0][0]: r.enabled for r in a.view.rows},
+      {"Draco": True, "Frontier": False, "Sandbox": True})
 
-print("\n4. a press that raced the greying out does nothing")
+print("\n5. a processing galaxy is listed again sooner")
+listed = []
+a = app(mp_thread=None, games_rows=rows,
+        games_listed=time.time() - L.PROCESSING_POLL_S - 5)
+a.refresh_games = lambda: listed.append(1)
+L.Launcher._draw_galaxies(a)
+L.Launcher._tick_clocks(a)
+check("a listing older than the poll is asked again", len(listed), 1)
+listed.clear()
+a = app(mp_thread=None, games_listed=time.time() - L.PROCESSING_POLL_S - 5)
+a.refresh_games = lambda: listed.append(1)
+L.Launcher._draw_galaxies(a)
+L.Launcher._tick_clocks(a)
+check("with nothing processing it waits for the slow poll", listed, [])
+
+print("\n6. a press that raced the greying out does nothing")
 a = app(mp_deadline=due)
 played = []
 a.play_galaxy = played.append
@@ -151,10 +217,12 @@ L.Launcher.on_row(a, a.games_rows[0], L.PLAY)
 check("Play is not acted on", played, [])
 check("and the log says why", a.said, lambda s: any("processing" in x
                                                     for x in s))
+L.Launcher.on_row(a, a.games_rows[1], L.PLAY)
+check("another galaxy plays meanwhile", len(played), 1)
 a = app()
 a.play_galaxy = played.append
 L.Launcher.on_row(a, a.games_rows[0], L.PLAY)
-check("before the deadline it plays", len(played), 1)
+check("before the deadline it plays", len(played), 2)
 
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)

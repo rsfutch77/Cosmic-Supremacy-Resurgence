@@ -3209,6 +3209,18 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   sent, and a stopped or unreachable galaxy keeps it, since the relay takes orders until the turn
   changes. `test_turn_busy.py`; not yet seen on screen.
 
+  On a live launcher (Robert, 1 December 2026) every galaxy's Play greyed out while one turn
+  processed. Now only sending greys every row, since switching galaxies stops the loop that
+  sends. While processing, `Launcher.row_busy` greys only the rows whose own turn is closing:
+  the followed galaxy by the loop's deadline, any other by its listed deadline. That also
+  covers Play on a galaxy no loop follows, the turn that opened and closed at once (M25,
+  above). Those rows read "processing" in the Next turn column, the line under the table
+  names them, and the page lists again every 30 s while one is processing, so Play comes back
+  soon after the next turn opens. A stopped galaxy still reads "time is up" and keeps Play.
+  Play on another galaxy while one processes switches the loop without asking, as before the
+  greying.
+  - [ ] See it on screen: one galaxy processing, another with time left keeps Play.
+
 - [x] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
   shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in
   `site/patches.py`). The launcher reads the relay's listing (`GET /`, `galaxy_directory`), but
