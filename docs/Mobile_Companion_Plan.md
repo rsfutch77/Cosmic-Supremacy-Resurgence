@@ -528,8 +528,15 @@ must allow installs from an unknown source, and updates do not arrive on their o
    - [ ] On turn 263 the Pixel showed The Sandbox as it stood three turns earlier (scouts
      three turns farther out, 416 credits and 35 ships where the turn held 202 and 36),
      under the heading "Turn 263". Turn 264 read correctly. The app now refuses a file whose
-     turn is not the one it asked for; find which copy the relay served if it shows again.
-   - [ ] 0.6.1 with these fixes on the internal track, checked on the Pixel.
+     turn is not the one it asked for, and a page kept from an earlier turn names that
+     turn in its title. Find which copy the relay served if it shows again.
+   - [x] 0.6.1 (versionCode 7) checked on the Pixel 8 emulator (1 December 2026), with
+     `dev_relay.py` serving the client's turn-263 file of The Sandbox as tmog66 and Beta:
+     all 34 planets and 36 ships read as the summary does, the colony ship at the HQ reads
+     "Colonizing Planet (1/1/1-3)", and a published file of turn 263 under turn 266 shows
+     "The game server sent turn 263 for turn 266" with the kept page titled "(turn 265)".
+     The signed bundle is built; `mobile/RELEASE_NOTES_0.6.1.txt` holds its notes.
+   - [ ] 0.6.1 on the internal track, installed from Play on the Pixel.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
    - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under

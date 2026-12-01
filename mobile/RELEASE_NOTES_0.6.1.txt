@@ -1,0 +1,8 @@
+<en-US>
+CS Companion 0.6.1 reads Planets and Ships as the game's own pages do.
+
+- A ship's command names where it is going, not where it set out from.
+- Crew reads as crew over the ship's seats.
+- Planets building wealth read "Wealth", and every planet shows its soldiers.
+- A turn that arrives out of date is no longer shown as the latest.
+</en-US>

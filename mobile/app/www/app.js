@@ -306,7 +306,10 @@ function galaxyScreen(id, page) {
     paintHeader();
     const p = PAGES.find((x) => x.key === page) || PAGES[0];
     const s = kept()?.summary;
-    title.textContent = s ? `${p.name}: ${s.civ}` : p.name;
+    // A page kept from an earlier turn says which turn it shows.
+    const latest = row()?.turn;
+    const older = s && latest !== undefined && s.turn !== latest ? ` (turn ${s.turn})` : '';
+    title.textContent = s ? `${p.name}: ${s.civ}${older}` : p.name;
     if (!s) {
       content.replaceChildren();
       return;
@@ -361,6 +364,7 @@ function galaxyScreen(id, page) {
       status.textContent = '';
       if (location.hash.startsWith(`#g/${encodeURIComponent(id)}/`)) paint();
     } catch (e) {
+      if (location.hash.startsWith(`#g/${encodeURIComponent(id)}/`)) paint();
       failed(e, status);
     } finally {
       again.disabled = false;

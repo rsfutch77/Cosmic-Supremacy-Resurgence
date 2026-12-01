@@ -7,7 +7,7 @@ galaxies for the companion app to read.
     server\\.venv\\Scripts\\python.exe mobile\\dev_relay.py --next
     server\\.venv\\Scripts\\python.exe mobile\\dev_relay.py --fixture unruled\\tw1.b64
 
-    adb reverse tcp:8095 tcp:8095
+    adb reverse tcp:8095 tcp:8095      (tcp:<port> on the PC with --port)
     adb reverse tcp:9099 tcp:9099
     adb reverse tcp:9199 tcp:9199
 
@@ -17,10 +17,14 @@ with each civ's own view; the test account sits in one as GoodGuy and in the
 other as BadGuy. `--next` publishes each galaxy's next turn, with the same
 views, to show the app a new turn. `--fixture` serves another fixture under
 `server\\tests\\fixtures` in place of `d9`, with the same flag on `--next`;
-`unruled\\tw1` fills every Recon list. Nothing here reaches a real project.
+`unruled\\tw1` fills every Recon list. An absolute path serves any turn file,
+and `--civs A,B` seats the account as those two of its civs. Nothing here
+reaches a real project.
 """
 import json
 import os
+import socket
+import struct
 import sys
 import urllib.error
 import urllib.request
@@ -85,6 +89,19 @@ def views(blob):
     return _VIEWS
 
 
+def stamped(blob, turn):
+    """The blob carrying `turn`, as a published turn's file does."""
+    glob = next(sp.parse_blob(blob)[0].find('GLOB'))
+    out = bytearray(blob)
+    struct.pack_into('<I', out, glob.payload, turn)
+    return bytes(out)
+
+
+def publish(store, turn, blob):
+    store.publish(turn, stamped(blob, turn),
+                  views={civ: stamped(v, turn) for civ, v in views(blob).items()})
+
+
 def store_of(galaxy):
     return FirebaseTurnStore(PROJECT, galaxy, bucket=os.environ['CS_RELAY_BUCKET'])
 
@@ -98,7 +115,7 @@ def seed(uid):
             print(f'{galaxy}: turn {state.to_dict()["turn"]}, kept')
         else:
             first = store.start(blob, CIVS, turn_seconds=6 * 3600)
-            store.publish(first + 1, blob, views=views(blob))
+            publish(store, first + 1, blob)
             print(f'{galaxy}: started at turn {first + 1}')
         store.doc.set({'name': galaxy.replace('_', ' ').title(),
                        'seats': {uid: civ}}, merge=True)
@@ -109,7 +126,7 @@ def publish_next():
     for galaxy in GALAXIES:
         store = store_of(galaxy)
         turn = store.state()['turn'] + 1
-        store.publish(turn, blob, views=views(blob))
+        publish(store, turn, blob)
         print(f'{galaxy}: published turn {turn}')
 
 
@@ -132,17 +149,31 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_HEAD = do_POST = _run
 
 
+class Server(ThreadingHTTPServer):
+    # Windows lets a reused address share a port another server holds.
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main(argv):
     global FIXTURE
     if '--fixture' in argv[1:]:
         FIXTURE = os.path.join(ROOT, 'server', 'tests', 'fixtures',
                                argv[argv.index('--fixture') + 1])
+    if '--civs' in argv[1:]:
+        CIVS[:] = argv[argv.index('--civs') + 1].split(',')[:2]
+        GALAXIES.update(zip(GALAXIES, CIVS))
     if '--next' in argv[1:]:
         publish_next()
         return 0
+    port = int(argv[argv.index('--port') + 1]) if '--port' in argv[1:] else PORT
     seed(account_uid())
-    httpd = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    print(f'relay on http://127.0.0.1:{PORT}; sign in as the account in this file')
+    httpd = Server(('127.0.0.1', port), Handler)
+    print(f'relay on http://127.0.0.1:{port}; sign in as the account in this file')
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
