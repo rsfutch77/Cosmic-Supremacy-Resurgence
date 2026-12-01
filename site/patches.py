@@ -469,6 +469,24 @@ def replace_flash_preview(html):
     return _FLASH_PREVIEW_RE.sub(lambda _m: PREVIEW_VIDEO, html)
 
 
+# The trailer is silent, so its text alternative is a description (WCAG
+# 1.2.1), read out with the video and hidden on screen.
+_PREVIEW_VIDEO_RE = re.compile(
+    r"<video\b(?![^>]*aria-describedby)([^>]*)>(\s*<source[^>]*/images/preview\.mp4.*?</video>)",
+    re.I | re.S)
+PREVIEW_DESCRIPTION = (
+    "<p id='preview-description' class='visually-hidden'>Game preview, a silent two-minute "
+    "tour of the game: the galaxy map with its suns and planets, the empire rankings, a "
+    "planet's production list and statistics, a fleet moving between systems, the ship "
+    "design screen, a planet in orbit, a battle report, and the research tree.</p>")
+
+
+def describe_preview(html):
+    return _PREVIEW_VIDEO_RE.sub(
+        lambda m: f"<video{m.group(1)} aria-describedby='preview-description'>{m.group(2)}"
+                  + PREVIEW_DESCRIPTION, html, count=1)
+
+
 # Screen readers pick a page's language from the html element. The archive's
 # pages state none; the wiki's already say English.
 _HTML_TAG_RE = re.compile(r"<html\b(?![^>]*\blang=)([^>]*)>", re.I)
@@ -530,6 +548,71 @@ def describe_images(html):
             text = cap.group(1).strip() if cap else "Screenshot"
         return f'<img{m.group(1)} alt="{text}"{m.group(2)}>'
     return _NO_ALT_IMG_RE.sub(alt, html)
+
+
+# A link whose only content is a picture takes its name from the picture's
+# text (WCAG 2.4.4, 4.1.2). The wiki gives its pictures an empty alt, and most
+# of them link to the picture at full size.
+_BARE_IMAGE_LINK_RE = re.compile(
+    r"(<a\b[^>]*\bhref=(['\"])([^'\"]*)\2[^>]*>\s*<img\b[^>]*?\balt=)(['\"])\4([^>]*>\s*</a>)", re.I)
+_LINK_TEXT_FOR = [
+    (re.compile(r"/button5-start\.png"), "Get started"),
+    (re.compile(r"/button5-download\.png"), "Download"),
+    (re.compile(r"/button5-screenshots\.png"), "Screenshots"),
+]
+_PICTURE_HREF_RE = re.compile(r"/_detail/|/_media/|\.(png|jpe?g|gif|svg)\b", re.I)
+
+
+def _plain_name(path):
+    stem = re.split(r"[@?#]", path.rstrip("/").rsplit("/", 1)[-1])[0]
+    stem = re.sub(r"(\.\w{2,4})+$", "", stem).replace("_", " ").replace("-", " ")
+    return re.sub(r"(?<=[A-Za-z])(?=\d)", " ", stem).strip()
+
+
+def name_image_links(html):
+    def named(m):
+        src = _SRC_RE.search(m.group(0))
+        src = src.group(1) if src else ""
+        text = next((t for pat, t in _ALT_FOR + _LINK_TEXT_FOR if pat.search(src)), "")
+        if not text:
+            href = m.group(3)
+            text = (f"Full size: {_plain_name(src)}" if _PICTURE_HREF_RE.search(href)
+                    else _plain_name(href).capitalize())
+        return f'{m.group(1)}"{text}"{m.group(5)}'
+    return _BARE_IMAGE_LINK_RE.sub(named, html)
+
+
+# The animated banner loops for ever (WCAG 2.2.2). The page shows its resting
+# frame, `overrides/images/CosmicSupremacy_banner_still.png`, and still links
+# the animation for download.
+_ANIMATED_BANNER = "<img border='0' src='/downloads/CosmicSupremacy.gif' alt=\"Cosmic Supremacy logo\">"
+STILL_BANNER = ("<img border='0' src='/images/CosmicSupremacy_banner_still.png' alt=\"Cosmic Supremacy, "
+                "A Free Massively Multiplayer Space Strategy Game: the animated banner, shown still\">")
+
+
+def still_banner(html):
+    return html.replace(_ANIMATED_BANNER, STILL_BANNER)
+
+
+# The wiki lists an empty heading in its contents as a link with no text.
+_EMPTY_TOC_LINK_RE = re.compile(r'<a href="#[^"]*" class="toc">\s*</a>')
+
+
+def drop_empty_toc_links(html):
+    return _EMPTY_TOC_LINK_RE.sub("", html)
+
+
+# The wiki's Italian pages are in Italian (WCAG 3.1.1). DokuWiki names a page's
+# namespace first in its keywords; its index and backlink pages, not indexed,
+# keep the English interface.
+_ITALIAN_RE = re.compile(r'<meta name="keywords" content="it,')
+_NOINDEX_RE = re.compile(r'<meta name="robots" content="noindex', re.I)
+
+
+def mark_italian(html):
+    if not _ITALIAN_RE.search(html) or _NOINDEX_RE.search(html):
+        return html
+    return html.replace('xml:lang="en" lang="en"', 'xml:lang="it" lang="it"', 1)
 
 
 # A final-score table's first row holds its column headings (WCAG 1.3.1). The
@@ -621,8 +704,13 @@ PATCHES = [
     ("play the Game Preview without Flash", replace_flash_preview),
     ("declare the page's language", declare_language),
     ("let an autoplaying video be paused", pausable_video),
+    ("describe the silent trailer", describe_preview),
     ("mark the main column as the main landmark", mark_main),
     ("give every image a text alternative", describe_images),
+    ("name every link that is only a picture", name_image_links),
+    ("show the animated banner still", still_banner),
+    ("drop the wiki's empty contents links", drop_empty_toc_links),
+    ("mark the wiki's Italian pages as Italian", mark_italian),
     ("give the score tables column headings", label_score_tables),
     ("mark the galaxy history grid as layout", mark_galaxy_grid),
     ("replace the wiki's back-to-top button with a link", plain_back_to_top),
