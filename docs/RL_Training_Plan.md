@@ -1600,3 +1600,45 @@ build or extend:
         level with m9 there; find what it trades them for before the next run. m12 loses
         50.7 a game there and m13 17.6, under m9's 41.1, so the food and recruitment
         heads answer it
+- **A map of the galaxy** (Robert, 1 December 2026). In the Carcassonne project next door, a
+  convolutional agent that reads the board as planes beat the strongest network on 95
+  handcrafted numbers 0.644 head to head (0.596 to 0.689, one run), about twice what going
+  from linear to a network gave and five times what 16 times the width gave. Its reward did
+  not change, so the gain is what the agent sees. The strategist here sees 30 handcrafted
+  state numbers and each option's own features. m14 tests whether a map adds to them.
+  - **The galaxy is three dimensional.** Six drawn galaxies span 470 to 670 units by 180 to
+    300 by 470 to 720, with 57 to 176 planets; suns stand at least 115 apart. A flat picture
+    would lose real distances, so the map is a grid of 60-unit cells around the civ's home,
+    22 by 8 by 22 (1320 by 480 by 1320), enough to hold the whole galaxy from any home.
+  - **Planes, from what the civ knows** (`sim/fog.py`, the rows `seen_planets` reads): own
+    citizens (log), own soldiers, own warships and bombers, own colony ships; rivals'
+    last-seen citizens, fading with the age of the sighting; rival ships sighted; unowned
+    planets with rates, the colony targets; explored suns. Each cell sums its planets and
+    ships. Unexplored suns join only if the client's map shows every star.
+  - **The network.** Two 3 by 3 by 3 convolutions of 8 channels with tanh, averaged over the
+    grid into 8 numbers that join the state. For the war and mission heads the second
+    layer's cell at each target joins that option's row, as Carcassonne's window follows the
+    candidate placement. The coach gets the same branch once the strategist's has trained,
+    since Carcassonne's map network was a value network and `coach_error` measures it.
+  - **It starts as m13.** The map's weights into the hidden layer start at zero and its sum
+    is added after m13's, so the m13 bests replay with no game changed; the convolutions
+    start random, so the zero weights still get a gradient.
+  - **Numpy, not torch.** `sim/learn.py` is numpy on Python 3.14, which has no torch here.
+    The convolutions go through im2col with the backward pass by hand, as `grads_policy`
+    does, and a finite difference test checks it. The GPU would help little: the network is
+    small and the games, 95% of an iteration, run on CPU workers.
+  - **Measured against a control.** `m14` is each m13 best with the map; `m14c` is each m13
+    best without it, against the same heuristic, so training alone is not counted as the
+    map's gain. Three seeds of 100 iterations each, two nights. The map passes if `m14`
+    beats `m14c` by two standard errors on held out drawn or client galaxies, paired by
+    galaxy and pooled over seeds, or wins their head to head with seats swapped by two
+    standard errors. An iteration may take at most 15% longer than m13's.
+  - If the grid loses, the next try reads planets as a list instead: a row per planet
+    (position from home, owner, citizens, ships seen, age), pooled by attention, which
+    keeps exact distances
+  - [ ] Check whether the client's galaxy map shows every star before the map draws
+        unexplored suns
+  - [ ] Build the encoder and the convolution branch; time it per decision on a check game,
+        replay the three m13 best assessments unchanged, and test the gradient
+  - [ ] Train `m14` and `m14c` against the winner of the heuristic round, then assess
+        both and play them head to head
