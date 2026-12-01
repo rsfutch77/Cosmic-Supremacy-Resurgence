@@ -536,8 +536,10 @@ def tick(blob: bytes, turns: int = 1, secs: int = 10, work_dir=None,
         got = turn_of(out)
         if got == want:
             log(f"  referee: turn {start} -> {got}, captured {len(out):,} bytes")
-            # An ally given a shared battle report reads it as an outsider.
-            return battle_reports.for_outsiders(out, log=log)
+            # An ally given a shared battle report reads it as an outsider,
+            # and each civ name shows once at any display scaling.
+            out = battle_reports.for_outsiders(out, log=log)
+            return battle_reports.without_name_shadows(out, log=log)
         log(f"  referee: attempt {attempt} captured turn {got}, not {want}")
     raise SystemExit(f"refusing to publish: {TICK_ATTEMPTS} tick(s) of "
                      f"{turns} turn(s) did not end at turn {want}"
