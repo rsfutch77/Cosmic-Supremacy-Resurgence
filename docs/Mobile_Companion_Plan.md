@@ -512,9 +512,24 @@ must allow installs from an unknown source, and updates do not arrive on their o
      November 2026): The Sandbox at turn 251 lists its planets and five scouts with their
      commands and ETAs, Galaxy One at turn 7 shows the homeworld's Farm at 220 / 400 with 3
      turns left, and a tap on ETA sorts the ships.
-   - [ ] Compare with the client's own Planets and Ships pages on the same turn: the Farm's
-     turns left in Galaxy One, and The Sandbox's `f2-1`, which reads 6,450 / 6,450 and 1
-     turn (fully paid; the client may say it waits on resources).
+   - [x] Compared with the client's own Planets and Ships pages (1 December 2026). The
+     summary of the file the client loaded for The Sandbox's turn 263 matches its screens on
+     all 34 planets (population, maximum, build, turns left) and 36 ships (speed, ETA). A
+     fully paid build reads "Complete in 1 turn", as the app's 1 turn. On turn 264 the Pixel
+     shows the summary of the launcher's served file on every row. Fixed from the client:
+     - A new order's id is where the ship sets out from, so the command named the origin
+       (a colony ship at the HQ read "Colonizing tmog66's HQ"). The order's point now
+       names the target.
+     - Crew reads crew over the chassis's seats (1 / 2, 2 / 3), as the client's column does.
+     - Production reads "Wealth", as the client's Planets list writes it.
+     - The soldiers' count shows in brackets on every planet, "(0)" too.
+     - The Ships page's first Command item is where a ship set out from; the app's Location
+       says where it is now, which the client has no column for. Left as it is.
+   - [ ] On turn 263 the Pixel showed The Sandbox as it stood three turns earlier (scouts
+     three turns farther out, 416 credits and 35 ships where the turn held 202 and 36),
+     under the heading "Turn 263". Turn 264 read correctly. The app now refuses a file whose
+     turn is not the one it asked for; find which copy the relay served if it shows again.
+   - [ ] 0.6.1 with these fixes on the internal track, checked on the Pixel.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
    - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under

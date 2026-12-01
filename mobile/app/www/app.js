@@ -353,6 +353,10 @@ function galaxyScreen(id, page) {
       } catch (e) {
         throw new Error(`Turn ${r.turn} could not be read (Companion ${cfg.version}): ${e.message}`);
       }
+      // A copy of another turn is never shown under this one's number.
+      if (summary.turn !== r.turn) {
+        throw new Error(`The game server sent turn ${summary.turn} for turn ${r.turn}. Try again in a minute.`);
+      }
       save(`sum.${id}`, { turn: r.turn, civ: r.civ, version: cfg.version, summary });
       status.textContent = '';
       if (location.hash.startsWith(`#g/${encodeURIComponent(id)}/`)) paint();
@@ -494,7 +498,7 @@ function planets(s) {
       cell: (r) => [r.system, sub(`(${r.system_label})`)] },
     { name: 'Population', n: true, down: true, sort: (r) => r.citizens,
       cell: (r) => [
-        r.military ? h('span', { class: 'dim' }, `(${num(r.military)}) `) : null,
+        h('span', { class: 'dim' }, `(${num(r.military ?? 0)}) `),
         num(r.citizens), 'max' in r ? sub(`of ${num(r.max)}`) : null] },
     { name: 'Current Production', sort: (r) => r.production?.turns,
       cell: (r) => building(r.production) },
@@ -519,7 +523,7 @@ function ships(s) {
       cell: (r) => ('condition' in r ? `${r.condition}%` : '') },
     { name: 'Crew', n: true, sort: (r) => r.crew,
       cell: (r) => ('crew' in r
-        ? h('span', { class: r.crew < r.crew_needed ? 'short' : null }, `${num(r.crew)} / ${num(r.crew_needed)}`)
+        ? h('span', { class: r.crew < r.crew_needed ? 'short' : null }, `${num(r.crew)} / ${num(r.seats ?? r.crew_needed)}`)
         : '') },
     { name: 'Location', sort: (r) => r.location, cell: (r) => r.location || '' },
     { name: 'Command', sort: (r) => r.command, cell: (r) => r.command || '' },

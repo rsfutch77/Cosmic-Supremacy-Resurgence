@@ -27,6 +27,7 @@ import news
 import summary
 from sim import fog as sight
 from sim import load
+from sim import state
 
 GALAXY = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'diplomacy', 'd9.b64')
 D4 = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'diplomacy', 'd4.b64')
@@ -219,6 +220,21 @@ def main():
             gone = g1.ships[r['oid']].order.progress - g0.ships[r['oid']].order.progress
             check(f'{r["name"]}: its speed is the distance the engine moved it',
                   round(gone, 1), r['speed'])
+
+    print('\na ship\'s command and crew, as the client\'s Ships page shows them')
+    own = next(c for c in g0.civs.values() if c.name == 'GoodGuy')
+    places = summary.Places(g0, summary._sector_size(before))
+    ship = next(s for s in g0.civ_ships(own.oid) if s.orbit)
+    away = next(sun for sun in g0.suns if sun != g0.planets[ship.orbit].system)
+    # A new order carries where the ship sets out from as its id.
+    order = state.Order(kind=2, target=g0.suns[away], ref=ship.orbit)
+    row = summary._vessel(g0, own, places, ship.oid, 'probe', [ship], ship.orbit,
+                          order, ship.pos, False)
+    check('a new order names where the ship is going, not where it sets out from',
+          row['command'], f'Scouting {places.named(away)}')
+    check('every ship row counts its chassis\'s seats',
+          all(r['seats'] >= r['crew_needed'] and r['seats'] >= r['crew']
+              for r in rows if 'crew' in r), True)
 
     print('\nthe civ asked for')
     view = fog.project(blob, 'GoodGuy', log=quiet)

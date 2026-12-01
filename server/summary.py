@@ -42,13 +42,13 @@ from sim import state                                           # noqa: E402
 from sim import tables                                          # noqa: E402
 
 # Bumped when a field changes meaning, so a cached summary is rebuilt.
-VERSION = 5
+VERSION = 6
 
 # The client's Command column, by order kind; the target's name follows.
 COMMANDS = {1: 'Moving to', 2: 'Scouting', 3: 'Colonizing Planet', 4: 'Attacking',
             5: 'Conquering Planet', 6: 'Bio-bombing Planet'}
 UNNAMED = merge_orders.DEFAULT_SUN_NAME.decode()    # a system with no stored name
-WEALTH = 'Piling-Up-Wealth'
+WEALTH = 'Wealth'               # as the client's Planets list writes it
 SECTOR_SIZE = 200               # GSET's sectorsize when it does not read
 UNKNOWN_PLAYER = 'Unknown Player'   # the client's word for an owner it cannot name
 THREATS = ('war', 'neutral')    # stances whose ships Ships Posing A Threat lists
@@ -254,6 +254,13 @@ def _planets(galaxy, own, places):
     return out
 
 
+def _seats(d):
+    """A ship's crew seats, the chassis's most crew, as the client's Ships page shows."""
+    if d is None or d.chassis is None:
+        return 0
+    return tables.CHASSIS[d.chassis].crew[1]
+
+
 def _vessel(galaxy, own, places, oid, name, members, orbit, order, pos, fleet):
     """One row of the Ships page: a fleet or a lone ship."""
     row = {'oid': oid, 'name': name or '', 'fleet': fleet, 'ships': len(members)}
@@ -263,6 +270,7 @@ def _vessel(galaxy, own, places, oid, name, members, orbit, order, pos, fleet):
         row['crew'] = sum(len(s.crew) for s in members)
         row['crew_needed'] = sum(movement.crew_needed(galaxy.designs.get(s.design), own)
                                  for s in members)
+        row['seats'] = sum(_seats(galaxy.designs.get(s.design)) for s in members)
     if orbit in galaxy.planets:
         row['location'] = f'Orbiting {places.named(orbit)}'
     else:
@@ -270,10 +278,13 @@ def _vessel(galaxy, own, places, oid, name, members, orbit, order, pos, fleet):
         if sun is not None:
             row['location'] = f'Near {places.named(sun)}'
     if order is not None and order.kind in COMMANDS:
-        # A moving ship's order drops its target id; the point it flies to remains.
-        target = places.named(order.ref) if order.ref else None
-        if target is None and order.target is not None:
+        # The point names the target. A new order's id is where the ship sets
+        # out from, and a moving ship's order drops it.
+        target = None
+        if order.target is not None:
             target = places.named(movement.body_at(galaxy, order.target))
+        if target is None and order.ref:
+            target = places.named(order.ref)
         row['command'] = f'{COMMANDS[order.kind]} {target}' if target else COMMANDS[order.kind]
         left = sum(length for *_e, length in order.legs) - order.progress
         if order.legs and left > 0 and row.get('speed', 0) > 0:
