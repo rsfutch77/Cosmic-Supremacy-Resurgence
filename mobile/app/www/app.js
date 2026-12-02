@@ -325,8 +325,12 @@ function galaxyScreen(id, page) {
     return running;
   }
 
+  // The kept summary is the one the seat row names.
+  const current = (k, r) => k && r && k.turn === r.turn && k.civ === r.civ && k.version === cfg.version;
+
   async function check(force) {
-    if (!force && Date.now() - (checked.get(id) || 0) < RECHECK_MS && kept()) return;
+    // A recent ask about the galaxy skips the relay, not the read of a newer turn.
+    if (!force && Date.now() - (checked.get(id) || 0) < RECHECK_MS && current(kept(), row())) return;
     again.disabled = true;
     status.className = 'status';
     try {
@@ -343,8 +347,7 @@ function galaxyScreen(id, page) {
         status.textContent = 'Your seat in this galaxy was reclaimed. Ask to join again from the launcher.';
         return;
       }
-      const k = kept();
-      if (k && k.turn === r.turn && k.civ === r.civ && k.version === cfg.version) {
+      if (current(kept(), r)) {
         status.textContent = force ? `Turn ${r.turn} is the latest.` : '';
         return;
       }

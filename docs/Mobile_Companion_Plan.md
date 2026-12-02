@@ -525,11 +525,14 @@ must allow installs from an unknown source, and updates do not arrive on their o
      - The soldiers' count shows in brackets on every planet, "(0)" too.
      - The Ships page's first Command item is where a ship set out from; the app's Location
        says where it is now, which the client has no column for. Left as it is.
-   - [ ] On turn 263 the Pixel showed The Sandbox as it stood three turns earlier (scouts
+   - [x] On turn 263 the Pixel showed The Sandbox as it stood three turns earlier (scouts
      three turns farther out, 416 credits and 35 ships where the turn held 202 and 36),
-     under the heading "Turn 263". Turn 264 read correctly. The app now refuses a file whose
-     turn is not the one it asked for, and a page kept from an earlier turn names that
-     turn in its title. Find which copy the relay served if it shows again.
+     under the heading "Turn 263". The relay served the right copy; the app never read it.
+     The galaxy list marks every galaxy checked, and a galaxy opened within the next
+     minute skipped its read whenever any page was kept, even one from an earlier turn.
+     0.6.1 on the Pixel showed it again on turn 268, titled "News: tmog66 (turn 264)".
+     A recent check now skips the read only when the kept page is the seat row's turn;
+     on the emulator, a galaxy reopened after the list showed turn 183 fetched 183.
    - [x] 0.6.1 (versionCode 7) checked on the Pixel 8 emulator (1 December 2026), with
      `dev_relay.py` serving the client's turn-263 file of The Sandbox as tmog66 and Beta:
      all 34 planets and 36 ships read as the summary does, the colony ship at the HQ reads
@@ -538,7 +541,9 @@ must allow installs from an unknown source, and updates do not arrive on their o
      The signed bundle is built; `mobile/RELEASE_NOTES_0.6.1.txt` holds its notes.
    - [x] 0.6.1 (versionCode 7) published to internal testers (1 December 2026). Play's
      one warning is the missing deobfuscation file; the app has no R8.
-   - [ ] 0.6.1 installed from Play on the Pixel and read on a live galaxy.
+   - [x] 0.6.1 installed from Play on the Pixel (1 December 2026). The Sandbox turn 268
+     reads after Refresh: 812 credits, 34 planets, 41 ships, 648 citizens.
+   - [ ] Ship the skipped-read fix in 0.6.2.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
    - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under
