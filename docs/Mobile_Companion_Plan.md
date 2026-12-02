@@ -536,7 +536,9 @@ must allow installs from an unknown source, and updates do not arrive on their o
      "Colonizing Planet (1/1/1-3)", and a published file of turn 263 under turn 266 shows
      "The game server sent turn 263 for turn 266" with the kept page titled "(turn 265)".
      The signed bundle is built; `mobile/RELEASE_NOTES_0.6.1.txt` holds its notes.
-   - [ ] 0.6.1 on the internal track, installed from Play on the Pixel.
+   - [x] 0.6.1 (versionCode 7) published to internal testers (1 December 2026). Play's
+     one warning is the missing deobfuscation file; the app has no R8.
+   - [ ] 0.6.1 installed from Play on the Pixel and read on a live galaxy.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
    - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under
