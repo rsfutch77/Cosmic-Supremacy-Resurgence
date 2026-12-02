@@ -531,6 +531,21 @@ check("a week out it carries the date",
 check("the countdown says both",
       L.fmt_countdown(noon + 3 * 3600 + 300, noon), "3h 05m left, due 15:05")
 
+print("\n   your turn stands out in its row (GAG-Cog-I16)")
+seated = galaxy_directory.Galaxy("sandbox", "Sandbox", "open", 12, time.time() + 900,
+                                 3, True, "C:\\g\\sandbox", 14400)
+
+
+def you_cell(played):
+    view = L.View(now=time.time(), recs={}, listed=None, stale=False,
+                  submitted={"sandbox": played}, own=None)
+    return (L.GALAXY_YOU.text(seated, view),
+            L.Launcher._cell_colour(None, L.GALAXY_YOU, seated, view, True))
+
+
+check("a turn waiting reads your turn, in the accent", you_cell(False), (L.YOUR_TURN, L.ACCENT))
+check("    a turn played reads as the row does", you_cell(True), ("turn played", L.TEXT))
+
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))

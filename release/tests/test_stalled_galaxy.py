@@ -621,9 +621,10 @@ import socket                                                   # noqa: E402
 check("a galaxy listing that fails offline names the network",
       L.listing_problem(urllib.error.URLError(socket.gaierror(11001, "x"))),
       f"Could not list galaxies: {L.OUTAGE_NOTES['network']}.")
-check("and anything else keeps the old line",
+check("and anything else says what failed and what happens next",
       L.listing_problem(ValueError("bad answer")),
-      "Could not reach the galaxy directory: bad answer")
+      "Could not reach the galaxy directory: bad answer. Check your internet "
+      "connection; the list tries again by itself.")
 
 
 for d in dirs:

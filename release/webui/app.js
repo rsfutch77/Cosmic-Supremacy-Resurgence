@@ -159,6 +159,7 @@ function nextPrompt() {
   }
   const p = current;
   $("dlg").classList.toggle("wide", p.kind === "notice" || !!p.wide);
+  $("dlg").classList.toggle("notice", p.kind === "notice");
   $("dlg-title").textContent = p.title || "";
   $("dlg-text").textContent = p.text || "";
   show("dlg-text", !!p.text);

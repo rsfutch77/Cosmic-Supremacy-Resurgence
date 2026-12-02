@@ -987,6 +987,11 @@ UNSTAMPED_MARK = "unstamped"    # packaged, but the stamp did not reach the bund
 
 # Where a launcher that is too old is told to go.
 UPDATE_URL = "https://cosmicresurgence.com/download_client.php.html"
+# The next step under an error a player can only retry.
+TRY_AGAIN = ("Try again. If it keeps happening, press Send Log so the "
+             "operator can see what went wrong.")
+# A part of this copy is missing; a fresh download puts it back.
+DOWNLOAD_AGAIN = "Download the launcher again from " + UPDATE_URL
 
 # The site pages the Play page links. The page can open these and nothing else.
 SITE_PAGES = {
@@ -1212,7 +1217,8 @@ def listing_problem(exc) -> str:
         outage = None
     if outage in OUTAGE_NOTES:
         return f"Could not list galaxies: {OUTAGE_NOTES[outage]}."
-    return f"Could not reach the galaxy directory: {exc}"
+    return (f"Could not reach the galaxy directory: {exc}. Check your "
+            "internet connection; the list tries again by itself.")
 
 
 def unreachable_note(since: float, now: float = None,
@@ -2527,6 +2533,10 @@ def _you_value(g, view):
     return 2
 
 
+# The You cell when this player's turn is waiting, drawn in the accent.
+YOUR_TURN = "your turn"
+
+
 def _you_text(g, view):
     if g.joined:
         if g.status == CLOSED:
@@ -2535,7 +2545,7 @@ def _you_text(g, view):
         if played is True:
             return "turn played"
         if played is False:
-            return "your turn"
+            return YOUR_TURN
         return "you are in"
     if join_refusal(g, view.recs):
         return "join refused"
@@ -2568,6 +2578,7 @@ def galaxy_column(key: str):
 
 
 GALAXY_LEFT = galaxy_column("left")
+GALAXY_YOU = galaxy_column("you")
 # The cells whose text depends on the clock, rewritten between listings.
 GALAXY_STATUS = galaxy_column("status")
 LIVE_COLUMNS = (GALAXY_STATUS, GALAXY_LEFT)
@@ -3576,7 +3587,7 @@ class Launcher:
                       "incomplete; try downloading it again.")
             return
         except OSError as exc:
-            self.warn(f"Could not start the game:\n\n{exc}")
+            self.warn(f"Could not start the game:\n\n{exc}\n\n{TRY_AGAIN}")
             return
         self.running_mode = mode
         if galaxy:
@@ -3669,7 +3680,10 @@ class Launcher:
         submissions to the roster by exact name.
         """
         if self.mp_thread is not None and self.mp_thread.is_alive():
-            self.warn("You are playing a galaxy right now. Close before any changes.")
+            self.warn("Your name cannot change while this launcher is playing a "
+                      "galaxy, because the galaxy knows you by it.\n\nTo "
+                      "change it, quit the launcher, open it again, and "
+                      "change your name before you press Play.")
             return
         self.ask_player_name()
 
@@ -3705,7 +3719,8 @@ class Launcher:
             return
         ident = account_identity(self.data_dir)
         if ident is None:
-            self.warn("This build cannot log in.")
+            self.warn("This copy of the launcher cannot sign in, because a part "
+                      f"of it is missing.\n\n{DOWNLOAD_AGAIN}")
             return
         before = (ident.uid, (ident.account or {}).get("email"))
         if ident.account:
@@ -4185,12 +4200,15 @@ class Launcher:
 
         Lit for galaxies that are this player's business, dim for the rest. A
         stopped galaxy's status cell takes the warning colour regardless, and a
-        starting one's the good colour.
+        starting one's the good colour. "your turn" takes the accent, so the
+        next thing to do stands out (GAG-Cog-I16).
         """
         if col is GALAXY_STATUS and row_stalled_for(g, view):
             return WARN
         if col is GALAXY_STATUS and starting(g):
             return OK
+        if col is GALAXY_YOU and col.text(g, view) == YOUR_TURN:
+            return ACCENT
         return TEXT if near else DIM
 
     def _galaxy_view(self):
@@ -4434,7 +4452,8 @@ class Launcher:
         mode = next((m for m in self.modes if m.get("id") == "multiplayer"),
                     None)
         if mode is None or not is_playable(mode):
-            self.warn("This build does not offer multiplayer.")
+            self.warn("Multiplayer is missing from this copy of the launcher. "
+                      f"Single Player still works.\n\n{DOWNLOAD_AGAIN}")
             return
         self.start_multiplayer(mode, g)
 
@@ -4498,7 +4517,9 @@ class Launcher:
         except Exception as exc:                            # noqa: BLE001
             said = relay_refusal(exc)
             self.warn("The galaxy could not be read, so the replay cannot "
-                      f"open.\n\n{said[1] if said else exc}")
+                      f"open.\n\n{said[1] if said else exc}"
+                      + ("" if said else "\n\nCheck your internet connection "
+                         "and try again."))
             return
 
         import replay_endpoint
@@ -4516,7 +4537,7 @@ class Launcher:
             proc = subprocess.Popen([exe, pass_file], cwd=self.game_root)
         except OSError as exc:
             ep.stop()
-            self.warn(f"The replay could not start the game.\n\n{exc}")
+            self.warn(f"The replay could not start the game.\n\n{exc}\n\n{TRY_AGAIN}")
             return
         self.replay_proc, self.replay_endpoint = proc, ep
         self.say(f"replay: {name} as {civ}, turns up to {newest}")
@@ -4574,9 +4595,9 @@ class Launcher:
 
         mods = multiplayer_modules()
         if mods is None:
-            self.warn("This build cannot play multiplayer.\n\nThe turn "
-                      "machinery is missing from it. Everything else in this "
-                      "launcher works as normal.")
+            self.warn("Multiplayer is missing from this copy of the launcher. "
+                      "Everything else in it works as normal.\n\n"
+                      + DOWNLOAD_AGAIN)
             return
         _player_turn, turn_store = mods
 
@@ -4590,7 +4611,8 @@ class Launcher:
             state = store.state() if store.exists() else None
         except Exception as exc:            # any store; unreachable is usual
             self.say(f"join: could not read {g.id} ({exc})")
-            self.warn(f"Could not reach {g.name or g.id}:\n\n{exc}")
+            self.warn(f"Could not reach {g.name or g.id}:\n\n{exc}\n\nCheck "
+                      "your internet connection and try again.")
             return
 
         # The build and closed checks come ahead of the seat check, since
@@ -4624,10 +4646,9 @@ class Launcher:
         notice, why = beta_notice_text(state, g.name or g.id)
         if notice is None:
             self.say(f"join: the beta notice is not showable ({why})")
-            self.warn("This build cannot show you what you are joining.\n\n"
-                      f"{why}.\n\nJoining is stopped here rather than done "
-                      "without it, because what would be missing is the rules "
-                      "of the beta rather than a detail of them.")
+            self.warn("This copy of the launcher cannot show the rules for "
+                      "joining, so it does not join without them.\n\n"
+                      + DOWNLOAD_AGAIN)
             return
         if not self.show_beta_notice(notice, g, civ):
             self.say(f"join: the notice was closed without joining {g.id}")
@@ -4639,9 +4660,9 @@ class Launcher:
                                                           turn=g.turn))
         except (JoinNotAccepted, OSError, ValueError) as exc:
             self.say(f"join: {g.id} took no join request ({exc})")
-            self.warn("This galaxy cannot take a join request yet.\n\nIts "
-                      "store has no route for one, so nothing was sent and "
-                      "nothing has changed.")
+            self.warn("This galaxy is not taking join requests from the "
+                      "launcher yet. Nothing was sent and nothing has "
+                      "changed.")
             return
 
         # The turn just read; the listing's can be a boundary behind. See
@@ -4781,9 +4802,9 @@ class Launcher:
         thread = self.mp_thread
         self.stop_multiplayer(f"switching to {there}")
         if thread is not None and thread.is_alive():
-            self.warn(f"{here} is still finishing a turn.\n\nIt stops between "
-                      f"turns rather than mid-capture. Press Play on {there} "
-                      "again in a moment.")
+            self.warn(f"{here} is still finishing a turn, and it stops only "
+                      f"between turns.\n\nPress Play on {there} again in a "
+                      "moment.")
             return False
         return True
 
@@ -4803,8 +4824,9 @@ class Launcher:
             port = self.cfg["server"]["port"]
             self.warn(
                 "This launcher's server is not running, so a turn played now "
-                "could not be saved.\n\nAnother server holds port "
-                f"{port}. Close it and start this launcher again.")
+                "could not be saved.\n\nAnother program is using port "
+                f"{port}, often a second copy of this launcher. Close it, "
+                "then start this launcher again.")
             return
 
         # The row's galaxy, or with no row the galaxy this launcher plays.
@@ -4830,9 +4852,9 @@ class Launcher:
 
         mods = multiplayer_modules()
         if mods is None:
-            self.warn("This build cannot play multiplayer.\n\nThe turn "
-                      "machinery is missing from it. Everything else in this "
-                      "launcher works as normal.")
+            self.warn("Multiplayer is missing from this copy of the launcher. "
+                      "Everything else in it works as normal.\n\n"
+                      + DOWNLOAD_AGAIN)
             return
         player_turn, turn_store = mods
         # Before anything asks the modules for a path.
@@ -4843,8 +4865,9 @@ class Launcher:
         # not the single player one. Checked here, before the worker starts.
         if not any(os.path.exists(os.path.join(self.game_root, e))
                    for e in MP_CLIENTS):
-            self.warn("This build ships no multiplayer client.\n\nExpected one "
-                      f"of\n{', '.join(MP_CLIENTS)}\n\nin\n{self.game_root}")
+            self.warn("The multiplayer game is missing from this copy of the "
+                      f"launcher: none of {', '.join(MP_CLIENTS)} is in\n"
+                      f"{self.game_root}\n\n{DOWNLOAD_AGAIN}")
             return
 
         # `open_store` picks a folder or URL store from the spec. A galaxy
@@ -4860,8 +4883,8 @@ class Launcher:
                      "galaxy without one")
         store = open_player_store(turn_store, cfg["store"], token)
         if not store.exists():
-            self.warn(f"No galaxy in\n{cfg['store']}\n\nThe referee has to "
-                      "publish a first turn before anyone can play it.")
+            self.warn(f"No galaxy in\n{cfg['store']}\n\nA galaxy can be played "
+                      "once its first turn has opened. Try again later.")
             return
 
         # The build check comes ahead of the roster and of anything served.
@@ -5704,7 +5727,7 @@ class Launcher:
                 os.path.join(self.game_root, mode["exe"]), path],
                 cwd=self.game_root)
         except OSError as exc:
-            self.warn(f"Could not restart the game:\n\n{exc}")
+            self.warn(f"Could not restart the game:\n\n{exc}\n\n{TRY_AGAIN}")
             return
         self.running_mode = mode
         self.set_status(f"{_short(mode)} is running", OK)
@@ -5714,7 +5737,7 @@ class Launcher:
     def _on_control_done(self, label, result, err, done):
         if err is not None:
             self.say(f"{label} failed: {err}")
-            self.warn(f"Could not finish {label}.\n\n{err}")
+            self.warn(f"Could not finish {label}.\n\n{err}\n\n{TRY_AGAIN}")
         else:
             if label == "saving":
                 self.say(f"saved to {result}")

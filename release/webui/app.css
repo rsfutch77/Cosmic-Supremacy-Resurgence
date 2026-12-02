@@ -145,6 +145,9 @@ main { flex: 1; min-width: 0; padding: 10px 8px; display: flex; flex-direction: 
 .dlg-side .rm { flex: 1; background: url(art/WINDOWBORDERRIGHTMIDDLE.png) repeat-y; }
 .dlg-body { flex: 1; min-width: 0; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; }
 .dlg-text { color: #b9c6d2; line-height: 17px; white-space: pre-line; user-select: text; }
+/* The line above the join notice names the galaxy, the turn length and when
+   the empire arrives, so it reads ahead of the notice (GAG-Cog-I16). */
+.dlg.notice .dlg-text { color: #e8eef2; font-weight: bold; }
 .dlg.wide { width: 640px; }
 .dlg-scroll { margin: 0; max-height: 300px; overflow-y: auto; padding: 8px 10px; background: #0a1018; border: 1px solid #435a68;
               font-family: Consolas, "Lucida Console", monospace; font-size: 12px; line-height: 15px; color: #d6dee6; white-space: pre-wrap; user-select: text; }
