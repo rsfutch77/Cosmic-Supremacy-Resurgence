@@ -20,11 +20,12 @@ development. The relay has no route for any of it.
 state through `galaxy_directory.set_status`. Nothing is deleted; turns and the
 archive still read, submissions are refused, and the launcher shows the
 reason. The current turn and its archive are read back after the write. A
-galaxy that is not a Sandbox then pays its players' Fame (`fame.award`); a
-dry run shows what it would pay.
+Ranked galaxy then pays its players' Fame (`fame.award`); a dry run shows
+what it would pay.
 
 `type` marks a galaxy `sandbox` or `unranked` (`turn_store.galaxy_type`). Only
-a Sandbox takes back an abandoned seat, and only an Unranked galaxy pays Fame.
+a Sandbox takes back an abandoned seat. Neither pays Fame: only a Ranked
+galaxy does, and none is Ranked yet.
 `start --type` sets it at the start, Unranked when not given.
 
 `min-build` raises the oldest launcher build a running galaxy accepts. It
@@ -128,8 +129,7 @@ def close(directory, gid: str, reason: str, dry_run: bool = False,
     out = out or sys.stdout
     g = check_close(directory, gid, reason)
     store = directory.store(gid)
-    earns = (store.exists() and turn_store.galaxy_type(store.state())
-             != turn_store.SANDBOX)
+    earns = store.exists() and fame.awards(store.state())
     if dry_run:
         print(f'would close {gid} ({g.name}, turn {g.turn}, {g.players} '
               f'player(s)) with the reason: {reason}', file=out)

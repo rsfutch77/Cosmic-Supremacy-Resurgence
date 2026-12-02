@@ -2242,8 +2242,8 @@ Two things make this easy to get wrong, and both cost this project a false concl
 | **Demo Galaxy** | Demo / sample galaxy |
 | **Test-Bed Galaxy** | Developer testing galaxy |
 | **Sandbox Galaxy** | Persistent, always-running galaxy for new players. Empire expires after N turns. Attack immunity for first N turns. Planet cap (colony + conquest). No Galaxy-Fame earned |
-| **Unranked Galaxy** | Regular competitive galaxy, for players earning their first Galaxy-Fame points |
-| **Ranked Galaxy** | Competitive galaxy requiring accumulated Galaxy-Fame to enter |
+| **Unranked Galaxy** | Regular competitive galaxy with no rank, open only to players without a Player-Rank. No Galaxy-Fame earned (Robert, 1 December 2026) |
+| **Ranked Galaxy** | Competitive galaxy with a minimum Player-Rank to enter, 0 admitting everyone. The only kind that earns Galaxy-Fame |
 
 Galaxy file format extension: `.csgalaxy` / `galaxy%d_%s.cs`
 
@@ -3785,13 +3785,13 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
 
 - [ ] **Galaxy One is the first Unranked galaxy, and Fame starts with it** (Robert, 26 November
   2026). Today the server answers every Fame request with 0 (Singleplayer UI Checklist, "Known
-  limitations"). The original's Sandbox earned no Fame, Unranked galaxies earned a player's
-  first points, and Ranked galaxies needed Fame to enter (§3, Galaxy Types). Ranked galaxies
+  limitations"). The original's Sandbox earned no Fame and a Ranked galaxy set a minimum
+  Player-Rank to enter (§3, Galaxy Types). Ranked galaxies
   and team galaxies stay for later. Find how the original awarded Fame from the manual and the
   archived site before encoding it. Only a Sandbox galaxy wipes a player who stops playing; a
   regular galaxy never does (Robert, 26 November 2026), and Galaxy One's reclaim threshold is
   what holds that until the type exists. Done when Galaxy One is marked Unranked, the sandbox
-  earns none, the Fame its players earn is kept per account and served to the client,
+  earns none, Fame a galaxy pays is kept per account and served to the client,
   `abandonment` reclaims only in a Sandbox galaxy, and the known limitation is gone.
   **Built** (28 November 2026): the galaxy state's `galaxy_type` is `sandbox` or `unranked`,
   absent reading as Unranked (`turn_store.galaxy_type`), set by `galaxy_tool.py type` and
@@ -3803,7 +3803,11 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   `cs_server` answers `getplayerfame` from it (`test_fame.py`, `test_relay_function.py`).
   Live (checked 1 December 2026): `sandbox` and `mini-sandbox` are Sandbox and Galaxy One is
   Unranked, the referee runs it since 28 November (9ae0157), and the relay serves `/fame` since
-  revision relay-00021 that day. Left: release a launcher that carries the new `cs_server`.
+  revision relay-00021 that day. **Changed** (Robert, 1 December 2026): only a Ranked galaxy
+  pays Fame, a rank 0 one included; an Unranked galaxy has no rank and pays none, so Galaxy
+  One pays none. `fame.awards` pays only a state whose `galaxy_type` is `ranked`, which no
+  command sets until Ranked galaxies are built (`test_fame.py`). Left: release a launcher that
+  carries the new `cs_server`.
 
 - [x] **The operator is told when a galaxy's players vote to end it** (Robert, 26 November
   2026). The operator page counts the votes and marks a majority, but nothing reaches the

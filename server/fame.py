@@ -9,8 +9,11 @@ The manual's rule (`wiki/manual/fame.html` in the site mirror): a galaxy holds
     players * 20 * (1 + rank * 0.25)
 
 points, shared by score, and pays them out at the moment it ends. `rank` is the
-lowest Player-Rank the galaxy admits, 0 for an Unranked galaxy. A Sandbox never
-ends and earns none.
+lowest Player-Rank the galaxy admits.
+
+Only a Ranked galaxy awards Fame, a rank 0 one included; an Unranked galaxy has
+no rank at all and a Sandbox never ends (Robert, 1 December 2026). No galaxy
+can be marked Ranked yet, so none pays.
 
 Every civ on the roster is a player here, bots included, and every score
 counts toward the whole. A bot has no account, so its share is not paid. A civ
@@ -39,6 +42,7 @@ import turn_store                                               # noqa: E402
 
 PER_PLAYER = 20       # points a galaxy holds for each player
 RANK_STEP = 0.25      # added to the multiplier per rank of the galaxy's floor
+RANKED = 'ranked'     # the galaxy type that pays; not one `galaxy_tool.py type` sets yet
 FAME_FILE = 'fame.json'
 
 
@@ -79,10 +83,16 @@ def shares(blob, state, rank: int = 0) -> dict:
             'scores': each, 'points': points}
 
 
+def awards(state) -> bool:
+    """Whether the galaxy pays Fame when it ends: only a Ranked one does."""
+    return (state or {}).get(turn_store.TYPE_KEY) == RANKED
+
+
 def check_awards(state):
     """Refuse a galaxy that awards no Fame."""
-    if turn_store.galaxy_type(state) == turn_store.SANDBOX:
-        raise NoFame('a Sandbox galaxy awards no Fame')
+    if not awards(state):
+        raise NoFame(f'only a Ranked galaxy awards Fame, and this one is '
+                     f'{turn_store.galaxy_type(state).capitalize()}')
 
 
 def _is_firebase(store) -> bool:

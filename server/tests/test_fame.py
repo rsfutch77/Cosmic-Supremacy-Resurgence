@@ -5,8 +5,10 @@ test_fame.py: Galaxy Fame, the galaxy types, and who keeps a seat
 
 The manual's rule (`server/fame.py`): a galaxy holds players * 20 *
 (1 + rank * 0.25) points, shared by score and paid when it ends. Bots count
-and are not paid. A Sandbox pays none and is the only galaxy that takes back
-an abandoned seat. `galaxy_tool.py close` pays the Fame, `cs_server` answers
+and are not paid. Only a Ranked galaxy pays; no type sets one yet, so the
+payment is checked on a galaxy whose state is written Ranked by hand. A
+Sandbox is the only galaxy that takes back an abandoned seat.
+`galaxy_tool.py close` pays the Fame, `cs_server` answers
 `getplayerfame` from the store.
 
 Uses `fixtures/diplomacy/cs2` (GoodGuy 19022, BadGuy 3654, Ceti 3654) as a
@@ -146,9 +148,17 @@ def test_award(tmp):
     print('\npaying Fame when a galaxy ends')
     root = os.path.join(tmp, 'award')
     os.makedirs(root)
+    start(root, 'plain')
+    plain = open_directory(root).store('plain')
+    code, text = tool(root, 'close', 'plain', '--reason', 'Over.')
+    check('an Unranked galaxy closes', (code, plain.is_closed()), (0, True))
+    check('and pays nothing', (os.path.exists(os.path.join(root, fame.FAME_FILE)),
+                               'Fame awarded' in text), (False, False))
+
     start(root, 'one')
     store = open_directory(root).store('one')
-    store.update_state({turn_store.BOTS_KEY: ['BadGuy']})
+    store.update_state({turn_store.BOTS_KEY: ['BadGuy'],
+                        turn_store.TYPE_KEY: fame.RANKED})
     before = os.listdir(root)
     code, text = tool(root, 'close', 'one', '--reason', 'Over.', '--dry-run')
     check('a dry run of a close shows the Fame',
@@ -167,6 +177,8 @@ def test_award(tmp):
           fame.fame_of(store, 'GoodGuy'), 43)
 
     start(root, 'two')
+    open_directory(root).store('two').update_state(
+        {turn_store.TYPE_KEY: fame.RANKED})
     tool(root, 'close', 'two', '--reason', 'Over.')
     check('a second galaxy adds to the total',
           fame.fame_of(store, 'GoodGuy'), 86)
@@ -185,6 +197,12 @@ def test_award(tmp):
     except fame.NoFame:
         refused = True
     check('fame.py refuses a Sandbox', refused)
+    try:
+        fame.plan(plain)
+        refused = False
+    except fame.NoFame:
+        refused = True
+    check('and an Unranked galaxy', refused)
 
 
 def test_served():

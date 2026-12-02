@@ -237,7 +237,7 @@ windows.
 
 These are understood and already recorded. They are not bugs to file.
 
-1. **Fame is 0 in single player.** Fame is earned only when a multiplayer galaxy ends,
+1. **Fame is 0 in single player.** Fame is earned only when a Ranked multiplayer galaxy ends,
    and a multiplayer galaxy shows the Fame its sign-in has earned.
 
 ## Reporting
