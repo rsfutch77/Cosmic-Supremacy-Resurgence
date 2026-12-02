@@ -413,7 +413,7 @@ READY = ("ready", "ok")
 
 
 def _status_for(sending, gone):
-    """The branch as `_watch_game` runs it, with mp_live true and no client."""
+    """The branch as `_watch_game_once` runs it, with mp_live true and no client."""
     st = _St(sending, gone)
     if st.mp_sending:
         st._status_if_changed("sending your turn, keep this window open", "warn")
@@ -438,7 +438,7 @@ check("sending is distinct from both",
       sending not in (playing, waiting), True)
 check("the real launcher falls back to its ready line",
       "_status_if_changed(*self._ready)"
-      in inspect.getsource(L.Launcher._watch_game), True)
+      in inspect.getsource(L.Launcher._watch_game_once), True)
 
 
 print()
@@ -474,7 +474,7 @@ check("while a submission in flight still says so",
 
 print()
 print("the turn controls follow the game window, not the loop")
-wsrc = inspect.getsource(L.Launcher._watch_game)
+wsrc = inspect.getsource(L.Launcher._watch_game_once)
 # Next Turn, Send Turn and Load act on a running client, so they are hidden
 # while the loop waits without one.
 check("they are hidden once the client has gone",

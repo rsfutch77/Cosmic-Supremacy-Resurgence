@@ -511,8 +511,8 @@ check("and it is not said mid-turn, where the deadline is ahead",
       status_for(7200, waiting=False), READY)
 check("the real launcher still falls back to its ready line",
       "_status_if_changed(*self._ready)"
-      in __import__("inspect").getsource(L.Launcher._watch_game), True)
-watch = __import__("inspect").getsource(L.Launcher._watch_game)
+      in __import__("inspect").getsource(L.Launcher._watch_game_once), True)
+watch = __import__("inspect").getsource(L.Launcher._watch_game_once)
 check("and the branch above is the one it runs, not a copy of it",
       ("self._mp_stalled()" in watch, "self._ready" in watch), (True, True))
 check("which says it in the warning colour there too",

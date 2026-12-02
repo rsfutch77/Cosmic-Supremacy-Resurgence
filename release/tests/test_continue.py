@@ -155,7 +155,7 @@ check("no other mode is marked", L.mode_done(MODE, data), False)
 check("the page draws the mark", 'el("div", "done", "Completed")' in js, True)
 import inspect                                                  # noqa: E402
 check("the rows are redrawn when a game exits",
-      "self.view.show_modes(self)" in inspect.getsource(L.Launcher._watch_game),
+      "self.view.show_modes(self)" in inspect.getsource(L.Launcher._watch_game_once),
       True)
 
 print("\n7. Next Turn in Single Player saves first, and Play continues there")

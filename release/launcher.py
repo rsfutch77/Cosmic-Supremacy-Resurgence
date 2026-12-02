@@ -3373,6 +3373,10 @@ class Launcher:
         # until one has been asked for.
         self.games_rows = None
         self.games_listed = None
+        # The rows whose Play was last drawn greyed out (`_busy_rows`).
+        self._drawn_busy = None
+        # The live cells `_tick_clocks` rewrites, set by `_draw_galaxies`.
+        self._clocks = []
         # Whether the last listing failed and `games_rows` is the one before.
         self.games_stale = False
         self.games_extra = {}
@@ -4350,7 +4354,8 @@ class Launcher:
             # Play greys out or comes back as turns are sent and processed.
             self._draw_galaxies()
             return
-        if (TURN_PROCESSING in (self._drawn_busy or ()) and not view.stale
+        if (TURN_PROCESSING in (getattr(self, "_drawn_busy", None) or ())
+                and not view.stale
                 and view.listed is not None
                 and view.clock - view.listed > PROCESSING_POLL_S
                 and not getattr(self, "games_busy", False)
@@ -6180,6 +6185,14 @@ class Launcher:
             self.mp_check_now.set()
 
     def _watch_game(self):
+        """Once a second for the launcher's life. A pass that fails is
+        reported by the view, and the next one still runs."""
+        try:
+            self._watch_game_once()
+        finally:
+            self.view.after(1000, self._watch_game)
+
+    def _watch_game_once(self):
         # The table's countdowns tick between listings.
         if self.page == "galaxies":
             self._tick_clocks()
@@ -6243,7 +6256,6 @@ class Launcher:
             # while the game window is up.
             self._show_controls(not self.mp_client_gone)
             self._refresh_turn()
-            self.view.after(1000, self._watch_game)
             return
         self._show_capture(None, 0.0)
         wants = bool(self.running_mode and self.running_mode.get("controls")
@@ -6251,7 +6263,6 @@ class Launcher:
         self._show_controls(wants)
         if wants:
             self._refresh_turn()
-        self.view.after(1000, self._watch_game)
 
     def _watch_mp_client(self, up: bool):
         """Notice the multiplayer client coming and going.
