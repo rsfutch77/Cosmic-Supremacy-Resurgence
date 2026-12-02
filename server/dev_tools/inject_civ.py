@@ -851,6 +851,25 @@ def score_rows(blob):
     return p, rows, at
 
 
+def score_table(blob):
+    """[(Owner:4, name, score, Owner:32)] in the list's saved order, as the
+    Overview's highscores show it, or None for a GLOB this layout was not
+    measured on."""
+    glob = next(sp.parse_blob(blob)[0].find("GLOB"), None)
+    if glob is None or glob.version != SCORE_GLOB_VERSION:
+        return None
+    p = glob.payload
+    n = struct.unpack_from("<I", blob, p + SCORE_COUNT_AT)[0]
+    at, out = p + SCORE_COUNT_AT + 4, []
+    for _ in range(n):
+        uid, ln = struct.unpack_from("<II", blob, at)
+        name = blob[at + 8:at + 8 + ln]
+        score, rep = struct.unpack_from("<If", blob, at + 8 + ln)
+        out.append((uid, name, score, rep))
+        at += 8 + ln + SCORE_TAIL
+    return out
+
+
 def set_score(blob, uid, score=0):
     """`blob` with the score in Owner:4 `uid`'s highscore row, and the f32
     beside it, set. A list without that row is left alone."""

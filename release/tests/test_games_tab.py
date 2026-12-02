@@ -292,8 +292,10 @@ check("joins waiting are added to the seats and named as joining",
 check("and sort with them",
       L.galaxy_column("players").value(row(players=1, joining=3),
                                        L.View(now=now)), 4)
-check("an overdue turn says so", cells(row(deadline=now - 5))["left"],
-      "time is up")
+check("a turn just past its deadline is processing",
+      cells(row(deadline=now - 5))["left"], "processing")
+check("one overdue past the stall says time is up",
+      cells(row(deadline=now - 2 * L.STALL_CEILING))["left"], "time is up")
 check("a galaxy this player is in says so",
       cells(row(joined=True))["you"], "you are in")
 mine = {"sandbox": {"galaxy": "sandbox", "store": "x", "name": "Alice"}}
@@ -528,6 +530,21 @@ check("a week out it carries the date",
       time.strftime("%d %b ", time.localtime(noon + 8 * 86400)) + "12:00")
 check("the countdown says both",
       L.fmt_countdown(noon + 3 * 3600 + 300, noon), "3h 05m left, due 15:05")
+
+print("\n   your turn stands out in its row (GAG-Cog-I16)")
+seated = galaxy_directory.Galaxy("sandbox", "Sandbox", "open", 12, time.time() + 900,
+                                 3, True, "C:\\g\\sandbox", 14400)
+
+
+def you_cell(played):
+    view = L.View(now=time.time(), recs={}, listed=None, stale=False,
+                  submitted={"sandbox": played}, own=None)
+    return (L.GALAXY_YOU.text(seated, view),
+            L.Launcher._cell_colour(None, L.GALAXY_YOU, seated, view, True))
+
+
+check("a turn waiting reads your turn, in the accent", you_cell(False), (L.YOUR_TURN, L.ACCENT))
+check("    a turn played reads as the row does", you_cell(True), ("turn played", L.TEXT))
 
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)

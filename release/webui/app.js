@@ -37,7 +37,12 @@ let newsItem = null;
 const controlBtns = {};
 
 function showPage(name) {
-  for (const b of document.querySelectorAll("[data-page]")) b.classList.toggle("sel", b.dataset.page === name);
+  for (const b of document.querySelectorAll("[data-page]")) {
+    const here = b.dataset.page === name;
+    b.classList.toggle("sel", here);
+    if (here) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
   for (const p of document.querySelectorAll(".page")) p.classList.toggle("on", p.id === "page-" + name);
 }
 
@@ -83,13 +88,21 @@ function drawNews() {
 function drawHeadings() {
   const head = $("colhead");
   head.replaceChildren();
+  // Each heading is a button, so the keyboard can sort as the mouse does.
   for (const c of columns) {
     const here = c.key === sort.key;
-    const cell = el("div", here ? "sorted" : "", c.heading + (here ? (sort.desc ? " ▾" : " ▴") : ""));
-    cell.addEventListener("click", () => call("sort", c.key));
+    const cell = el("div", here ? "sorted" : "");
+    cell.setAttribute("role", "columnheader");
+    cell.setAttribute("aria-sort", here ? (sort.desc ? "descending" : "ascending") : "none");
+    const b = el("button", "sortbtn", c.heading + (here ? (sort.desc ? " ▾" : " ▴") : ""));
+    b.addEventListener("click", () => call("sort", c.key));
+    cell.appendChild(b);
     head.appendChild(cell);
   }
-  head.appendChild(el("div"));
+  const acts = el("div");
+  acts.setAttribute("role", "columnheader");
+  acts.append(el("span", "sr", "Actions"));
+  head.appendChild(acts);
 }
 
 function drawRows(galaxies) {
@@ -101,13 +114,16 @@ function drawRows(galaxies) {
   }
   galaxies.rows.forEach((row, r) => {
     const line = el("div", "grid grow");
+    line.setAttribute("role", "row");
     row.cells.forEach(([text, colour], i) => {
       const cell = el("div", "", text);
+      cell.setAttribute("role", "cell");
       cell.style.color = colour;
       cell.id = `cell-${r}-${i}`;
       line.appendChild(cell);
     });
     const act = el("div", "gacts");
+    act.setAttribute("role", "cell");
     if (row.action) {
       const b = gbtn(row.action, () => call("row", r), "small");
       b.disabled = row.enabled === false;
@@ -125,15 +141,25 @@ function drawRows(galaxies) {
 
 const prompts = [];
 let current = null;
+// What had focus before a prompt took it, given back when the last one closes.
+let focusBefore = null;
 
 function show(id, on) { $(id).hidden = !on; }
 
 function nextPrompt() {
+  if (!current && document.activeElement && !$("dlg").contains(document.activeElement)) {
+    focusBefore = document.activeElement;
+  }
   current = prompts.shift() || null;
   $("scrim").classList.toggle("on", !!current);
-  if (!current) return;
+  if (!current) {
+    if (focusBefore && document.contains(focusBefore)) focusBefore.focus();
+    focusBefore = null;
+    return;
+  }
   const p = current;
   $("dlg").classList.toggle("wide", p.kind === "notice" || !!p.wide);
+  $("dlg").classList.toggle("notice", p.kind === "notice");
   $("dlg-title").textContent = p.title || "";
   $("dlg-text").textContent = p.text || "";
   show("dlg-text", !!p.text);
@@ -185,6 +211,18 @@ function nextPrompt() {
   const first = [...fields.querySelectorAll("input")].find((b) => !b.value) || fields.querySelector("input");
   if (first) { first.focus(); first.select(); }
   else if (btns.lastChild) btns.lastChild.focus();
+  else $("dlg").focus();
+}
+
+// While a prompt is up, Tab moves only among its own controls.
+function trapTab(e) {
+  if (!current || e.key !== "Tab") return;
+  const items = [...$("dlg").querySelectorAll("button, input")].filter((b) => !b.disabled && b.offsetParent !== null);
+  if (!items.length) { e.preventDefault(); return; }
+  const at = items.indexOf(document.activeElement);
+  const next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : (at + 1) % items.length;
+  e.preventDefault();
+  items[next].focus();
 }
 
 function typed() {
@@ -201,6 +239,7 @@ function answer(value) {
 }
 
 document.addEventListener("keydown", (e) => {
+  trapTab(e);
   if (!current || current.kind === "busy") return;
   if (e.key === "Escape") { e.preventDefault(); answer(current.cancel); }
   if (e.key === "Enter" && current.default !== undefined && current.default !== null) {
@@ -255,6 +294,8 @@ window.ui = {
     if (s.gamesStatus) {
       $("games-status").textContent = s.gamesStatus.text;
       $("games-status").style.color = s.gamesStatus.colour;
+      // A screen reader hears only a problem or an empty list, not each refresh.
+      $("games-said").textContent = s.gamesStatus.quiet ? "" : s.gamesStatus.text;
     }
     if (s.galaxies) drawRows(s.galaxies);
     if (s.cell) {
@@ -286,6 +327,7 @@ window.ui = {
 
 for (const b of document.querySelectorAll("[data-page]")) b.addEventListener("click", () => call("page", b.dataset.page));
 for (const b of document.querySelectorAll("[data-act]")) b.addEventListener("click", (e) => { e.preventDefault(); call(b.dataset.act); });
+for (const b of document.querySelectorAll("[data-site]")) b.addEventListener("click", () => call("open_site", b.dataset.site));
 
 const skinReady = buildSkin().catch((e) => console.error(e));
 window.addEventListener("pywebviewready", () => skinReady.then(() => call("ready")));

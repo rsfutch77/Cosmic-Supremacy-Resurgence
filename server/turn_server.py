@@ -4,6 +4,12 @@ turn_server.py: serve a turn store over HTTP
     python turn_server.py server/galaxy_demo --port 8899
     python turn_server.py server/galaxy_demo --port 8899 --host 0.0.0.0
 
+A test server, not a way to host a galaxy for players. It runs the relay's
+protocol over a folder on a test machine or a LAN of test machines, with no
+sign-in and no privacy: every caller can read and write everything, the whole
+archive record included. Players reach a galaxy only through the relay in
+`functions/`.
+
 Puts a directory `TurnStore` behind a URL, so `open_store("http://host:8899")`
 and `open_store("some/dir")` are interchangeable to every caller.
 
@@ -125,7 +131,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ['state']:
                 if not STORE.exists():
                     return self._fail(404, 'no galaxy in this store')
-                return self._json(STORE.state())
+                # Who blocks whom and the end-vote notice are the referee's.
+                return self._json({k: v for k, v in STORE.state().items()
+                                   if k not in turn_store.REFEREE_ONLY_KEYS})
             if len(parts) == 2 and parts[0] == 'turn':
                 n = int(parts[1])
                 if not STORE.has_turn(n):

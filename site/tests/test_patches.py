@@ -36,7 +36,7 @@ def main():
     check('the Flash embed is gone', ('preloadFLV' in out, '<embed' in out),
           (False, False))
     check('and the trailer plays as the override pages play it',
-          patches.pausable_video(patches.PREVIEW_VIDEO) in out, True)
+          patches.describe_preview(patches.pausable_video(patches.PREVIEW_VIDEO)) in out, True)
     check('the patch says so', 'play the Game Preview without Flash' in hit, True)
     override = os.path.join(os.path.dirname(HERE), 'overrides', 'game_news.php.html')
     with open(override, encoding='utf-8') as fh:
@@ -62,7 +62,7 @@ def main():
           patches.pausable_video(video),
           "<video width='180' height='132' autoplay loop controls muted>")
     check('    on the archive pages too, after the Flash patch',
-          "autoplay loop controls muted>" in patches.apply_all(ARCHIVED)[0], True)
+          "autoplay loop controls muted " in patches.apply_all(ARCHIVED)[0], True)
     check('    and a second run changes nothing',
           patches.pausable_video(patches.pausable_video(video)), patches.pausable_video(video))
 
@@ -91,6 +91,45 @@ def main():
           patches.describe_images(news), '<img width="200" height="200" src="/images/News2.png" alt="" />')
     check('    and an image with alt is left alone',
           patches.describe_images(patches.describe_images(news)), patches.describe_images(news))
+
+    print('links that are only a picture (WCAG 2.4.4, 4.1.2)')
+    shot = ('<a href="/wiki/_detail/manual/ship-design/shipdesign8@id=x.html" class="media">'
+            '<img src="/wiki/_media/manual/ship-design/shipdesign8@w=&h=&cache=cache.png" class="media" alt="" /></a>')
+    check('a wiki picture names its full-size link',
+          'alt="Full size: shipdesign 8"' in patches.name_image_links(shot))
+    check('a news button takes its label',
+          'alt="Get started"' in patches.name_image_links(
+              '<a href="/wiki/getstarted.html" target="_self"><img src="/wiki/_media/button5-start.png" alt="" border="0" /></a>'))
+    check('    an image with text, or not alone in its link, is left alone',
+          [patches.name_image_links(s) for s in (
+              '<a href="/x.png"><img src="/x.png" alt="Logo"></a>',
+              '<a href="/x.png"><img src="/x.png" alt="">Logo</a>')],
+          ['<a href="/x.png"><img src="/x.png" alt="Logo"></a>',
+           '<a href="/x.png"><img src="/x.png" alt="">Logo</a>'])
+    check("the wiki's empty contents links go",
+          patches.drop_empty_toc_links('<span class="li"><a href="#section" class="toc"></a></span>'),
+          '<span class="li"></span>')
+
+    print('the silent trailer has a text alternative (WCAG 1.2.1)')
+    trailer = patches.describe_preview(patches.pausable_video(patches.PREVIEW_VIDEO))
+    check('the trailer is described by a paragraph after it',
+          ("aria-describedby='preview-description'" in trailer,
+           trailer.endswith(patches.PREVIEW_DESCRIPTION)), (True, True))
+    check('    once only', patches.describe_preview(trailer), trailer)
+
+    print('nothing moves for more than five seconds (WCAG 2.2.2)')
+    banner = "<a href='/downloads/CosmicSupremacy.gif'><img border='0' src='/downloads/CosmicSupremacy.gif' alt=\"Cosmic Supremacy logo\"></a>"
+    check('the animated banner shows still and still links the animation',
+          patches.still_banner(banner), f"<a href='/downloads/CosmicSupremacy.gif'>{patches.STILL_BANNER}</a>")
+    check('    and its still is in the overrides',
+          os.path.isfile(os.path.join(os.path.dirname(HERE), 'overrides', 'images', 'CosmicSupremacy_banner_still.png')))
+
+    print('page language (WCAG 3.1.1)')
+    it = '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en" dir="ltr">\n<meta name="keywords" content="it,getstarted" />'
+    check('an Italian wiki page says Italian', 'lang="it"' in patches.mark_italian(it))
+    check('    its index page keeps English',
+          patches.mark_italian(it + '<meta name="robots" content="noindex,nofollow" />'),
+          it + '<meta name="robots" content="noindex,nofollow" />')
 
     print('score table headings (WCAG 1.3.1)')
     scores = ("<div align='center'><table id='list'<tr><td align='right'><b>#</b></td><td width='20'></td>"

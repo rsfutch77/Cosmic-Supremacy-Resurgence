@@ -1,0 +1,405 @@
+// The companion's screens: sign in, the account's galaxies, and a galaxy's
+// pages. Routes live in the URL's hash, so Android's back button walks them.
+import * as auth from './auth.js';
+import * as relay from './relay.js';
+import * as reader from './reader.js';
+
+const app = document.getElementById('app');
+let cfg;
+let first = true;                 // the route the app opened on
+const checked = new Map();        // galaxy -> when /_me was last asked about it
+const RECHECK_MS = 60_000;        // the relay may serve a copy this old anyway
+let ticking = null;
+
+// ----- building the page ---------------------------------------------------
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : String(kid));
+  }
+  return el;
+}
+
+const show = (...els) => app.replaceChildren(...els);
+const icon = (name) => h('img', { src: `art/${name}.png`, alt: '' });
+
+// ----- what the phone keeps -------------------------------------------------
+
+const PREFIX = 'cs.';
+function load(key) {
+  try { return JSON.parse(localStorage.getItem(PREFIX + key)); } catch { return null; }
+}
+function save(key, value) {
+  try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* full or off */ }
+}
+function forgetAll() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k);
+  } catch { /* nothing kept */ }
+}
+
+// ----- routes ---------------------------------------------------------------
+
+function go(hash, replace = false) {
+  if (replace) {
+    history.replaceState(null, '', `#${hash}`);
+    route();
+  } else {
+    location.hash = hash;
+  }
+}
+
+function route() {
+  clearInterval(ticking);
+  ticking = null;
+  const [screen, id, page] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  const opened = first;
+  first = false;
+  if (!auth.email()) return loginScreen();
+  if (screen === 'g' && id) return galaxyScreen(id, page || 'news');
+  return galaxiesScreen(opened);
+}
+
+// A refusal that means the player must log in again goes to the login screen;
+// anything else is said where it happened.
+function failed(e, where) {
+  if (e?.code === 'SIGNED_OUT') {
+    forgetAll();
+    loginScreen(e.message);
+    return;
+  }
+  where.replaceChildren(h('p', { class: 'error', role: 'alert' }, e?.message || String(e)));
+}
+
+// ----- sign in --------------------------------------------------------------
+
+function loginScreen(message = '') {
+  const email = h('input', {
+    id: 'email', type: 'email', autocomplete: 'username', inputmode: 'email',
+    autocapitalize: 'off', spellcheck: 'false',
+  });
+  const password = h('input', { id: 'password', type: 'password', autocomplete: 'current-password' });
+  const said = h('div', { class: 'error', role: 'alert' }, message);
+  const submit = h('button', { type: 'submit', class: 'btn' }, 'Log in');
+
+  async function logIn(e) {
+    e.preventDefault();
+    submit.disabled = true;
+    said.className = 'error';
+    said.textContent = '';
+    try {
+      await auth.logIn(email.value, password.value);
+      first = true;     // one galaxy opens straight to its pages
+      go('galaxies', true);
+    } catch (x) {
+      said.textContent = x.message;
+    } finally {
+      submit.disabled = false;
+    }
+  }
+
+  async function reset() {
+    said.className = 'error';
+    try {
+      await auth.sendReset(email.value);
+      said.className = 'status';
+      said.textContent = `If an account uses ${email.value.trim()}, a link to set a new password is on its way.`;
+    } catch (x) {
+      said.textContent = x.message;
+    }
+  }
+
+  show(h('div', { class: 'center' },
+    h('div', { class: 'panel login' },
+      h('div', { class: 'hdr' }, 'Cosmic Supremacy'),
+      h('form', { class: 'body', onsubmit: logIn },
+        h('label', { for: 'email' }, 'Email'), email,
+        h('label', { for: 'password' }, 'Password'), password,
+        h('div', { class: 'row' }, submit,
+          h('button', { type: 'button', class: 'link', onclick: reset }, 'Forgot password?')),
+        said,
+        h('p', { class: 'note' },
+          'Log in with the account you use in the launcher. If you play as a guest, ',
+          'link an email address in the launcher first; your seats move with it.'),
+        h('p', { class: 'note' }, `Companion ${cfg.version}${cfg.dev ? ', test server' : ''}`)))));
+}
+
+// ----- the account's galaxies ----------------------------------------------
+
+function due(row) {
+  if (row.status === 'closed') return 'Galaxy ended';
+  if (!row.deadline) return '';
+  const left = row.deadline - Date.now() / 1000;
+  if (left <= 0) return 'Next turn any moment';
+  const m = Math.floor(left / 60);
+  const d = Math.floor(m / 1440);
+  const hrs = Math.floor((m % 1440) / 60);
+  if (d > 0) return `Next turn in ${d}d ${hrs}h`;
+  return `Next turn in ${hrs}h ${m % 60}m`;
+}
+
+function orders(row) {
+  if (row.reclaimed) return h('span', { class: 'out' }, 'Seat reclaimed');
+  if (row.status === 'closed') return '';
+  return row.submitted
+    ? h('span', { class: 'in' }, 'Orders in')
+    : h('span', { class: 'out' }, 'No orders yet');
+}
+
+async function galaxiesScreen(opened) {
+  const list = h('div', { class: 'body' });
+  const logOut = h('button', {
+    type: 'button', class: 'btn small',
+    onclick: async () => { await auth.logOut(); forgetAll(); go('login', true); },
+  }, 'Log out');
+  show(h('div', { class: 'center' },
+    h('div', { class: 'panel list' },
+      h('div', { class: 'hdr' }, 'Your galaxies'),
+      list,
+      h('div', { class: 'foot' },
+        h('span', { class: 'who' }, auth.email()), logOut))));
+
+  function fill(rows) {
+    if (!rows.length) {
+      list.replaceChildren(h('p', { class: 'status' },
+        'This account holds no seat in any galaxy. Join one from the launcher.'));
+      return;
+    }
+    list.replaceChildren(...rows.map((r) => h('button', {
+      type: 'button', class: 'galaxy', onclick: () => go(`g/${encodeURIComponent(r.id)}/news`),
+    },
+    h('span', { class: 'name' }, r.name), h('span', { class: 'n' }, orders(r)),
+    h('span', { class: 'sub' }, `${r.civ} · Turn ${r.turn ?? '?'}`), h('span', { class: 'sub n' }, due(r)))));
+  }
+
+  const kept = load('seats');
+  if (kept) fill(kept);
+  else list.replaceChildren(h('p', { class: 'status' }, 'Loading your galaxies…'));
+  try {
+    const rows = await relay.seats();
+    save('seats', rows);
+    for (const r of rows) checked.set(r.id, Date.now());
+    if (opened && rows.length === 1) {
+      go(`g/${encodeURIComponent(rows[0].id)}/news`, true);
+      return;
+    }
+    fill(rows);
+  } catch (e) {
+    if (kept) list.prepend(h('p', { class: 'error' }, e.message));
+    else failed(e, list);
+  }
+  ticking = setInterval(() => fill(load('seats') || []), 30_000);
+}
+
+// ----- one galaxy -----------------------------------------------------------
+
+const PAGES = [
+  { key: 'news', name: 'News', art: 'ic_newsmessage' },
+  { key: 'overview', name: 'Overview' },
+  { key: 'planets', name: 'Planets', art: 'ic_planet', later: true },
+  { key: 'ships', name: 'Ships', art: 'ic_ship', later: true },
+  { key: 'recon', name: 'Recon', art: 'ic_recon', later: true },
+];
+
+function galaxyScreen(id, page) {
+  const row = () => (load('seats') || []).find((r) => r.id === id);
+  const kept = () => load(`sum.${id}`);
+  const pill = h('div', { class: 'pill' });
+  const status = h('div', { class: 'status', role: 'status' });
+  const content = h('div', { class: 'body' });
+  const title = h('div', { class: 'hdr' });
+  const again = h('button', { type: 'button', class: 'btn small', onclick: () => refresh(true) }, 'Refresh');
+
+  const nav = h('nav', { class: 'panel nav', 'aria-label': 'Pages' },
+    h('div', { class: 'hdr' }, row()?.name || id),
+    h('div', { class: 'pages' }, PAGES.map((p) => h('button', {
+      type: 'button',
+      class: `btn${p.key === page ? ' on' : ''}`,
+      disabled: p.later || null,
+      'aria-current': p.key === page ? 'page' : null,
+      onclick: () => go(`g/${encodeURIComponent(id)}/${p.key}`, true),
+    }, p.art ? icon(p.art) : null, p.name))),
+    h('div', { class: 'back' },
+      h('button', { type: 'button', class: 'btn small', style: 'width:100%', onclick: () => go('galaxies') },
+        'Galaxies')));
+
+  show(h('div', { class: 'split' }, nav,
+    h('main', { class: 'page' },
+      h('div', { class: 'top' }, pill, again),
+      h('section', { class: 'panel' }, title, status, content))));
+
+  function paintHeader() {
+    const r = row();
+    if (!r) {
+      pill.replaceChildren(h('span', { class: 'due' }, 'Checking your seat…'));
+      return;
+    }
+    pill.replaceChildren(
+      h('span', { class: 'turn' }, `Turn ${r.turn ?? '?'}`),
+      h('span', { class: 'sep' }),
+      h('span', { class: 'due' }, due(r)),
+      h('span', { class: 'sep' }),
+      orders(r));
+  }
+
+  function paint() {
+    paintHeader();
+    const p = PAGES.find((x) => x.key === page) || PAGES[0];
+    const s = kept()?.summary;
+    title.textContent = s ? `${p.name}: ${s.civ}` : p.name;
+    if (!s) {
+      content.replaceChildren();
+      return;
+    }
+    content.replaceChildren(page === 'overview' ? overview(s) : news(s));
+  }
+
+  async function refresh(force) {
+    if (!force && Date.now() - (checked.get(id) || 0) < RECHECK_MS && kept()) return;
+    again.disabled = true;
+    status.className = 'status';
+    try {
+      const rows = await relay.seats();
+      save('seats', rows);
+      checked.set(id, Date.now());
+      const r = rows.find((x) => x.id === id);
+      paintHeader();
+      if (!r) {
+        status.textContent = 'This account no longer holds a seat in this galaxy.';
+        return;
+      }
+      if (r.reclaimed) {
+        status.textContent = 'Your seat in this galaxy was reclaimed. Ask to join again from the launcher.';
+        return;
+      }
+      const k = kept();
+      if (k && k.turn === r.turn && k.civ === r.civ && k.version === cfg.version) {
+        status.textContent = force ? `Turn ${r.turn} is the latest.` : '';
+        return;
+      }
+      status.textContent = `Reading turn ${r.turn}…`;
+      const wire = await relay.view(id, r.turn);
+      let summary;
+      try {
+        summary = await reader.summarize(wire, r.civ);
+      } catch (e) {
+        throw new Error(`Turn ${r.turn} could not be read (Companion ${cfg.version}): ${e.message}`);
+      }
+      save(`sum.${id}`, { turn: r.turn, civ: r.civ, version: cfg.version, summary });
+      status.textContent = '';
+      if (location.hash.startsWith(`#g/${encodeURIComponent(id)}/`)) paint();
+    } catch (e) {
+      failed(e, status);
+    } finally {
+      again.disabled = false;
+    }
+  }
+
+  paint();
+  if (!kept()) status.textContent = 'Loading…';
+  refresh(false);
+  ticking = setInterval(paintHeader, 30_000);
+}
+
+// ----- the pages ------------------------------------------------------------
+
+function news(s) {
+  const items = [...(s.news || [])].reverse();
+  if (!items.length) return h('p', { class: 'status' }, 'No news.');
+  return h('div', {}, items.map((n) => {
+    const text = h('pre', { hidden: true }, n.text);
+    const item = h('div', { class: 'item' });
+    const toggle = h('button', {
+      type: 'button', 'aria-expanded': 'false',
+      onclick: () => {
+        const open = text.hidden;
+        text.hidden = !open;
+        item.classList.toggle('open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+      },
+    }, h('span', { class: 'when' }, `Turn ${n.turn}`), h('span', { class: 'what' }, n.title));
+    item.append(toggle, text);
+    return item;
+  }));
+}
+
+const JOBS = [
+  ['farmer', 'Farmers', 'ic_food'],
+  ['worker', 'Workers', 'ic_production'],
+  ['miner', 'Miners', null],
+  ['banker', 'Bankers', 'ic_gold'],
+  ['scientist', 'Scientists', 'ic_science'],
+  ['military', 'Military', 'ic_crew'],
+];
+
+const num = (n) => Number(n).toLocaleString('en-US');
+const rep = (n) => Number(n).toFixed(2);
+
+function line(label, value, art) {
+  return h('tr', {}, h('td', {}, art ? icon(art) : null, label), h('td', { class: 'n' }, value));
+}
+
+function overview(s) {
+  const pop = s.population || { jobs: {} };
+  const known = new Set(JOBS.map((j) => j[0]));
+  const jobs = [
+    ...JOBS.filter(([k]) => pop.jobs[k]).map(([k, label, art]) => line(label, num(pop.jobs[k]), art)),
+    ...Object.entries(pop.jobs).filter(([k]) => !known.has(k)).map(([k, n]) => line(k, num(n))),
+  ];
+  const citizens = Object.values(pop.jobs).reduce((a, b) => a + b, 0);
+  const left = h('div', {},
+    h('h2', {}, 'Population'),
+    h('table', {}, h('tbody', {}, jobs,
+      line('Military on planets', num(pop.stationed ?? 0), 'ic_crew'),
+      line('Crew on ships', num(pop.crew ?? 0), 'ic_crew'),
+      line('Citizens', num(citizens)))),
+    h('h2', {}, 'Empire'),
+    h('table', {}, h('tbody', {},
+      'credits' in s ? line('Credits', num(s.credits), 'ic_gold') : null,
+      line('Reputation', rep(s.reputation)),
+      line('Planets', num(s.planets), 'ic_planet'),
+      line('Ships', num(s.ships), 'ic_ship'),
+      line('Fleets', num(s.fleets)))));
+  const scores = s.scores || [];
+  const right = h('div', {},
+    h('h2', {}, 'Highscores'),
+    scores.length
+      ? h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Civilization'),
+          h('th', { class: 'n' }, 'Score'), h('th', { class: 'n' }, 'Reputation'))),
+        h('tbody', {}, scores.map((r, i) => h('tr', { class: r.me ? 'mine' : null },
+          h('td', {}, i + 1), h('td', {}, r.civ), h('td', { class: 'n' }, num(r.score)),
+          h('td', { class: 'n' }, rep(r.reputation))))))
+      : h('p', { class: 'status' }, 'No highscores yet; the list fills at the first turn.'));
+  return h('div', { class: 'cols' }, left, right);
+}
+
+// ----- start ----------------------------------------------------------------
+
+async function main() {
+  const [config, words] = await Promise.all([
+    fetch('config.json').then((r) => r.json()),
+    fetch('words.json').then((r) => r.json()),
+  ]);
+  cfg = config;
+  relay.start(cfg);
+  await auth.start(cfg, words);
+  reader.start();
+  window.addEventListener('hashchange', route);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && location.hash.startsWith('#g/')) route();
+  });
+  route();
+}
+
+main().catch((e) => {
+  app.replaceChildren(h('p', { class: 'error', style: 'padding:16px' }, `The app did not start: ${e.message}`));
+});

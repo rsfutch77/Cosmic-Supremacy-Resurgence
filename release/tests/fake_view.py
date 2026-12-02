@@ -57,6 +57,7 @@ class FakeView:
         self.page = "home"
         self.sort = None
         self.games_status = ("", "")
+        self.games_status_quiet = False
         self.rows = None
         self.note = ""
         self.cells = {}
@@ -148,8 +149,9 @@ class FakeView:
     def show_sort(self, key, desc):
         self.sort = (key, desc)
 
-    def set_games_status(self, text, colour):
+    def set_games_status(self, text, colour, quiet=False):
         self.games_status = (text, colour)
+        self.games_status_quiet = quiet
 
     def draw_galaxies(self, rows, note=""):
         self.rows = None if rows is None else list(rows)

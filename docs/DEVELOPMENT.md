@@ -100,7 +100,7 @@ the release's `data\` when the launcher sets it:
 
 | What | Where |
 |------|-------|
-| Save blobs | `saves\`, a `.b64` and a `.json` sidecar per save, listed in `saves\index.json` |
+| Save blobs | `saves\`, a `.b64`, `.body` and `.json` per save, listed in `saves\index.json`; with `CS_KEEP_CAPTURES` set (the launcher keeps 50) only that many of the newest stay, plus every file a slot names |
 | Governor library | `governors\`, a `<id>.b64` per saved governor, listed in `governors\index.json` |
 | Request log | `cs_server.log` |
 | Civ names | `civs.json`, per userid |
@@ -113,8 +113,10 @@ the PNG the client uploads and serves it back as base64.
 
 Multiplayer state is separate. `server/turn_store.py` holds a galaxy's turn blobs
 and player submissions behind one interface with three implementations, a
-directory, HTTP to `turn_server.py`, and Firestore plus Cloud Storage. Its
-module docstring says which one a player gets and which one the referee gets.
+directory, HTTP to the relay (or to `turn_server.py`), and Firestore plus Cloud
+Storage. Its module docstring says which one a player gets and which one the
+referee gets. `turn_server.py` is for testing only: it has no sign-in and no
+privacy, and players reach a galaxy only through the relay.
 
 ## The three client EXEs
 

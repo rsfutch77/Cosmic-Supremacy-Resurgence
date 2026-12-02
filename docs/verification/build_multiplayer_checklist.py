@@ -38,8 +38,8 @@ M = [
     ('Joining a galaxy', [
         ('M1', 'A player can find a galaxy, see what it is (turn length, turn number, how many players, whether it is open) and ask to join, from the launcher, without reading documentation first.',
          'Pinelle et al. 2009, heuristic 1 (simple session management) and 2 (flexible matchmaking); Xbox XR-064 (joinable sessions)',
-         ['The Games tab lists every open galaxy with its turn length, turn, roster size and status.',
-          'A closed galaxy is shown as closed and offers no Join.']),
+         ['[x] The Games tab lists every galaxy with its turn, its players and its status, and the notice shown before joining says how long each turn lasts (`fmt_turn_length`, `test_join_gates.py`; ships with the v0.9 launcher, 1 December 2026).',
+          '[x] A closed galaxy reads closed and offers no Join: Ended to a player who was in it, nothing to anyone else (`row_action`, `test_galaxy_endings.py`).']),
         ('M2', 'A player who joins a galaxy already in progress is told what happens next and when: their request is waiting, it is decided at the next turn boundary, and when that is.',
          'Xbox XR-045 privilege 254 (join-in-progress sessions); Pinelle heuristic 9 (reduce game-based delays)',
          ['After Join, the row says the request is waiting and shows the time of the next boundary.',
@@ -58,7 +58,7 @@ M = [
         ('M5', 'Turn timing is never precise: a player can act at any time during a long turn, and the deadline is shown in their local time.',
          'Game Accessibility Guidelines, "Do not make precise timing essential to gameplay"; Pinelle heuristic 9',
          ['[x] The launcher shows the next deadline as a local time and as time remaining.',
-          'Submitting early, and resubmitting before the deadline, both work; the last submission counts.']),
+          '[x] Submitting early, and resubmitting before the deadline, both work; the last submission counts. Each submission replaces the one before it in every kind of store (`test_store_equivalence.py`), the referee reads the turn\'s submissions at the boundary and the merge carries the last one\'s orders and none of the first\'s (`test_resubmission.py`, 1 December 2026), and Play stays live until the deadline so a turn can be changed and sent again (`test_turn_busy.py`).']),
         ('M6', 'A player knows, without opening the game, whether they have submitted this turn and whether the galaxy has moved on.',
          'Pinelle heuristic 5 (meaningful awareness information); Xbox XR-067, XR-070 (recently-played and friends presence, by analogy)',
          ['[x] The galaxy row shows "submitted" or "not yet" for this turn.',
@@ -112,7 +112,8 @@ M = [
           'The launcher or the site tells players how messages work in a turn-based galaxy (they arrive with the turn).']),
         ('M17', 'A player can stop receiving messages from another player.',
          'Xbox XR-015, test cases 015-02 (muting) and 015-03 (blocked users)',
-         ['Decide how: a block list kept by the referee that drops messages from a blocked civ, since the client has no block control.']),
+         ['[x] The operator blocks on a player\'s request, since the client has no block control (Robert, 26 November 2026): `server/dev_tools/block_tool.py add <civ> <sender>` writes the galaxy\'s `blocks`, which no player is served, and the merge leaves the sender\'s messages out of that civ\'s news. The sender keeps its sent copy and is not told; a reclaim clears the civ from the list (`test_message_blocks.py`).',
+          '[x] The guidelines page says a player can ask an admin to block another player\'s messages (`site/overrides/support_guidelines.php.html`, under Reporting a problem). Live, checked 1 December 2026.']),
         ('M18', 'Message text cannot harm the receiver: it is limited in length and characters, and a message that would crash a client is not delivered.',
          'Xbox XR-018 (text-string verification); Security_Checklist ASVS V1.3.10 and V2.2.1',
          ['As the security checklist items.']),
@@ -120,7 +121,7 @@ M = [
     ('Reporting and enforcement', [
         ('M19', 'Published community guidelines say what is not allowed (harassment, hate, cheating through modified clients, abuse of the operator) and what happens when it occurs.',
          'PEGI Online Safety Code provision 5 (community standards); Fair Play Alliance, "Creating and Maintaining Community Guidelines"',
-         ['A page on the site, linked from the launcher and the join notice.']),
+         ['[x] A page on the site, `/support_guidelines.php.html`, linked from the site\'s support tabs and from the join notice the launcher shows before every join (`server/beta_notice.txt`, in every release since v0.7.2). Live, checked 26 November 2026.']),
         ('M20', 'A player can report another player, a message, or a suspected cheat, and receives an acknowledgement.',
          'Xbox XR-018 test case 018-01 (reporting); PEGI provision 3 (reporting); Fair Play Alliance (acknowledge every report)',
          ['[x] A report route: a private message to an admin of the Cosmic Supremacy Facebook group, named on the guidelines and contact pages (Robert, 14 November 2026: the existing channels, nothing new).',
@@ -136,9 +137,9 @@ M = [
     ('Age, ratings and stated policies', [
         ('M23', 'The privacy policy and the age the game is meant for are stated before a player joins.',
          'PEGI Online Safety Code provisions 1 (privacy policy) and 2 (age-rated content); see the privacy checklist',
-         ['The join notice links the privacy page.',
+         ['[x] The join notice links the privacy page (`server/beta_notice.txt`, in every release since v0.7.2).',
           '[x] Age floor decided: 13 and up (8 October 2026).',
-          'State it in the join notice and on the site.']),
+          '[x] Stated in the join notice and on the terms and guidelines pages, live (checked 26 November 2026).']),
         ('M24', 'If the game ever carries advertising or sponsorship, it is identified as such.',
          'PEGI Online Safety Code provision 6 (advertising policy)',
          ['None today; record that.']),
@@ -152,11 +153,12 @@ M = [
           '[x] Fleet scan: the client greys it out on an enemy ship. No galaxy here holds a fleet, so the tests cannot make one (20 November 2026).',
           '[x] Military scan of an enemy ship: its speed, firepower, units, hitpoints, rank and condition (20 November 2026).',
           '[x] Technology scan of an enemy planet: the research done, in order, and the current research (20 November 2026).',
-          'Energy grid scan of an enemy planet: its hyperspace energy network, or none. No galaxy here has a grid yet.',
+          '[x] Energy grid scan of an enemy planet: its hyperspace energy network, the same report by the button and through the referee (22 November 2026).',
           '[x] Leader name scan of a planet whose owner has chosen a civ name: a report appears (20 November 2026). On a civ with no name chosen it makes no report and keeps the scan.',
           '[x] Each scan used is one fewer in the Scanning screen\'s stock after the next turn (21 November 2026).',
           '[x] A scan the referee refuses shows the reason in the launcher\'s scan window, and the scan stays in stock (20 November 2026).',
-          '[x] Retry, once its 30-second countdown ends, cancels a scan with no answer; the game carries on and the scan stays in stock (20 November 2026).']),
+          '[x] Retry, once its 30-second countdown ends, cancels a scan with no answer; the game carries on and the scan stays in stock (20 November 2026).',
+          '[x] Through the live relay and referee: not run, since the sandbox seat holds no scans; the stand-in referee checks cover it (Robert, 29 November 2026).']),
     ]),
 ]
 
@@ -172,14 +174,14 @@ def LIMIT_PLUS(*subs):
 G = {
     'Allow controls to be remapped / reconfigured': LIMIT,
     'Ensure controls are as simple as possible, or provide a simpler alternative': LIMIT_PLUS('The launcher\'s controls are a few buttons: keep it so.'),
-    'Ensure that all areas of the user interface can be accessed using the same input method as the gameplay': ('apply', None, ['The launcher is fully usable with the mouse alone, and with the keyboard alone (Tab, Enter, Space).']),
+    'Ensure that all areas of the user interface can be accessed using the same input method as the gameplay': ('done', None, ['[x] The launcher is fully usable with the mouse alone, and with the keyboard alone (Tab, Enter, Space). Checked on the page (28 November 2026): every control is a button Tab reaches, the galaxy table\'s headings sort from the keyboard, a prompt keeps Tab inside it and gives focus back when it closes, and a yellow ring shows the focus. Ships with the v0.9 launcher.']),
     'Include an option to adjust the sensitivity of controls': LIMIT,
-    'Ensure interactive elements / virtual controls are large and well spaced, particularly on small or touch screens': ('apply', None, ['Launcher buttons are at least 24 by 24 pixels at 100% scaling and well spaced.', 'Client: LIMIT.']),
+    'Ensure interactive elements / virtual controls are large and well spaced, particularly on small or touch screens': ('apply', None, ['[x] Launcher buttons are at least 24 by 24 pixels at 100% scaling and well spaced: every button is 24 pixels tall, the title-bar buttons 24 by 23 and apart. Ships with the v0.9 launcher.', '[x] Client: LIMIT, named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
     'Support more than one input device': LIMIT,
     'Make interactive elements that require accuracy (eg. cursor/touch controlled menu options) stationary': LIMIT,
-    'Include an option to adjust the game speed': ('apply', 'The turn length is the game speed.', ['Galaxies can run at different turn lengths (the operator sets it per galaxy), and each galaxy\'s turn length is shown before joining (M1).']),
+    'Include an option to adjust the game speed': ('apply', 'The turn length is the game speed.', ['[x] Galaxies run at different turn lengths, which the operator sets per galaxy, and the notice shown before joining says how long each turn lasts (M1).']),
     'Avoid repeated inputs (button-mashing/quick time events)': LIMIT,
-    'If producing a PC game, support windowed mode for compatibility with overlaid virtual keyboards': ('apply', None, ['Check whether the client runs windowed; record the answer in the accessibility statement.']),
+    'If producing a PC game, support windowed mode for compatibility with overlaid virtual keyboards': ('apply', None, ['[x] Check whether the client runs windowed; record the answer in the accessibility statement. It runs in a window, sized to the screen (Report, "The Tutorial\'s window is small"), and the statement says so.']),
     'Avoid / provide alternatives to requiring buttons to be held down': LIMIT,
     'Allow interfaces to be rearranged': LIMIT,
     'Allow interfaces to be resized': LIMIT_PLUS('The launcher scales with Windows display scaling and its window can be resized.'),
@@ -188,21 +190,21 @@ G = {
     'Allow play in both portrait and landscape': NA('Desktop only.'),
     'Include a cool-down period (post acceptance delay) of 0.5 seconds between inputs': LIMIT,
     'Provide very simple control schemes that are compatible with assistive technology devices, such as switch or eye tracking': LIMIT,
-    'Allow the game to be started without the need to navigate through multiple levels of menus': ('apply', None, ['From the launcher, one click on a galaxy row starts the game on that galaxy.']),
-    'Use an easily readable default font size': ('apply', None, ['Launcher text is at least 9 pt at 100% scaling.', 'Client: LIMIT.']),
-    'Use simple clear language': ('apply', None, ['Launcher messages, the join notice and the site use plain language; error messages say what to do.']),
-    'Use simple clear text formatting': ('apply', 'As above, for the launcher and the site.', []),
+    'Allow the game to be started without the need to navigate through multiple levels of menus': ('apply', None, ['[x] A galaxy you hold a seat in offers Play on its row, which opens the game on it in one click (`row_action`, `test_games_tab.py`).']),
+    'Use an easily readable default font size': ('apply', None, ['[x] Launcher text is at least 9 pt at 100% scaling: no launcher text is under 12 px. Ships with the v0.9 launcher.', '[x] Client: LIMIT, named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
+    'Use simple clear language': ('apply', None, ['[x] The join notice is nine short points in plain words. The launcher\'s messages were reviewed on 1 December 2026: words a player would not know ("turn machinery", "mid-capture", a store\'s "route") are gone, a missing part says to download the launcher again, a lost connection says to check it, and an error a player can only retry says to try again and then press Send Log. Ships with the v0.9 launcher.']),
+    'Use simple clear text formatting': ('apply', None, ['[x] The launcher\'s messages are short paragraphs with a blank line between them, and the join notice is a list (1 December 2026).']),
     'Include tutorials': ('done', None, ['[x] The launcher offers the original Tutorial mode; check it starts and completes. Played to the end from a checkout launcher on the v0.7.2 game folder; the launcher recorded it and showed Completed (22 November 2026).', '[x] A short "how a multiplayer turn works" page, linked from the join notice (`server/beta_notice.txt`). Live at `/support_turns.php.html` (checked 25 November 2026).']),
-    'Allow players to progress through text prompts at their own pace': ('apply', 'Turn-based with four-hour turns; no prompt times out.', []),
-    'Avoid flickering images and repetitive patterns': ('apply', None, ['Check the client\'s battle and starfield effects and the site\'s animated images for flashing (website checklist WCAG 2.3.1).']),
-    'Include contextual in-game help/guidance/tips': ('apply', None, ['The manual on the site is linked from the launcher.', 'Client: LIMIT.']),
+    'Allow players to progress through text prompts at their own pace': ('apply', None, ['[x] Turns last hours, and no prompt in the launcher or the client times out.']),
+    'Avoid flickering images and repetitive patterns': ('apply', None, ['[x] The site: neither the trailer nor the banner flashes (website checklist WCAG 2.3.1).', '[x] The client, recorded on screen and measured frame by frame (1 December 2026): 30 seconds of the galaxy map, its sun, orbits and starfield, change brightness sharply not once, and 60 seconds of the Planets list and the planet view, its planet turning, never flash across the window and at most once a second in any small part of it, at tab switches. WCAG 2.3.1 allows three. The client\'s battles are reports, not animations.']),
+    'Include contextual in-game help/guidance/tips': ('apply', None, ['[x] The manual on the site is linked from the launcher: the Play page\'s Manual button. Ships with the v0.9 launcher.', '[x] Client: LIMIT, named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
     'Indicate / allow reminder of current objectives during gameplay': NA('A sandbox 4X with no scripted objectives.'),
     'Indicate / allow reminder of controls during gameplay': LIMIT_PLUS('The manual\'s controls page is linked from the launcher.'),
     'Include a means of practicing without failure, such as a practice level or sandbox mode': ('done', 'The launcher offers Tutorial, Demo and Single Player alongside Multiplayer (Singleplayer_UI_Checklist A1).', []),
     'Employ a simple, clear narrative structure': NA('No narrative.'),
     'If using a long overarching narrative, provide summaries of progress': ('apply', 'No narrative, but a long galaxy is a long story.', ['A turn summary for a returning player (what changed since they last played) is worth considering.']),
     'Ensure no essential information (especially instructions) is conveyed by text alone, reinforce with visuals and/or speech': LIMIT,
-    'Give a clear indication that interactive elements are interactive': ('apply', None, ['Launcher buttons look like buttons and change on hover (Singleplayer_UI_Checklist A3).']),
+    'Give a clear indication that interactive elements are interactive': ('done', None, ['[x] Launcher buttons look like buttons and change on hover (Singleplayer_UI_Checklist A3), and show a focus ring. Ships with the v0.9 launcher.']),
     'Provide an option to turn off / hide background movement': LIMIT,
     'Support voice chat as well as text for multiplayer games': NA('Text only, by decision: voice adds moderation and privacy load out of proportion to a four-hour turn game.'),
     'Provide gameplay thumbnails with game saves': NA('Multiplayer saves live on the server.'),
@@ -210,17 +212,17 @@ G = {
     'Ensure sound / music choices for each key objects / events are distinct from each other': LIMIT,
     'Ensure sound / music choices for key objects / events are distinct from each other': LIMIT,
     'Provide a choice of text colour, low/high contrast choice as a minimum': LIMIT,
-    'Highlight important words': ('apply', None, ['Launcher and join notice: the deadline, the galaxy and the next action stand out.']),
+    'Highlight important words': ('apply', None, ['[x] The line above the join notice, naming the galaxy, the turn length and when the empire arrives, is bold and bright. On the Games tab "your turn" is in the accent colour, each row\'s next step is its button, and the deadline has its own column as a countdown and a local time (`test_games_tab.py`, seen on screen 1 December 2026). Ships with the v0.9 launcher.']),
     'Provide an option to disable blood and gore': NA('No blood or gore.'),
     'Provide pre-recorded voiceovers for all text, including menus and installers': LIMIT,
     'Avoid any sudden unexpected movement or events': LIMIT,
     'Allow all narrative and instructions to be replayed': ('done', 'The Tutorial started again from the launcher after it was completed (22 November 2026).', []),
     'Use symbol-based chat (smileys etc)': LIMIT,
     'Provide an option to turn off / hide all non interactive elements': LIMIT,
-    'Ensure no essential information is conveyed by a colour alone': ('apply', None, ['Launcher: status uses words as well as the coloured dot (Singleplayer_UI_Checklist A1).', 'Client: LIMIT (civ colours on the map).']),
+    'Ensure no essential information is conveyed by a colour alone': ('apply', None, ['[x] Launcher: status uses words as well as the coloured dot (Singleplayer_UI_Checklist A1), and every colour in the galaxy table sits on a word.', '[x] Client: LIMIT (civ colours on the map), named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
     'If the game uses field of view (3D engine only), set an appropriate default for expected viewing environment': NA('2D map.'),
     'Avoid VR simulation sickness triggers': NA('No VR.'),
-    'Provide high contrast between text/UI and background': ('apply', None, ['Launcher text contrast at least 4.5:1.', 'Client: LIMIT.']),
+    'Provide high contrast between text/UI and background': ('apply', None, ['[x] Launcher text contrast at least 4.5:1: every text colour on its background, and each meaning colour on every row colour, hovered included (`test_web_view.py`). Ships with the v0.9 launcher.', '[x] Client: LIMIT, named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
     'If the game uses field of view (3D engine only), allow a means for it to be adjusted': NA('2D map.'),
     'Avoid (or provide option to disable) any difference between controller movement and camera movement, such as weapon/walk bob': NA('No first-person camera.'),
     'Use surround sound': NA('Not relevant to a strategy map.'),
@@ -234,12 +236,12 @@ G = {
     'Provide a pingable sonar-style audio map': NA('Not relevant to a strategy map.'),
     'Provide a voiced GPS': NA('Not relevant.'),
     'Allow easy orientation to / movement along compass points': NA('Not relevant.'),
-    'Ensure screenreader support, including menus & installers': ('apply', None, ['Launcher: check what a screen reader (NVDA, Narrator) reads on the Games tab and the join flow, and record it.', 'There is no installer.', 'Client: LIMIT.']),
+    'Ensure screenreader support, including menus & installers': ('apply', None, ['[x] Launcher: check what a screen reader (NVDA, Narrator) reads on the Games tab and the join flow, and record it. Prepared in v0.9: the galaxy list is a table with column headings, the status line, the list\'s status and the turn label are announced when they change, the log is a log, a prompt is a dialog named by its title, and every button has a name (read from the page\'s accessibility tree, 28 November 2026). Heard through Narrator on 1 December 2026: the Games tab, its buttons, the join notice and the Play page read well. The line naming the galaxy directory was read again at every refresh; it is now shown but not announced, and only a listing problem or an empty list is spoken (`test_galaxy_list_kept.py`). Ships with the v0.9 launcher.', '[x] There is no installer.', '[x] Client: LIMIT, named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
     'Use distinct sound / music design for all objects and events': LIMIT,
     'Simulate binaural recording': NA('Not relevant.'),
     'Provide an audio description track': NA('No video or cutscenes in the game.'),
     'Provide subtitles for all important speech': NA('The game has no speech.'),
-    'Ensure no essential information is conveyed by sounds alone': ('apply', None, ['The launcher never signals a new turn or a refusal by sound alone.', 'Client: LIMIT.']),
+    'Ensure no essential information is conveyed by sounds alone': ('apply', None, ['[x] The launcher never signals a new turn or a refusal by sound alone: it plays no sound.', '[x] Client: LIMIT, named as a known limitation in the accessibility statement (GAG-Gen-B1).']),
     'If any subtitles / captions are used, present them in a clear, easy to read way': NA('No subtitles.'),
     'Keep background noise to minimum during speech': NA('No speech.'),
     'Provide subtitles for supplementary speech': NA('No speech.'),
@@ -257,13 +259,13 @@ G = {
     'Ensure that speech input is not required, and included only as a supplementary / alternative input method': ('done', 'The game takes no speech input.', []),
     'Base speech recognition on individual words from a small vocabulary (eg. \u2018yes\u2019 \u2018no\u2019 \u2018open\u2019) instead of long phrases or multi-syllable words': NA('No speech input.'),
     'Base speech recognition on hitting a volume threshold (eg. 50%) instead of words': NA('No speech input.'),
-    'Provide details of accessibility features on packaging and/or website': ('apply', None, ['An accessibility statement on the site: what the launcher supports, and the LIMIT items in this list as known limitations of the original client.']),
-    'Provide details of accessibility features in-game': ('apply', None, ['The launcher links the accessibility statement.']),
+    'Provide details of accessibility features on packaging and/or website': ('apply', None, ['An accessibility statement on the site: what the launcher supports, and the LIMIT items in this list as known limitations of the original client. `site/overrides/support_accessibility.php.html`, with a tab on the support pages. Written 28 November 2026; goes live with the v0.9 release.']),
+    'Provide details of accessibility features in-game': ('apply', None, ['[x] The launcher links the accessibility statement: the Play page\'s Accessibility button. Ships with the v0.9 launcher.']),
     'Offer a wide choice of difficulty levels': NA('Multiplayer opponents are people. AI opponents (a planned feature) would bring difficulty levels.'),
-    'Ensure that all settings are saved/remembered': ('apply', None, ['Launcher settings and the player identity survive a restart and an update (M12).']),
-    'Solicit accessibility feedback': ('apply', None, ['The accessibility statement asks for feedback and gives a contact.']),
+    'Ensure that all settings are saved/remembered': ('apply', None, ['[x] The launcher keeps its settings and the player\'s identity in its `data` folder (`test_identity.py`), which a restart reads back and the updater leaves alone (M12).']),
+    'Solicit accessibility feedback': ('apply', None, ['The accessibility statement asks for feedback and gives a contact: GitHub issues or a private message to a Facebook group admin. Written 28 November 2026; goes live with the v0.9 release.']),
     'Allow difficulty level to be altered during gameplay, either through settings or adaptive difficulty': NA('As difficulty levels.'),
-    'Include some people with impairments amongst play-testing participants': ('apply', None, ['Ask in the beta for testers who use assistive technology or have colour vision deficiency.']),
+    'Include some people with impairments amongst play-testing participants': ('apply', None, ['Ask in the beta for testers who use assistive technology or have colour vision deficiency. The statement asks; Written 28 November 2026; goes live with the v0.9 release.']),
     'Offer a means to bypass gameplay elements that aren\u2019t part of the core mechanic, via settings or in-game skip option': LIMIT,
     'Include assist modes such as auto-aim and assisted steering': NA('No aiming or steering.'),
     'Provide a manual save feature': NA('Multiplayer state is saved by the referee every turn.'),
@@ -276,7 +278,7 @@ G = {
     'Ensure that multiple simultaneous actions (eg. click/drag or swipe) are not required, and included only as a supplementary / alternative input method': LIMIT_PLUS('The launcher needs no drag or chorded input.'),
     'Ensure that all key actions can be carried out by digital controls (pad / keys / presses), with more complex input (eg. analogue, speech, gesture) not required, and included only as supplementary / alternative input methods': ('done', 'Mouse and keyboard only; no analogue, speech or gesture input anywhere.', []),
     'Ensure that all key actions can be carried out by digital controls (pads / keys / presses), with more complex input (eg. analogue, gesture) not required, and included only as supplementary / alternative input methods': ('done', 'Mouse and keyboard only; no analogue or gesture input anywhere.', []),
-    'Do not make precise timing essential to gameplay: offer alternatives, actions that can be carried out while paused, or a skip mechanism': ('apply', 'Four-hour turns, and a turn is resolved by the referee, not in real time.', ['As M5: the deadline is shown, and the last submission before it counts.']),
+    'Do not make precise timing essential to gameplay: offer alternatives, actions that can be carried out while paused, or a skip mechanism': ('apply', 'Four-hour turns, and a turn is resolved by the referee, not in real time.', ['[x] As M5: the deadline is shown, and the last submission before it counts.']),
     'Avoid (or provide option to disable) any difference between controller movement and camera movement, such as weapon/walk bobbing or mouse smoothing': NA('No first-person camera.'),
     'Avoid placing essential temporary information outside the player’s eye-line': LIMIT,
     'Provide separate volume controls or mutes for effects, speech and background / music': LIMIT_PLUS('Check what the client\'s options offer and state it.'),
@@ -311,7 +313,15 @@ def gag_rows():
             yield f'GAG-{CATS[cat]}-{LEVELS[level]}{n}', cat, level, text
 
 
+def settled(d):
+    """An item that applies is done once it has sub-items and every one is ticked."""
+    if d and d[0] == 'apply' and d[2] and all(s.startswith('[x] ') for s in d[2]):
+        return ('done',) + tuple(d[1:])
+    return d
+
+
 def render(head, d):
+    d = settled(d)
     if d is None:
         return [f'- [ ] {head}', '  - TO TAILOR']
     status, note, subs = d
@@ -333,23 +343,25 @@ def main():
         if (c, lv) != (cat, level) or lv != level:
             level = lv
             gag += ['', f'#### {c}, {lv}', '']
-        d = G.get(text)
+        d = settled(G.get(text))
         k = d[0] if d else 'untailored'
         counts[k] = counts.get(k, 0) + 1
         gag += render(f'**{gid}** {text}', d)
 
-    mitems = []
+    mitems, m_done = [], 0
     for section, items in M:
         mitems += ['', f'### {section}', '']
         for mid, req, source, subs in items:
-            mitems += [f'- [ ] **{mid}** {req}', f'  - Source: {source}.']
+            done = bool(subs) and all(s.startswith('[x] ') for s in subs)
+            m_done += done
+            mitems += [f'{MARK["done" if done else "apply"]} **{mid}** {req}', f'  - Source: {source}.']
             mitems += [f'  - [x] {s[4:]}' if s.startswith('[x] ') else f'  - [ ] {s}' for s in subs]
     n_m = sum(len(i) for _, i in M)
 
     order = ['apply', 'done', 'limit', 'na', 'untailored']
     totals = ['| Source | apply | done | limit | N/A | to tailor | total |',
               '|---|---|---|---|---|---|---|',
-              f'| M items | {n_m} | 0 | 0 | 0 | 0 | {n_m} |',
+              f'| M items | {n_m - m_done} | {m_done} | 0 | 0 | 0 | {n_m} |',
               '| GAG | ' + ' | '.join(str(counts.get(k, 0)) for k in order)
               + f' | {sum(counts.values())} |']
 

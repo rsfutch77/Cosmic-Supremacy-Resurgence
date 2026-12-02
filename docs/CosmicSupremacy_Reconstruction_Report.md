@@ -577,12 +577,28 @@ battle that its fork blob does not hold.
   one session (`duel.py`) is not. The test read and wrote the state from outside the process
   between the load and the boundary, finding the block by a search of the heap; the script
   was a one-off and is not in the repo.
-- [ ] **The referee's dice start from the same state every turn.** Every tick runs in a
+- [x] **The referee's dice start from the same state every turn.** Every tick runs in a
   fresh client from `0x2CD60A1E`, so each turn's battles draw the same opening run of the
   `rand()` sequence, where the original server's ran on. Decide whether the referee writes a
   per-turn seed (from the galaxy and the turn, so a rerun still reproduces) over `_holdrand`
   before it advances, and if so, find the tick thread's block from the client rather than by
-  a memory search.
+  a memory search. **Fixed** (27 November 2026; seeded per turn, Robert, 26 November). The
+  client's runtime is Visual C++ 2005's: each thread's block is in a fiber-local slot (index
+  at `0x81C138`, the `FlsGetValue` pointer behind the TLS index at `0x81C13C`), and its
+  initialiser `_initptd` (`0x67A65F`) sets `+0x14` to 1 and `+0x70` to 1. Reading the slot from
+  outside means walking Windows' own FLS records, which change between builds, so
+  `client/dev_tools/rand_state.py` finds the blocks on the heap by that initialiser's layout,
+  keyed on the client's own thread ids: the thread id, -1, a pointer at `+0x5C` (`ptmbcinfo`,
+  a heap copy once the game sets its code page) and 1 at `+0x70`, outside the exe's image,
+  where two globals also hold a thread id and -1. A fresh load of `cs3` has three such blocks
+  in two launches out of two: one at `0x2CD60A1E`, the thread that runs the turn, and two at 1.
+  The referee seeds all of them after replaying the turn's scans, which stay unseeded as they
+  were answered, and before the turn advances. The seed is the first four bytes of a SHA-256
+  over the turn and the merged galaxy's canonical hash, so a rerun reproduces it and no player
+  can, holding only a fogged view and their own orders. The archive keeps it as `rand_seed`,
+  None when the client's state was not found and the turn ticked unseeded with a warning, and
+  `verify_turn` ticks again with it (`test_dice_seed.py`). On the client, `cs2` ticked with
+  seed A twice gave the same canonical hash, with seed B another and unseeded a third.
 
 #### The original client's online path (November 2026)
 
@@ -689,7 +705,7 @@ Two things follow:
   - `EDNW` and a note written with `SDNW` (Messages): a kind-8 item, inline, carried as the Note
     dialog writes it. `CNWH` (Wormholes): two of the civ's own unlinked wormholes naming each
     other. `test_scans_notes_wormholes_merge.py`.
-- [ ] **A scan is not carried.** Decided 17 November 2026: scans go online as in the original.
+- [x] **A scan is not carried.** Decided 17 November 2026: scans go online as in the original.
   The client sends `DOSC` to a launcher endpoint that forwards it to the relay. The referee
   builds the report from the authoritative galaxy and records the scan, and the answer comes
   back in the same call. A planetary, technology or energy-grid scan reads a rival planet's
@@ -889,17 +905,15 @@ Two things follow:
   a `u32` (4,000 for 261 and 2,000 for 262, not yet decoded), a `u32` 1 and the receiver.
   BadGuy's Scanning screen showed the report with both links (Robert, 22 November 2026).
 
-  Not yet done: a scan carried by the live relay and referee. The live relay, the sandbox
-  referee (`f1bfc7c`) and the packaged launcher are v0.7.2, from before the scan work, and the relay and store code have moved
-  since, so a v0.8 relay beside a v0.7.2 referee is not safe. Decided 22 November 2026: the
-  live scan is a v0.8 release check, run once the relay is deployed and the referee
-  restaged from the tag (`docs/DEVELOPMENT.md`, release steps 10 and 11), with one scan
-  from a packaged launcher in a sandbox galaxy.
+  No live scan through the relay and referee (Robert, 29 November 2026): the sandbox seat
+  holds no scans, and the stand-in referee checks above cover the answer time.
 - [x] **A design with no scanner closes the client on the Ship Design tab.** The scanner-range
   getter `0x005479C0` throws "invalid vector<T> subscript" (`0x004E4E50`) when `ShipDesign:152`
   is empty. The Ship Design tab, the designer's stats (`0x004A92B0`), a ship filter and a
   fleet's scan range (`0x004D9A20`) all call it, so the client takes one scanner per design as
-  given. The designer writes a default scanner into a new design when it opens. Its OK
+  given. The Battle Calculator closes the same way, on opening it or adding a ship (seen with
+  Robert on 28 November 2026, on saves built from the diplomacy fixtures, whose GoodGuy holds
+  673 and 674). The designer writes a default scanner into a new design when it opens. Its OK
   (`0x004A5D40`) checks the name, the space and cloaking, and asks before saving a design with
   no engines, but never looks at scanners, and neither do `CRSD` and `MOSD`. What the original
   server did is not known. 674 (`e1x4`) did not come from the designer: it and 673 (`e1x2`) are
@@ -984,7 +998,7 @@ Two things follow:
   Planting needed care: the engine moves a ship from the position its `ROUT` holds, not its
   header, so editing only the header does not move it. During the countdown the route is the
   ship's position three times over.
-- [ ] **An order's target is not judged.** The merge takes any target an order names. The client
+- [x] **An order's target is not judged.** The merge takes any target an order names. The client
   offers Colonize only on an unowned planet, Conquer and Bio-Bombing only on another civ's planet,
   Scout only on a system. Whether the engine drops an order whose target is wrong, as it does for
   Create Wormhole, is not measured: no fixture holds a colonise, conquer or bio-bomb order. Done
@@ -1098,12 +1112,14 @@ Two things follow:
   stepped back to 183 and 182, said `Turn Data Not Available` for 181, and stepped forward to 184
   again. The slider was not used to reach 180.
 
-- [ ] **The replay is not seen in a release.** Done when a packaged launcher opens a replay on
+- [x] **The replay is not seen in a release.** Done when a packaged launcher opens a replay on
   the live relay. Not yet done: the release client
   (`CosmicSupremacy_Player.exe`, TestBed with the release patches) has not opened a replay, only
   TestBed has, and the relay's route is not deployed. Galaxies already running keep only their
   last two views; the referee could rebuild older views from the archived turns
   (`referee.views`) if those turns are wanted in the replay.
+  Closed without the live check (Robert, 29 November 2026): the replay opens only once a galaxy
+  ends, and the TestBed runs cover it.
 - [x] **People on another civ's planet or ship are refused.** A colony keeps the owner of the
   colonists that founded it, so a civ can hold citizens on a rival's planet, but the people rule
   carries changes only on the submitter's own planets and ships. Done when a Single Player
@@ -2226,8 +2242,8 @@ Two things make this easy to get wrong, and both cost this project a false concl
 | **Demo Galaxy** | Demo / sample galaxy |
 | **Test-Bed Galaxy** | Developer testing galaxy |
 | **Sandbox Galaxy** | Persistent, always-running galaxy for new players. Empire expires after N turns. Attack immunity for first N turns. Planet cap (colony + conquest). No Galaxy-Fame earned |
-| **Unranked Galaxy** | Regular competitive galaxy, for players earning their first Galaxy-Fame points |
-| **Ranked Galaxy** | Competitive galaxy requiring accumulated Galaxy-Fame to enter |
+| **Unranked Galaxy** | Regular competitive galaxy with no rank, open only to players without a Player-Rank. No Galaxy-Fame earned (Robert, 1 December 2026) |
+| **Ranked Galaxy** | Competitive galaxy with a minimum Player-Rank to enter, 0 admitting everyone. The only kind that earns Galaxy-Fame |
 
 Galaxy file format extension: `.csgalaxy` / `galaxy%d_%s.cs`
 
@@ -2573,7 +2589,7 @@ Each replacement is written into its original's slot and the remainder is NUL-fi
 
 [x] Patch 31 is seen on screen (14 November 2026). A scratch copy of the patched TestBed with the success branch at `0x005728D0` (`74 4F`, `je 0x00572921`) NOPped takes the `CreateDevice` failure path on a working machine. Its dialog reads `Failed to initialize the Renderer.`, `DirextX CreateDevice returned an unknown error: 00000000`, then the patched paragraph: attach the saved file to an issue at the tracker URL with the latest log file, saved at the client's `log.txt` path. No host appears in it. The forced copy is a probe only and never ships.
 
-### Patches 32–33, Main window sized to the screen (165 bytes, November 2026)
+### Patches 32–33, Main window sized to the screen (145 bytes, November 2026)
 
 **Release only**, like 28–31: `client/dev_tools/patch_window_size.py` patches each client `release/build.ps1` stages. The bytes are at the same offsets in all four clients. It replaces the October patch, which raised the fixed default 10% to 1,045 by 670, and accepts a client carrying it as a starting point.
 
@@ -2582,9 +2598,9 @@ The main window's `OnCreate` (`0x00404CA0`) first restores the `MainWindowPos` v
 | # | file | VA | original | patched |
 |---|---|---|---|---|
 | 32 | `0x30B0` | `0x00403CB0` | `push esi; mov esi, [GetSystemMetrics]` | `jmp 0x006D2480` |
-| 33 | `0x2D1880` | `0x006D2480` | `int3` padding | the sizing stub, 160 bytes |
+| 33 | `0x2D1880` | `0x006D2480` | `int3` padding | the sizing stub, 140 bytes |
 
-The stub reads the screen size from `GetSystemMetrics` (slot `0x0074E678`) and opens the window at three quarters of the screen's width in the original's 950:609 shape, no taller than three fifths of the screen's height, and never smaller than 950 by 609. It places it as the original does and returns the `RECT*` in `eax`. A 3,440 by 1,440 or 2,560 by 1,440 screen gets 1,347 by 864, a 1,920 by 1,080 screen 1,010 by 648, and 1,366 by 768 or smaller the original 950 by 609. The stub sits after the Notes label at `0x006D2400` and ends before `0x006D2530`.
+The stub reads the screen size from `GetSystemMetrics` (slot `0x0074E678`) and opens the window at 1,667 by 1,111, the size Robert chose with the wider columns of patches 46–50 (29 November 2026), shrunk to leave 100 pixels of a smaller screen and never smaller than 950 by 609. It places it as the original does and returns the `RECT*` in `eax`. A 3,440 by 1,440 or 2,560 by 1,440 screen gets 1,667 by 1,111, a 1,920 by 1,080 screen 1,667 by 980, and 1,366 by 768 gets 1,266 by 668. The stub sits after the Notes label at `0x006D2400` and ends before `0x006D2530`.
 
 A saved `MainWindowPos` still wins outside the Tutorial, so an existing player sees the change only after holding Ctrl at startup or in the Tutorial. **CONFIRMED** on screen in the Tutorial on a 3,440 by 1,440 screen (22 November 2026). Robert found four fifths of the height too big and three fifths right.
 
@@ -2641,6 +2657,30 @@ Under the launcher the client's countdown is wrong (see the in-game countdown it
 
 [x] Seen on screen on 8 November 2026 in 0.5.0.5: under the launcher the bar shows "Turn: N" and no countdown or connection label.
 
+### Patches 46–53, Client bugs from the original list (November 2026)
+
+**Release only**: `client/dev_tools/patch_original_bugs.py`, applied to every client `release/build.ps1` stages, after patches 28–35. Each fix checks every byte it replaces, and its stubs sit in `.text` padding clear of the other patches. `test_original_bugs_patch.py` checks that only these sites change and that the build's chain leaves every fix patched. All eight seen working on screen by Robert (29 November to 1 December 2026).
+
+| # | fix | GitHub | sites | stubs |
+|---|---|---|---|---|
+| 46 | `part_cost` | #11 | the part tooltip's cost call, `0x0055FC03` | `0x006D2540` |
+| 47 | `columns` | #166 | `AddColumn`'s entry, `0x0061CB80` | `0x006D4880`, table `0x006D48C0` |
+| 48 | `governor_groups` | #14, #18 | Create group `0x0049E6CB`, `0x0049E75B`; Copy `0x0049EC6D`, `0x0049EC99` | `0x006D4700` to `0x006D4836` |
+| 49 | `radar_menu` | #17, #20 | the Radar Marks right-click handler, `0x00487F61`, `0x00487FA6`, `0x00487FFD` | `0x006DB500` to `0x006DB5D4` |
+| 50 | `radar_width` | | `0x0048727F`, `0x00487667`, `0x0048766C`, `0x00488A75`; template `0x007D3794`, `0x007D36B0` | |
+| 51 | `renamed_planet` | #13 | the rename's cached sun name call `0x00573251`, its tail `0x00573256` | `0x006DB600`, `0x006DB680` |
+| 52 | `governor_target` | #25 | the rule relink's entry, `0x005C3570` | `0x006DB700` |
+| 53 | `pd_condition` | #10 | one facility fewer `0x0044B9DA`, a type gone `0x0044D711`, one more `0x0044B814`, `0x0044DDCD` | `0x006DB740` to `0x006DB824` |
+
+- **46.** A part's tooltip (`0x0055FA40`) prints the part's table cost, while a design's cost (`0x005481D0`) halves the summed parts when the galaxy's speed setting is set (`get_setting(1)`, `0x004D4320`, byte `+0x30`). The tooltip's cost now goes through the same halving. The Ship Design screen and the research page's unlock tooltips share the routine.
+- **47.** Every list's column widths are the third argument of `SkinnedListCtrl::AddColumn`, pushed at 103 call sites and saved nowhere. A hook at its entry looks the caller's return address up in a table of 74 and sets the width: Planets, Ships, Ship Design, Scanning, both Battle Calculator lists, both Recon lists, Diplomacy's known players and Radar Marks. The widths are the ones Robert set by hand, read from his client's list controls.
+- **48.** The editor's list is a multi-select listbox whose rows are numbered in pre-order. Create group moved every selected row into the new group, so a group selected with its own rule made a cycle and emptied the governor. Copy stripped a copied group's rules. Both now skip a row whose ancestor row is also selected, the new group never goes inside a subtree it takes, and Copy keeps a group's rules. Paste already kept whatever hierarchy it was given.
+- **49.** The window's right-click handler (`0x00487CC0`) shows the ship and planet menus and dropped the command `Track` returns; MFC never routes the admiral and governor ids. The handler now gives the choice to each selected object the player owns, as the map's handler does (`0x0048C730`, `0x0049A2D0`), then refreshes once. The menu's kind travels in a dead stack slot of the selection loop.
+- **50.** The window opened 138 pixels wide and grew by 164 once it had marks, with a 160-pixel list. It now opens at 462 with a 320-pixel list (template `cx` 88 to 176 dialog units), and Sufficient Crew's checkbox is 75 dialog units, not 60, so its text is not clipped.
+- **51.** The Ships tab keeps a row per ship (a map at its list `+0xEF0`, keyed by ship id) and draws a row once, redrawing it only when the row's ship object changes (byte `+0x14` of the node). A renamed planet kept its old name in the destination and hover of every ship bound for it until the next turn. The rename (`0x005730A0`) now clears that byte on every row before the screens refresh. It also copies the new name into the local civ's cached map of the system (`0x00526DC0`), which names planets the player does not own; the rename updated only the cached sun name (`0x00526D00`).
+- **52.** The Assign Governor and Run Governor rules hold a link to their governor (`+0xC`) and, while it is unresolved, its name (`+0x10`). Choosing a governor in the editor sets the link and leaves the old name, and relinking (`0x005C3570`, shared by both rules) looked the old name up again and dropped the link, so a rule pointed at a new governor showed the old one with a "does not exist" warning. A rule whose link is set now only clears its stale name.
+- **53.** The calculator's planet keeps its defence's damage as a count of units (`+0x7C`), as a real planet does, and shows the defence's condition as its total units (virtual `+0x80`, `0x0044BB10`) less the damage, over the total. A battle set the damage, and changing the number of turrets afterwards changed only the total: 40 B1 against 20 LT left 3,491 units of damage on 20,000, about 83%, and lowering the LT to 3 (about 3,000 units) showed −16%; raising them made the defence recover. Adding or removing a facility, or a whole type, now scales the damage by the new total over the old, so the condition stays put. A real planet takes a destroyed facility's units off its damage (`0x004F59E4`).
+
 ### Summary
 
 Patches 1–4 (54 bytes) redirect all network traffic from the dead production servers (`www.cosmicsupremacy.com`, `cosmicsupremacy.com`, and a hardcoded IP) to `127.0.0.1:8888`, where the local stub server (`cs_server.py`) listens. Patch 1 converts a conditional branch (JZ) to an unconditional jump (JMP), forcing the client to always take the "success" path past a connection-validation check.
@@ -2651,13 +2691,15 @@ Patches 12–17 (14 bytes, T1, T4a, T4b and T5) bypass turn-pipeline sync checks
 
 Patches 28–31 (1,571 bytes) rewrite the setup and login messages to send a player to the launcher, and the renderer failure message to send a report to the issue tracker instead of an email address at the host. Applied only to the clients a release ships.
 
-Patches 32–33 (165 bytes) open the main window sized to the screen by default. Applied to every client a release ships.
+Patches 32–33 (145 bytes) open the main window at 1,667 by 1,111 by default, shrunk to fit the screen. Applied to every client a release ships.
 
 Patches 36–40 fix the Tutorial: a larger panel, early orders that count, a one-turn Scout Ship with a free soldier, and coloured tasks in a new `.tutor` section. Applied only to `CosmicSupremacy.exe` in a release.
 
 Patch 41 (6 bytes) makes Single Player's civ name dialog send the name on every OK. Applied only to `CosmicSupremacy_Resurgence.exe` in a release.
 
 Patches 42–45 (81 bytes) cut the multiplayer status bar to the turn number, dropping its countdown and connection label. Applied only to `CosmicSupremacy_Player.exe` in a release.
+
+Patches 46–53 fix client bugs from the original developers' list: part costs in speed galaxies, column widths, governor groups, the Radar Marks window's menus and width, renamed planets on the Ships tab, governor rules pointed at a new governor, and the Battle Calculator's defence condition. Applied to every client a release ships.
 
 ### EXE Variants
 
@@ -3169,7 +3211,19 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   sent, and a stopped or unreachable galaxy keeps it, since the relay takes orders until the turn
   changes. `test_turn_busy.py`; not yet seen on screen.
 
-- [ ] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
+  On a live launcher (Robert, 1 December 2026) every galaxy's Play greyed out while one turn
+  processed. Now only sending greys every row, since switching galaxies stops the loop that
+  sends. While processing, `Launcher.row_busy` greys only the rows whose own turn is closing:
+  the followed galaxy by the loop's deadline, any other by its listed deadline. That also
+  covers Play on a galaxy no loop follows, the turn that opened and closed at once (M25,
+  above). Those rows read "processing" in the Next turn column, the line under the table
+  names them, and the page lists again every 30 s while one is processing, so Play comes back
+  soon after the next turn opens. A stopped galaxy still reads "time is up" and keeps Play.
+  Play on another galaxy while one processes switches the loop without asking, as before the
+  greying.
+  - [ ] See it on screen: one galaxy processing, another with time left keeps Play.
+
+- [x] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
   shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in
   `site/patches.py`). The launcher reads the relay's listing (`GET /`, `galaxy_directory`), but
   that route needs a sign-in and sends no CORS header, so a page on cosmicresurgence.com cannot
@@ -3191,12 +3245,17 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   the panel from a local stand-in. Left before it shows live:
   - [x] Publish the storage rules (Robert, from the console, 14 November 2026).
   - [x] Set the bucket's CORS from `server/beta_storage_cors.json` (Robert, 14 November 2026).
-  - [ ] Restage the referee (release step 10), so it publishes the file.
-  - [ ] Deploy the site, then confirm the panel lists the sandbox.
+  - [x] Restage the referee (release step 10), so it publishes the file.
+  - [x] Deploy the site, then confirm the panel lists the sandbox. Seen live on 28 November
+    2026: the front page's panel lists Galaxy One (turn 6), Mini Sandbox (turn 72) and The
+    Sandbox (turn 251) from `public/galaxies.json`, which answers anyone with a five-minute
+    cache and allows `https://cosmicresurgence.com` across origins.
 
-- [ ] **A message sent each way on the sandbox arrives with the next turn**, once the referee
+- [x] **A message sent each way on the sandbox arrives with the next turn**, once the referee
   is restaged from the release that carries it. Seen in the client on 9 November 2026 before
-  the v0.6 restage; checked again at each release that changes the merge.
+  the v0.6 restage; checked again at each release that changes the merge. Closed for v0.9
+  without the live check (Robert, 29 November 2026): the merge tests cover messages, the
+  operator's blocks included (`test_message_blocks.py`).
 
 - [x] **The operator page shows when players have voted to end a galaxy** (Robert, 14 November
   2026). Players may vote to restart the sandbox; the operator decides, so the page only shows
@@ -3723,3 +3782,88 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   icons need sharper versions for phone screens. `mobile/build_art.py` cuts every image the
   canvas uses from the client exe. Done when a player in the sandbox gives a turn's
   orders from a phone.
+
+- [ ] **Galaxy One is the first Unranked galaxy, and Fame starts with it** (Robert, 26 November
+  2026). Today the server answers every Fame request with 0 (Singleplayer UI Checklist, "Known
+  limitations"). The original's Sandbox earned no Fame and a Ranked galaxy set a minimum
+  Player-Rank to enter (§3, Galaxy Types). Ranked galaxies
+  and team galaxies stay for later. Find how the original awarded Fame from the manual and the
+  archived site before encoding it. Only a Sandbox galaxy wipes a player who stops playing; a
+  regular galaxy never does (Robert, 26 November 2026), and Galaxy One's reclaim threshold is
+  what holds that until the type exists. Done when Galaxy One is marked Unranked, the sandbox
+  earns none, Fame a galaxy pays is kept per account and served to the client,
+  `abandonment` reclaims only in a Sandbox galaxy, and the known limitation is gone.
+  **Built** (28 November 2026): the galaxy state's `galaxy_type` is `sandbox` or `unranked`,
+  absent reading as Unranked (`turn_store.galaxy_type`), set by `galaxy_tool.py type` and
+  `start --type`. `abandonment.enforce` warns and reclaims only in a Sandbox. `server/fame.py`
+  holds the manual's formula (Stat Tables §7): every roster civ counts toward the pool and the
+  total score, bots included, and a bot's share goes unpaid (Robert, 27 November 2026); a
+  destroyed civ keeps its final share. `galaxy_tool.py close` pays it into
+  `<prefix>_fame/<uid>`, the relay answers a sign-in's total at `/<galaxy>/fame`, and
+  `cs_server` answers `getplayerfame` from it (`test_fame.py`, `test_relay_function.py`).
+  Live (checked 1 December 2026): `sandbox` and `mini-sandbox` are Sandbox and Galaxy One is
+  Unranked, the referee runs it since 28 November (9ae0157), and the relay serves `/fame` since
+  revision relay-00021 that day. **Changed** (Robert, 1 December 2026): only a Ranked galaxy
+  pays Fame, a rank 0 one included; an Unranked galaxy has no rank and pays none, so Galaxy
+  One pays none. `fame.awards` pays only a state whose `galaxy_type` is `ranked`, which no
+  command sets until Ranked galaxies are built (`test_fame.py`). Left: release a launcher that
+  carries the new `cs_server`.
+
+- [x] **The operator is told when a galaxy's players vote to end it** (Robert, 26 November
+  2026). The operator page counts the votes and marks a majority, but nothing reaches the
+  operator unless they look. Ending a galaxy is never automatic: the operator decides. Done when
+  a vote that reaches a majority of a galaxy's seated civs sends the operator a notice outside
+  the operator page, once per majority, and no code path ends a galaxy on the votes.
+  **Built** (27 November 2026): after each published turn `end_vote.check` counts the votes
+  against the roster's civs a player holds, so bots and reclaimed seats neither vote nor count.
+  A first majority writes one WARNING entry to the project's `end-vote` log and marks the state
+  (`end_vote_notice`, never served); falling below a majority clears the mark, and a send that
+  fails is retried next turn. The Cloud Monitoring policy "A galaxy's players vote to end it"
+  emails the Operator email channel on that log, and `cs-referee` was granted
+  `roles/logging.logWriter` for it. A test entry was sent through the policy on 27 November.
+  The operator page counts against the same voters (`test_end_vote.py`). Live since the
+  referee was restaged on 28 November 2026 (9ae0157), whose tick calls `end_vote.check`.
+
+- [ ] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
+  (Singleplayer UI Checklist, section K). A fair trade is hard to judge, so a bot refuses any
+  treaty that trades credits, resources, planets or technology, and accepts an alliance or
+  shared line of sight (Robert, 26 November 2026). The bot answers through the client's own
+  Diplomacy screen, as its other actions do (`client/dev_tools/ai_player/STRATEGY.md` §3).
+  Done when a bot in Single Player and a bot in the sandbox each accept an alliance and a
+  line-of-sight treaty and refuse a trade, and section K's note says what the bots answer.
+  **Built** (28 November 2026). The rule is wider than first written (Robert, 28 November
+  2026): sharing of any kind (line of sight, battle reports, galaxy map, wormholes) is
+  accepted when it goes both ways, nothing is paid and the two are not at war; a cease-fire or
+  a peace is accepted when nothing is paid. The game has no planet or technology items, so the
+  refusals are credits, resources and any item the bot cannot name (`diplomacy.judge`,
+  `test_ai_treaties.py`). The bot answers through the engine's accept `0x55BD40` and decline
+  `0x558590` with itself as the actor, which is the treaty screen's own response routine
+  `0x56F470` minus its local-player lookup (`STRATEGY.md` §3, row Q). The engine allows line
+  of sight only between allies (`0x55DD00`), so a line-of-sight treaty with a non-ally is
+  refused by the engine, and the bot declines it. Checked live on the diplomacy fixtures, in
+  Single Player form and served as BadGuy through the referee's merge: an alliance, mutual map
+  sharing and line of sight between allies accepted and merged Binding, a metal trade and an
+  alliance paying credits declined. Section K's note and rows K7 to K9 say what BadGuy answers.
+  Left: one proposal of each from a human, in Single Player and to a bot civ on the sandbox.
+
+- [x] **A coat of arms cannot be changed after the empire is named.** A known issue in the
+  v0.7.2 to v0.8.2 release notes. Done when a player can pick new arms in a galaxy where their
+  empire is already named, and the next turn shows them to other players once approved.
+  **Kept as the original** (Robert, 28 November 2026). The client has no way to reopen dialog
+  225: its show routine `0x004982D0` has one caller, the load-time prompt `0x0056E700`, which
+  offers the dialog only while the empire's name is empty, and the dialog's singleton
+  (`0x004976F0`) is reached from nowhere else. The original site announced the name and arms as
+  a choice made once in each galaxy ("New Feature: Custom Civilization Name and Coat-Of-Arms",
+  30 May 2009). The merge matches: `identity_orders` carries the choice once. v0.7.2's fix was
+  a different problem, a galaxy offering arms uploaded in another galaxy (`4434561`). The v0.9
+  release notes leave it out of Known issues.
+
+- [ ] **Coats of arms have an approval process, not only a tool** (Robert, 28 November 2026).
+  `arms_tool.py` approves and refuses uploads, but nothing tells the operator one is waiting:
+  on 28 November four uploads were pending, the oldest since 9 November (ids 2 to 5), while
+  their owners saw them and nobody else did. Decide, and then build: how the operator hears of
+  a new upload (a notice like the end-vote one, `end_vote.py`, or a daily summary); what an
+  image may show, written into the Community Guidelines; how long a decision may take; and what
+  the player is told while it is pending, once approved, and when refused, with the reason.
+  Done when an upload reaches the operator without them looking, the guidelines say what is
+  accepted, and a player learns the outcome.

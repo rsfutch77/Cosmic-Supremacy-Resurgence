@@ -124,6 +124,7 @@ check("the time those rows were read is kept", a.games_listed, listed)
 check("the line above names the failure and the age of the rows",
       a.view.games_status[0],
       lambda t: t.startswith(OFFLINE) and "Last listed 2m ago" in t)
+check("and a screen reader hears it", a.view.games_status_quiet, False)
 check("a held-over row is not called stopped",
       L.row_stalled_for(row("old"), a._galaxy_view()), 0.0)
 L.Launcher._tick_clocks(a)
@@ -136,6 +137,8 @@ a._on_games([row("sandbox", players=4)], {}, None)
 check("not stale any more", a.games_stale, False)
 check("with the new rows", cells(a)["Sandbox"][heads.index("players")], "4")
 check("and a fresh line", a.view.games_status[0], lambda t: OFFLINE not in t)
+check("which a screen reader does not hear at each refresh",
+      a.view.games_status_quiet, True)
 
 print("\n4. a first listing that fails has nothing to keep")
 a = app()

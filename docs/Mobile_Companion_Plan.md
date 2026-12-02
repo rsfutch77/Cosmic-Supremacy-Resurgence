@@ -1,0 +1,425 @@
+# Mobile Companion Plan (draft, 26 November 2026)
+
+The companion is an Android app a beta player opens to check on their empire between turns.
+It reads; it gives no orders and draws no map. The first milestone ships Android only,
+through Google Play's internal testing track, to invited beta players. iOS is not in it.
+
+Milestone 1 is lists only, so the work goes into the plumbing every later screen needs:
+sign-in on a phone, the phone reading the player's own view with the project's own Python,
+and the turn alert. The map comes after.
+
+This milestone is the first step toward the Report's §14 item **Players can play from a
+phone**, and does not close it: that item is done when a player gives a turn's orders from a
+phone. The look comes from the Claude Design canvas "CS Mobile Interface"
+(https://claude.ai/artifact/Kg5qZ1kk8v2ZQajjynfxwL), and the art from `mobile/build_art.py`.
+
+Unlike the release plans, this file holds its own checkboxes, because no todos exist for the
+companion yet. When work starts, the items can move into the Report and this file can point at
+them instead.
+
+---
+
+## 1. What a player can do in milestone 1
+
+Picked for the question a player asks between turns: did the turn close, what happened, and
+are my orders in.
+
+| # | Feature | What it shows | Canvas |
+|---|---|---|---|
+| 1 | Sign in | The same email or Google account as the launcher | New |
+| 2 | My galaxies | Each galaxy the account holds a seat in: turn, when the next one is due, whether this turn's orders are in | New |
+| 3 | Turn header | On every screen: "Turn 41", "Next turn due in 5h 12m", and "Orders in" or "No orders yet" | The map's header pill |
+| 4 | News | This turn's news for the player's civ, received messages included (they are news items) | Main window pages: News |
+| 5 | Planets | Each owned planet: name, number, citizens, what it is producing and how far along | Main window pages: Planets |
+| 6 | Ships | Each fleet and lone ship: name, where it is, where it is going, ETA | Main window pages: Ships |
+| 7 | Recon | The client's Recon screen: Scouted Planets (planet, owner, system, population) and Ships In Vicinity (ship or fleet, owner, location, destination), with Ships Posing A Threat as the subset at war or neutral | Main window pages: Recon |
+| 8 | Overview | Population by job, credits, reputation, and the score table | Main window pages: Overview |
+| 9 | Turn alert | One push notification when a galaxy the player sits in publishes a new turn | New |
+
+The canvas's Main window pages panel becomes the app's home: it shows the five pages above
+and nothing else, under the turn header.
+
+### Left out of milestone 1
+
+- The galaxy map, its hold-for-info card and selection bar, and everything drawn on the map
+  (Radar, Map Options, Territory and Ships, Move Near).
+- Everything that gives an order: the planet and ship menus, sending messages, joining a
+  galaxy, end votes.
+- Research, Planet View, Ship Design, Scanning, Diplomacy and Battle Calc.
+- The Overview's Financial Report, corruption and science wastage, and the Ships Statistical
+  Report. The client works these out on screen with the engine's formulas; serving them means
+  encoding those formulas, which can wait.
+- Recon's filters and its right-click scan. Milestone 1 sorts by column only.
+- A deadline reminder ("your orders are not in and the turn closes in 2 hours"). It needs a
+  scheduler, and the turn alert covers most of the need.
+- Guest players. A guest's uid lives only in that launcher's `fb_identity.json`, so a phone
+  cannot sign in as it. The app tells a guest to link an email or Google account in the
+  launcher first; linking keeps the uid and seats (`server/fb_auth.py`).
+- iOS.
+
+### Recon needs the client's sight rule
+
+Scouted Planets is safe as served: a player's view already holds each planet as their
+`EXSY` memory last saw it (`server/fog.py`), which is what the client's list shows, stale
+values included.
+
+Ships In Vicinity is not. The view on `main` holds every rival ship in the galaxy, and the
+client hides the ones out of sight on screen (rival ships served in the original's INFO form
+is parked on `archive/ship-fog`, 8ca09aa). A list built from the view alone would show the
+player every rival ship, with its destination. The phone holds the same view the PC client
+does, so, like the client, the summary code applies the client's sight rule before a rival
+ship goes in the list, as the Report records it: each of the civ's
+planets is an eye at one range, each of its ships at its scanner range (30, 50, 70 or 100),
+each live system scan at twice the civ's best scanner range, and a partner's shared line of
+sight counts too; a cloaked ship is reached only at a reduced range unless the eye sees
+cloaks. The planet range and the cloak factor are the two values to pin down from the client
+before this ships.
+
+- [ ] **The sight rule in the summary code**, with a test that compares it with the client's
+  seen byte (`+0x18`) on a Single Player capture: every ship the client marks seen is in the
+  list, and no other.
+
+If that slips, milestone 1 ships Recon with Scouted Planets only, and Ships In Vicinity
+follows.
+
+### Layout
+
+Landscape only, locked, at the canvas's 844 by 390 (Robert, 26 November 2026). The lists
+use the canvas's panels, headers and buttons as drawn, and the map slots in later without a
+second layout. A player holding the phone upright turns it to read.
+
+---
+
+## 2. Where the data comes from
+
+What exists today (checked 26 November 2026):
+
+- A phone reads nothing from Firestore or Storage directly. `server/beta_firestore.rules`
+  denies everything, and `server/beta_storage.rules` allows only `public/galaxies.json`.
+  Every read goes through the relay (`functions/relay.py`) with a Firebase ID token.
+- The relay already answers, as JSON: the galaxy listing (`GET /`), a galaxy's turn,
+  deadline, turn length, roster and status (`GET /<g>/state`), and who has submitted
+  (`GET /<g>/submissions/<n>`).
+- The player's own fogged turn (`GET /<g>/turn/<n>`) is a compressed engine save, not JSON.
+  Planets, fleets, credits, recon memory and news exist only inside it. The Python parsers
+  (`sim/load.py`, `sim/state.py`, `server/dev_tools/news.py`) read it; nothing on Android
+  does. `sim/load.py` parsed the 3-civ demo galaxy (165 planets) in 0.1 s; a Galaxy One
+  turn is still to be timed.
+- No route tells an account which galaxies it sits in. The launcher knows from its local
+  `joined.json`.
+- No notification of any kind exists.
+
+### Decided: the phone reads its own view, with the project's Python
+
+Robert, 26 November 2026: one parser only, and no new process to run. A phone that is a
+little slower to open is acceptable for that.
+
+- The app downloads the player's own fogged view from the route the launcher already uses
+  (`GET /<g>/turn/<n>`), about 120 KB per civ per turn (Report, "How it is served"). It
+  keeps the view on the phone and downloads again only when `/state` shows a newer turn.
+- The app runs the project's own Python on it through Pyodide (Python built for
+  WebAssembly, running inside Capacitor's web view). The Python is the same code the server
+  and its tests use; nothing is ported.
+- `server/summary.py` is the one new piece of reading code: a view goes in, the lists for
+  §1 come out. It is plain Python with no outside packages, as the parsers it calls are
+  (`sim/load.py` and what it imports, about 11,000 lines, and `server/dev_tools/news.py`).
+- No summary is stored anywhere and no new server process runs. The relay gains only the
+  account and alert routes below.
+
+What this costs:
+
+- **Startup.** Pyodide's runtime adds several MB to the app and takes time to start, on top
+  of the parse (0.1 s for the demo galaxy on a PC, slower on a phone). Neither is measured on
+  a phone yet; the first item of work is a spike that does.
+- **A fix to the reading code ships as an app update**, through the internal track, rather
+  than a server restage.
+- **The phone holds the whole view**, every rival ship included, as the PC client does
+  today. The app hides what the client hides (the sight rule in §1); the parked ship-fog
+  work on `archive/ship-fog` would close it for both clients.
+
+Considered and set aside: a summary worker on the referee's PC writing JSON per civ per turn
+(one more process to run and watch), building the summary inside the referee's tick (a
+failure there sits in the tick every player waits on), building it on the relay (parsing on
+Cloud Run per open, and `sim` in the function bundle), and a JavaScript port of the parser
+(a second parser to keep in step). Because `summary.py` is plain Python, it can move to the
+relay or a worker later unchanged if phone startup proves too slow.
+
+### The summary
+
+One JSON object per civ per turn, built on the phone from that civ's view only. Fields
+follow the features in §1 and come from what `sim/state.py` already parses:
+
+- `turn`, `civ`, `credits`, `reputation`, `population` (citizens by job, soldiers stationed
+  on planets, crew on ships, as the Overview splits them), and `scores`, the highscore list
+  as the view saves it, highest first
+- `planets`: own planets with `oid`, `name`, number, citizens count, `facilities`,
+  `production` (`kind`, `item`, `progress`)
+- `fleets` and lone `ships`: `oid`, `name`, location, ship count, `condition`, `order`
+  (`kind`, target, `ref`), and ETA where the order has legs
+- `recon.planets`: each planet in a system the civ has entered and does not own, with
+  owner, system and coordinates, population, and the turn the system was last seen
+- `recon.ships`: each rival ship or fleet the sight rule reaches, with owner, location,
+  destination, and whether its owner is at war with or neutral to the civ
+- `news`: every news item the civ holds, oldest first, as type, turn, title and text as the
+  client draws them without their markup, and the ids of the objects they name
+
+Where the client works a value out on screen (an ETA, a planet's number), the summary carries
+what the client would show. A field the view does not hold is left out, never filled in.
+
+### Server work
+
+- [ ] **The archive route checks a seat.** `GET /<g>/archive/<n>` serves the whole turn
+  record to any signed-in caller the galaxy does not refuse. The record's `joined` entries
+  hold each joiner's `uid` and name, and `refused` holds every civ's notes, which is the
+  uid-to-civ mapping `PRIVATE_FIELDS` keeps out of `/state`. Serve a seated caller only its
+  own lines, or drop the route if only the operator uses it. This is a fix in its own right,
+  needed before a second client calls the relay.
+- [x] **`GET /_me` lists the account's seats** (27 November 2026). Underscored like
+  `/_logs` and `/_guest`, so no galaxy id can take its name. For each galaxy whose `seats`
+  holds the token's uid: galaxy id, name, civ, turn, deadline, turn length, status, whether
+  that civ has submitted, and whether the seat was reclaimed. It names no other civ and no
+  uid, and leaves out a galaxy that refuses the caller as a guest. Tested in
+  `test_relay_function.py`. The launcher can use it too, in place of `joined.json`.
+- [ ] **`server/summary.py`**, with the sight rule from §1, and its tests on the PC: a
+  summary never names an object the civ's view does not hold, and its recon ships match the
+  client's seen byte.
+  - [x] The Overview and the News (27 November 2026), tested in `test_summary.py` on both
+    civs' views of the turn-181 fixture. The caller names the civ: a view keeps the whole
+    turn's player field, so it does not say whose view it is.
+  - [ ] Planets and Ships.
+  - [ ] Recon, with the sight rule.
+- [ ] **Devices register for the turn alert.** `POST /_me/device` stores an FCM token under
+  the uid (a new `beta_devices/<uid>` document, written by the relay only, rules unchanged).
+  `DELETE` removes it on sign-out.
+- [ ] **The referee worker sends the alert.** After it publishes a turn, beside its
+  `public_listing.publish` call, `referee_worker.py` sends one FCM message to each seated
+  uid's devices ("Turn 42 in Galaxy One") with the admin credentials it already holds. A
+  failed send is logged and never fails the tick. A token FCM reports dead is removed. Added
+  to the live referee's next restage (release step 10). No Cloud Function and no new
+  process.
+
+---
+
+## 3. The app
+
+### Decided: Capacitor
+
+Robert, 26 November 2026. A web UI in an Android shell.
+
+- The canvas screens are HTML and CSS, so the panel, header, button and list styles carry
+  over with the art. The launcher is already a web UI, and Robert has shipped a Capacitor
+  app before.
+- The same code becomes the iOS app later.
+- With the map out of milestone 1, a WebView's drawing speed is not a concern; lists of a few
+  hundred rows are easy for it. If the map later proves too slow, it can be one native screen
+  inside the Capacitor app, without rewriting the lists.
+- To watch: Google sign-in and push come through plugins, whose versions have to keep up
+  with Android's and Firebase's changes. Scrolling, the back button, text sizing and TalkBack
+  need handling on purpose to feel native.
+
+Native Kotlin with Jetpack Compose was the alternative: Android's own sign-in and push
+libraries and native feel, at the cost of rebuilding every canvas screen by hand and a
+second app for iOS.
+
+### App work
+
+- [ ] **A Pyodide spike first**, before any screen: a bare Capacitor app that bundles
+  Pyodide and the Python modules, downloads one real view from the sandbox, and builds its
+  summary. Measure on a low-end Android phone: app size, time from tap to summary on a cold
+  start and a warm one, and memory. Done when the numbers are written here and Robert finds
+  them acceptable; if not, `summary.py` moves to the relay or a worker (§2).
+  - [x] The spike app is built (`mobile/app`, Capacitor 8.6.2, Pyodide 314.0.8, which runs
+    Python 3.14 as the project does). It reads a bundled sample view rather than downloading
+    one, since sign-in comes later. The sample is GoodGuy's view of turn 129 of a two-civ
+    Single Player capture (`capture_live_mix_t0128`): 137 KB decoded, 40 KB in wire form.
+  - [x] Measured on a PC, the Pixel 8 emulator and a Pixel 8 phone (26 November 2026),
+    three cold starts on the phone. The debug APK is 11.2 MB, of which Pyodide's runtime is
+    most. After a summary the emulator held 78 MB (PSS) and the phone 231 MB.
+
+    | Step | Python on the PC | Pyodide in Node, PC | Pixel 8 emulator | Pixel 8 phone |
+    |---|---|---|---|---|
+    | Start Pyodide | | 1.2 s | 4.5 to 12.9 s | 2.3 to 2.5 s |
+    | Import `summary.py` | 0.07 s | 0.3 s | 0.9 to 2.9 s | 0.5 s |
+    | First summary of a view | 0.57 s | 0.87 s | 4.5 to 9.2 s | 1.7 to 2.1 s |
+    | Same view again (cached) | 0.007 s | 0.014 s | 0.09 to 0.26 s | 0.02 to 0.04 s |
+    | Tap to summary | | | | 5.3 s |
+
+    The emulator ran a plain JavaScript loop at about half the PC's speed but Python in
+    WebAssembly at a fifth to a tenth, so its numbers say little about a phone. The phone
+    ran the JavaScript loop at about the PC's speed and Python at about half.
+  - [ ] Measured on a low-end Android phone. The Pixel 8 is a flagship; a budget phone may
+    take two to three times as long.
+  - [x] News titles carry the client's `<|clickable>` link marker; `summary.py` strips it,
+    with the rest of the client's text markup (tooltips, icons, colours, tab widths).
+  - Whatever the phone shows, the app opens on the last summary it kept and only parses when
+    `/state` shows a newer turn, so the wait is once per turn, not once per open.
+- [x] **The project lives in `mobile/app`**, with `mobile/bundle_app.py` beside
+  `mobile/build_art.py`. It copies in the cut art, the Pyodide runtime and the Python modules
+  `summary.py` needs, and writes the app's `config.json` (relay, sign-in endpoints, version)
+  and `words.json` (the launcher's sign-in wording from `fb_auth.SAID`). `--dev` points the
+  app at `mobile/dev_relay.py`. The art is the original client's, which Erwin cleared for use
+  (19 November 2026).
+- [x] **Pyodide ships inside the app**, at a pinned version, never loaded from a CDN, so the
+  app works on a poor connection and runs the code it was tested with. It starts once per
+  app launch, in a Web Worker (`www/worker.js`), so the screens never wait on it.
+- [x] **Network calls through Capacitor's native HTTP**, not the web view's `fetch`. The
+  Storage bucket's CORS list (`server/beta_storage_cors.json`) names only the website, so the
+  signed-URL download of a view would be refused from the app's own origin; native HTTP is
+  not subject to CORS, and leaves the bucket's list as it is. The app stops at the relay's
+  redirect, checks the host is Storage, and fetches it without the token, as the launcher
+  does (`turn_store._drop_auth_on_redirect`).
+- [x] **A relay on the PC for testing**, `mobile/dev_relay.py`: the relay against the
+  Firebase emulators, with two galaxies from the turn-181 fixture and a test account seated
+  in both, reached from a phone over `adb reverse`. Debug builds allow plain HTTP to the
+  phone's own 127.0.0.1 only; release builds keep HTTPS only.
+- [ ] **A bundled font close to Tahoma.** Tahoma itself cannot ship; pick an openly licensed
+  face with close metrics and check the canvas styles with it.
+- [ ] **Sharper icons for phone screens**, from the Report's §14 item, for the page buttons
+  and list rows.
+- [ ] **The app's launcher icon and splash from the original game's art**, before milestone 1
+  ships. The build carries Capacitor's placeholder icon and splash, which do not match the
+  game's look.
+- [ ] **Sign in** with email and password (Identity Toolkit, as the launcher does) and with
+  Google through Android's Credential Manager. The refresh token is kept in Android's
+  encrypted storage. Sign-out removes the device's FCM token.
+  - [x] Email and password, with a password reset link. The refresh token is sealed by the
+    app's own `TokenStore` plugin with an AES key held in the Android Keystore; the ID token
+    stays in memory. Sign-out forgets the token and every kept summary.
+  - [ ] Google, once the app is registered in Firebase (§4, one-time setup).
+  - [ ] Removing the FCM token, with the turn alert (step 7).
+- [x] **My galaxies**, from `GET /_me`. With one galaxy, it opens straight to its pages.
+- [x] **The pages panel** with News, Planets, Ships, Recon and Overview, under the turn
+  header, in the canvas's look. Planets, Ships and Recon show disabled until steps 5 and 6.
+  The header and the galaxy list come from `/_me`, which carries the turn, the deadline and
+  whether the orders are in, so the app makes no `/state` call.
+- [ ] **The five pages**, each a sortable list in the client's column order and wording.
+- [ ] **The turn alert** opens the app on that galaxy's News page.
+- [ ] **Pull to refresh** on every screen, and a "Turn 41 is the latest" line when nothing
+  is new. The relay may serve `/state` up to 60 s old, so a refresh right after a tick can
+  lag by that much.
+- [ ] **Errors in the launcher's words**: unverified email, galaxy refuses guests, no seat,
+  relay down, and a view the summary code cannot read (with the app's version, so the report
+  names the build).
+
+### Not decided by this plan
+
+- App Check with Play Integrity. The relay has no App Check today (Operations Checklist,
+  still open), and the companion does not need it to work. Worth deciding before a public
+  release.
+- Crash reports. Play Console's Android vitals cover the beta; Crashlytics can wait.
+
+---
+
+## 4. Releasing on Android to beta players
+
+Google Play's rules below were checked against Google's help pages on 26 November 2026.
+Play changes them often; check each one in Play Console before relying on it.
+
+### The developer account
+
+Robert has a personal Play developer account, and FPS LLC may own the app later.
+
+- **Starting on the personal account works for the beta.** A personal account created after
+  13 November 2023 must run a closed test with at least 12 testers opted in for 14 days in a
+  row before it can apply for production. That gates a public release only; internal testing
+  is open from day one.
+- **Moving the app to FPS LLC later is possible.** Play Console has an app transfer: both
+  accounts must be registered and active, Google reviews the request (its help page says
+  within about two business days), and the app keeps its id, users, ratings, reviews and
+  statistics. The LLC needs an organization account of its own, which asks for a D-U-N-S
+  number, and that can take weeks to issue.
+- **What to check before choosing when to move:** whether the app signing key moves with
+  the app under Play App Signing (expected, not confirmed here), and whether an organization
+  account is exempt from the 12-tester rule (reported by secondary sources, not Google's
+  page). If it is, moving before the first public release would skip that test.
+- The store listing shows the owning account's developer name, so testers see the personal
+  name until a transfer.
+
+### One-time setup
+
+- [ ] **The application id**, for example `com.cosmicresurgence.companion`. It can never
+  change, and it moves unchanged in a transfer, so it should not name the person or the
+  LLC.
+- [ ] **Play App Signing.** Google holds the app signing key; we keep an upload key. The
+  upload keystore and its passwords live outside the repo, with the other signing values.
+- [ ] **Firebase registration.** Add the Android app to project `cs-resurgence`, create an
+  Android OAuth client, and register the SHA-1 of both the upload key and Play's app signing
+  key, or Google sign-in fails on installed builds. The Operations Checklist marks this
+  (**FB-A-6**) and the other mobile Firebase items N/A today; they become live, edited in
+  `build_ops_checklist.py`.
+- [ ] **Target API level 36** (Android 16). Google requires it for new apps and updates
+  from 31 August 2026.
+
+### The internal testing track
+
+Internal testing fits a private beta: up to 100 testers, added by email or through a Google
+Group, and builds reach testers quickly. Google's help pages say an app that is only on the
+internal track is exempt from the Data safety form. Play Console still lists the other
+declarations it wants before the first rollout (privacy policy, app access with a sign-in
+testers and reviewers can use, ads, content rating, target audience); fill in what it asks.
+
+- [ ] **Privacy policy URL**: the Privacy section of the site's terms page
+  (`support_terms.php.html#privacy`). It gains the companion's new data: the FCM device token
+  and what it is used for (Privacy Checklist).
+- [ ] **Target audience 13 and up**, as decided under **PRIV-1**.
+- [ ] **A Google Group of beta testers.** Players ask to join; the operator adds them. Each
+  tester opens the opt-in link from the internal track once, then installs from Play as
+  usual and gets updates the same way. The group is separate from the developer account, so
+  it carries over a transfer.
+- [ ] **Version numbers**: `versionCode` rises with every upload; `versionName` is the
+  companion's own (`0.1.0`), separate from the launcher's.
+
+### The other way: Firebase App Distribution
+
+Builds go to testers by email without Play, and testers sideload them through the App Tester
+app. Quicker for the first two or three builds while the Play listing is set up. Testers
+must allow installs from an unknown source, and updates do not arrive on their own.
+
+### Each release
+
+1. Bump `versionCode` and `versionName`.
+2. Build the signed app bundle (`.aab`) with the upload key.
+3. Upload it to the internal track, with notes in the launcher's release-note style.
+4. Install it from Play on one phone and sign in with a beta account on the sandbox galaxy.
+5. Roll out to the group.
+
+---
+
+## 5. Order of work
+
+1. The archive route fix, alone, since it stands on its own.
+2. The Pyodide spike, and Robert's call on its numbers.
+3. `GET /_me`, and `summary.py` with Overview and News only. Done 27 November 2026.
+4. The app shell: sign in, My galaxies, the pages panel, Overview and News. Installed from
+   the internal track on one phone; this proves the account, signing, Firebase, relay and
+   Pyodide path end to end, which is the point of the milestone.
+   - [x] Built, and run on a Pixel 8 against `dev_relay.py` (27 November 2026): sign-in, the
+     galaxy list, the turn header, News with a battle report, the Overview, a new turn
+     picked up by Refresh, back walking the screens, and the sign-in kept across a restart.
+     A first summary takes about 3.4 s there, in the worker.
+   - [ ] The relay with `/_me` deployed (`functions/deploy.py`), then the app built without
+     `--dev` and signed in against the sandbox galaxy. Robert's call.
+   - [ ] Play Console: the app created under the final application id, an upload key, and
+     a signed `.aab` on the internal track (§4). Robert's accounts.
+   - [ ] Google sign-in, after the app is registered in Firebase with both SHA-1s (§4).
+   - [ ] Pull to refresh. The page has a Refresh button and checks again when the app
+     returns to the screen.
+5. Planets and Ships.
+6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
+   test.
+7. Device registration and the turn alert from the referee worker.
+8. Invite the beta group.
+
+Milestone 1 is done when a beta player installs the companion from Play's internal track,
+signs in with their launcher account, sees the sandbox galaxy's turn and whether their orders
+are in, reads their news, planets, ships, recon and overview, and gets a notification when
+the next turn is published.
+
+---
+
+## 6. Checklists that change
+
+- Operations Checklist: the mobile Firebase items (**FB-A-6** and its neighbours) move from
+  N/A to open (edit `build_ops_checklist.py`).
+- Multiplayer Checklist: **GAG-Vis-I5** (screen reader support on mobile) stops being N/A.
+- Privacy Checklist: the FCM device token is new personal data, and the privacy page says so.

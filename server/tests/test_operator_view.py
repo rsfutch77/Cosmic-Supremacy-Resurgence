@@ -390,6 +390,21 @@ def check_seats(root: str, tmp: str):
           'AAAAaaaa' in ov.render_html([r])
           and 'AAAAaaaa1' not in ov.render_html([r]))
 
+    store.update_state({turn_store.BOTS_KEY: [second]})
+    r = ov.galaxy_report(store)
+    check('seats: an unheld bot civ is not a problem, the bot worker plays it',
+          any(p.startswith(f'{second} is on the roster') for p in
+              r['problems']), False)
+    check('seats: and the map says the bot plays it',
+          'played by the bot' in ov.render_text([r]))
+    store.update_state({turn_store.BOTS_KEY: [first]})
+    r = ov.galaxy_report(store)
+    check('seats CONTROL: a bot elsewhere on the roster leaves the unheld '
+          'civ a problem',
+          any(p.startswith(f'{second} is on the roster') for p in
+              r['problems']))
+    store.update_state({turn_store.BOTS_KEY: []})
+
     store.update_state({ov.SEAT_CLAIM_KEY: 'first-use'})
     r = ov.galaxy_report(store)
     check('seats CONTROL: with first-use on, an unheld civ is claimable and '

@@ -141,7 +141,9 @@ NOTICE = """
   contact us in the <a href="https://www.facebook.com/groups/145339627564"
   style="color:#a9c6e0;text-decoration:underline;">Facebook group</a>.
   <br><a href="/support_terms.php.html#privacy"
-  style="color:#a9c6e0;text-decoration:underline;">Privacy</a>
+  style="color:#a9c6e0;text-decoration:underline;">Privacy</a> &middot;
+  <a href="/site_map.html"
+  style="color:#a9c6e0;text-decoration:underline;">Site map</a>
 </div>
 """
 
@@ -498,16 +500,23 @@ GA_MEASUREMENT_ID = "G-K0M04EEN4W"     # the "Cosmic Resurgence" web stream
 CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE",
                    "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT",
                    "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"]
+# Only these hosts load the tag, so local previews and test runs count nothing.
+ANALYTICS_HOSTS = ["cosmicresurgence.com", "www.cosmicresurgence.com"]
 ANALYTICS_MARK = "gtag('config'"
-ANALYTICS = """<script async src="https://www.googletagmanager.com/gtag/js?id={id}"></script>
-<script>
-window.dataLayer = window.dataLayer || [];
-function gtag(){{dataLayer.push(arguments);}}
-gtag('consent', 'default', {{ad_storage: 'denied', ad_user_data: 'denied',
-  ad_personalization: 'denied', analytics_storage: 'granted'}});
-gtag('consent', 'default', {{analytics_storage: 'denied', region: {regions}}});
-gtag('js', new Date());
-gtag('config', '{id}');
+ANALYTICS = """<script>
+if ({hosts}.indexOf(location.hostname) !== -1) {{
+  var ga = document.createElement('script');
+  ga.async = true;
+  ga.src = 'https://www.googletagmanager.com/gtag/js?id={id}';
+  document.head.appendChild(ga);
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () {{ dataLayer.push(arguments); }};
+  gtag('consent', 'default', {{ad_storage: 'denied', ad_user_data: 'denied',
+    ad_personalization: 'denied', analytics_storage: 'granted'}});
+  gtag('consent', 'default', {{analytics_storage: 'denied', region: {regions}}});
+  gtag('js', new Date());
+  gtag('config', '{id}');
+}}
 </script>
 """
 
@@ -519,7 +528,8 @@ def analytics(html):
     m = re.search(r"</head>", html, re.I)
     if not m:
         return html
-    tag = ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS))
+    tag = ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS),
+                           hosts=json.dumps(ANALYTICS_HOSTS))
     return html[:m.start()] + tag + html[m.start():]
 
 
@@ -616,6 +626,55 @@ def write_sitemap(path, pages, seed):
             fh.write("  <url><loc>%s</loc></url>\n" % u.replace("&", "&amp;"))
         fh.write("</urlset>\n")
     return len(urls)
+
+
+# The site map page is a second way to reach every page besides the menu
+# (WCAG 2.4.5). The footer notice links it from every page.
+SITE_MAP = "site_map.html"
+SITE_MAP_GROUPS = [("The site", ""), ("The manual", "wiki/manual/"),
+                   ("Wiki pages in Italian", "wiki/it/"), ("The wiki", "wiki/")]
+_TITLE_RE = re.compile(r"<title>(.*?)</title>", re.I | re.S)
+_TITLE_DECOR_RE = re.compile(r"^Cosmic Supremacy Wiki\s*(&raquo;|»)\s*|\s*-\s*Cosmic Supremacy$")
+
+
+def page_title(rel):
+    with open(os.path.join(DST, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as fh:
+        m = _TITLE_RE.search(fh.read())
+    title = " ".join(m.group(1).split()) if m else rel
+    return _TITLE_DECOR_RE.sub("", title) or rel
+
+
+def write_site_map(path, pages, seed):
+    """Every staged page once, by title, grouped as the site is."""
+    paths = {}
+    for r in pages:
+        url = canonical_url(r, seed)
+        paths.setdefault(url, url[len(SITE):] or "")
+    groups = {name: [] for name, _ in SITE_MAP_GROUPS}
+    for rel in sorted(set(paths.values())):
+        name = next(n for n, prefix in SITE_MAP_GROUPS if rel.startswith(prefix)
+                    and (prefix or "/" not in rel))
+        title = "Home" if rel == "" else page_title(urllib.parse.unquote(rel))
+        groups[name].append((title, "/" + rel))
+    with open(os.path.join(HERE, "404.html"), encoding="utf-8") as fh:
+        style = re.search(r"<style>.*?</style>", fh.read(), re.S).group(0)
+    body = []
+    for name, _ in SITE_MAP_GROUPS:
+        if groups[name]:
+            body.append('<h2>%s</h2>\n<ul>' % name)
+            body += ['  <li><a href="%s">%s</a></li>' % (href.replace("&", "&amp;"), t)
+                     for t, href in sorted(groups[name], key=lambda x: x[0].lower())]
+            body.append("</ul>")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
+                 '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
+                 '<title>Site map - Cosmic Supremacy</title>\n%s\n'
+                 '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
+                 'li { line-height: 24px; } a { text-decoration: underline; }</style>\n'
+                 '</head>\n<body>\n<div class="page" role="main">\n<div class="header"></div>\n'
+                 '<div class="card">\n<h1>Site map</h1>\n<p><a href="/">Back to the home page</a></p>\n'
+                 '%s\n</div>\n</div>\n</body>\n</html>\n' % (style, "\n".join(body)))
+    return sum(len(v) for v in groups.values())
 
 
 # --------------------------------------------------------------------------
@@ -849,6 +908,7 @@ def main():
              and not UNINDEXED_RE.search(r)]
     sitemap_count = write_sitemap(os.path.join(DST, "sitemap.xml"), pages, args.seed)
     print("  sitemap.xml: %d pages" % sitemap_count)
+    print("  %s: %d pages" % (SITE_MAP, write_site_map(os.path.join(DST, SITE_MAP), pages, args.seed)))
     with open(os.path.join(DST, "robots.txt"), "w", encoding="utf-8") as fh:
         fh.write("User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n" % SITE)
     shutil.copy2(os.path.join(HERE, "404.html"), os.path.join(DST, "404.html"))
@@ -873,6 +933,7 @@ def main():
         print("  news items on the home page:     %d" % news_count)
     for name, n in sorted(patch_hits.items()):
         print("  site-wide patch: %-32s %d pages" % (name, n))
+    staged.add(SITE_MAP)                  # written after the pages that link it
     n_img, n_tgt, n_ref = inventory.write(
         os.path.join(HERE, "TODO-content.md"), image_todos, DST, staged, candidates,
         dead_links)

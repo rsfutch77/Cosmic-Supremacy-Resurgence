@@ -91,3 +91,15 @@ docs/verification/private/
 
 # The oracle corpus: blob pairs before and after an engine tick
 sim/corpus/
+# the companion app's build products: npm packages, what bundle_app.py copies
+# into www, and the Android build
+mobile/app/node_modules/
+mobile/app/www/pyodide/
+mobile/app/www/py.zip
+mobile/app/www/art/
+mobile/app/www/config.json
+mobile/app/www/words.json
+mobile/app/android/app/build/
+mobile/app/android/build/
+mobile/app/android/.gradle/
+mobile/app/android/app/src/main/assets/public/

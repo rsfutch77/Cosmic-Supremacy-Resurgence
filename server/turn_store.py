@@ -12,9 +12,10 @@ turn_store.py: where a galaxy's turns and submissions live
 
 A player's launcher, other players' launchers and the referee agree about one
 galaxy only through this interface. `TurnStore` is a directory (one machine or a
-shared folder), `HttpTurnStore` talks to `turn_server.py` or the relay function
-in `functions/`, and `FirebaseTurnStore` (`firebase_store.py`) is Firestore and
-Cloud Storage, used by the referee only because it needs admin credentials.
+shared folder), `HttpTurnStore` talks to the relay function in `functions/` or,
+in tests, to `turn_server.py`, and `FirebaseTurnStore` (`firebase_store.py`) is
+Firestore and Cloud Storage, used by the referee only because it needs admin
+credentials.
 `open_store` takes a spec string for any of the three.
 
 The directory layout:
@@ -100,6 +101,30 @@ WARN_KEY, RECLAIM_KEY = 'warn_after_misses', 'reclaim_after_misses'
 # Copy 1 is the turn as first published; the current copy is not counted.
 # Kept for the referee only, never served.
 COPIES_KEY = 'copies'
+
+# Whose messages each civ refuses, as `{civ: [sender civ, ...]}`; an empty list
+# blocks nobody. Written by `block_tool.py`, read by the referee, never served.
+BLOCKS_KEY = 'blocks'
+
+# The end-galaxy majority the operator was told of, as `{turn, voted, of, at}`,
+# or None. Written by `end_vote.check`, never served.
+END_NOTICE_KEY = 'end_vote_notice'
+
+# State fields only the referee reads.
+REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY)
+
+# What kind of galaxy this is. A Sandbox never ends, earns no Fame, and is the
+# only kind that takes back a seat its player stopped using. Absent is
+# Unranked. Written by `galaxy_tool.py type`.
+TYPE_KEY = 'galaxy_type'
+SANDBOX, UNRANKED = 'sandbox', 'unranked'
+GALAXY_TYPES = (SANDBOX, UNRANKED)
+
+
+def galaxy_type(state) -> str:
+    """`sandbox` or `unranked`. Anything else reads as Unranked, so a bad
+    field can never wipe a player."""
+    return SANDBOX if (state or {}).get(TYPE_KEY) == SANDBOX else UNRANKED
 
 # How a joiner's homeworld is placed, one of `inject_civ.PLACEMENTS`; absent is
 # `farthest`. Read by `joins.apply`, written by `galaxy_tool.py placement`.
@@ -342,6 +367,43 @@ def reclaimed_of(state, civ: str = None):
     if not isinstance(taken, dict):
         return None if civ else {}
     return taken.get(civ) if civ else dict(taken)
+
+
+def blocks_of(state) -> dict:
+    """`{civ: set of sender civs}` for every civ that blocks someone.
+
+    Anything malformed blocks nothing, so a bad field can only let a message
+    through, never stop a turn.
+    """
+    raw = (state or {}).get(BLOCKS_KEY) or {}
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for civ, senders in raw.items():
+        if isinstance(senders, (list, tuple)):
+            got = {s for s in senders if isinstance(s, str) and s != civ}
+            if got:
+                out[civ] = got
+    return out
+
+
+def blocks_without(state, civ: str) -> dict:
+    """The `BLOCKS_KEY` field with `civ` gone from it, both as a blocker and
+    as a sender, for a seat that is taken back.
+
+    A blocker's entry becomes an empty list rather than going, since a
+    Firestore merge write cannot drop a key.
+    """
+    raw = (state or {}).get(BLOCKS_KEY) or {}
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for blocker, senders in raw.items():
+        keep = [] if blocker == civ else [
+            s for s in (senders if isinstance(senders, (list, tuple)) else [])
+            if s != civ]
+        out[blocker] = keep
+    return out
 
 
 # A join is a request the launcher lodges; the worker (`server/joins.py`)
@@ -1574,6 +1636,12 @@ class HttpTurnStore:
     def arms_png(self, arms_id: int):
         """One coat of arms as PNG bytes, or None until it is approved."""
         return self._get(f'/arms/{int(arms_id)}', want_json=False)
+
+    def fame(self) -> int:
+        """This sign-in's Galaxy Fame. A store that keeps none answers 404,
+        which reads as 0."""
+        got = self._get('/fame')
+        return int((got or {}).get('fame') or 0)
 
     def upload_arms(self, png: bytes) -> int:
         """Upload a coat of arms and return the id the relay gave it."""

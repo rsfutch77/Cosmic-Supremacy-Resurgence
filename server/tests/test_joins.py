@@ -670,6 +670,7 @@ def test_order_against_abandonment(blob):
     store = fresh_store(blob, turn=TURN - 1)
     store.publish(TURN, full)
     abandonment.set_thresholds(store, warn=1, reclaim=2)
+    store.update_state({turn_store.TYPE_KEY: turn_store.SANDBOX})
     # An archive that says BadGuy has missed every turn, so the reclaim fires
     # in the same tick as the join.
     for t in range(TURN - 3, TURN):

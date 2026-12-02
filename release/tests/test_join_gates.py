@@ -254,6 +254,31 @@ check("no key is left without a marker to fill",
 check("and log_upload is the only one, pending M1",
       list(beta_notice.KEYS), ["log_upload"])
 
+print("\n6b. the line above the notice gives the turn length")
+check("a turn length in words",
+      [L.fmt_turn_length(s) for s in (14400, 3600, 5400, 1800, 86400, None, 0)],
+      ["4 hours", "1 hour", "1 hour 30 minutes", "30 minutes", "1 day", None, None])
+
+
+class NoticeView:
+    def beta_notice(self, heading, lead, body):
+        self.lead = lead
+        return False
+
+
+def notice_lead(g):
+    view = NoticeView()
+    L.Launcher.show_beta_notice(type("App", (), {"view": view})(), body, g, "Dave")
+    return view.lead
+
+
+four_hours = galaxy_directory.Galaxy("sandbox", "Sandbox", "open", 12, time.time() + 900,
+                                     3, False, "C:\\g\\sandbox", 14400)
+check("the join notice says how long each turn lasts",
+      "Sandbox as Dave. Each turn lasts 4 hours. New players" in notice_lead(four_hours), True)
+check("    and says nothing of it when the listing does not know",
+      "Each turn" in notice_lead(row(deadline=time.time() + 900)), False)
+
 print("\n7. and the beta does not open without it")
 real_text = beta_notice.text
 

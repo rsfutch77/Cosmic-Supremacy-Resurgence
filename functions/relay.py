@@ -5,8 +5,9 @@ relay.py: the player's door to a Firebase galaxy
                                          {'Authorization': 'Bearer ...'}, b'')
 
 Holds the admin credential so a launcher, which has no Google Cloud credential,
-can reach a Firebase galaxy over `HttpTurnStore`, the protocol `turn_server.py`
-answers on a LAN.
+can reach a Firebase galaxy over `HttpTurnStore`. It is the only way a player
+reaches a galaxy. `turn_server.py` answers the same protocol for tests, with no
+sign-in and no privacy.
 
 A turn blob never passes through: `/turn/<n>` redirects to a signed Cloud
 Storage URL. A submission does: the upload ticket names this relay's own route,
@@ -15,6 +16,7 @@ served back from here with a 304 to a launcher that already holds it.
 
 What it enforces:
   * the caller holds a verified Firebase ID token, or nothing is answered
+    but `/_health`, which says only whether each open galaxy's turn is overdue
   * an email and password sign-in joins and submits only once its address
     is verified
   * a caller writes only its own submission, resolved through the seat map
@@ -32,11 +34,14 @@ What it enforces:
   * a guest is refused every galaxy route where the document says
     `guests: refuse`
   * a guest's seats move only to an account, on both tokens
+  * `/_me` lists only the caller's own seats, found by the token's uid
   * a scan is asked only for the caller's own civ on the turn being played,
     and read, delivered or cancelled only by that civ; only the referee
     answers one
   * a past turn is replayed only as the caller's own civ's view, never the
     turn itself, and not from before the turn that civ was seated
+  * a turn's archive record is read only by a seated caller, as the lines
+    about its own civ (`own_archive`)
   * a coat of arms is uploaded only by an account seated on the galaxy, as a
     small PNG, and up to `ARMS_PER_UID` of them; it is shown to its owner at
     once and to anyone else only once the operator approves it
@@ -56,9 +61,9 @@ path. Instead:
   * nothing is seated here; the worker grants the request at the next boundary
 
 The galaxy document's `seats` maps Firebase uid to civ name. A uid with no seat
-is refused every write and every read of a submission or a note, and may read
-the galaxy's public face: the clock, the roster, a published turn, the list of
-who has submitted, and the archive.
+is refused every write and every read of a submission, a note or an archive
+record, and may read the galaxy's public face: the clock, the roster, a
+published turn, and the list of who has submitted.
 
 Three things write `seats`: a granted join (`joins.commit`), the operator with
 `server/dev_tools/seat_tool.py`, and, only on a galaxy with
@@ -109,7 +114,14 @@ PREFIX = os.environ.get('CS_RELAY_PREFIX', firebase_store.PREFIX)
 
 # Galaxy document fields this door never serves. `joined` holds uids, which
 # would expose the uid-to-civ mapping that `seats` is kept out of `/state` for.
-PRIVATE_FIELDS = (turn_store.JOINED_KEY,)
+# `blocks` would tell a player who has blocked them, and the end-vote notice
+# is the operator's.
+PRIVATE_FIELDS = (turn_store.JOINED_KEY,) + turn_store.REFEREE_ONLY_KEYS
+
+# Archive record fields a seated player is served as they are.
+ARCHIVE_SHARED = ('turn', 'published', 'closed_at')
+# Archive record lists of civ names, served holding the caller's civ or empty.
+ARCHIVE_CIV_LISTS = ('submitted', 'missing', 'dropped', 'end_votes')
 
 # How long a warm instance serves `/state`, `/submissions` and `/turn` from a
 # galaxy document it has already read (see `hold_for`). Routes that check a
@@ -139,6 +151,11 @@ GUESTS_REFUSED = 'this galaxy is played by account only; log in to play'
 # A guest's seats move to the account the same install logged in to.
 GUEST_ROUTE = '_guest'
 MAX_GUEST_BYTES = 8192
+
+# An uptime check polls this route with no token, so the operator hears of a
+# stalled galaxy without looking (Operations_Checklist OPS-4). It answers 503
+# once an open galaxy's turn is overdue by more than one turn length.
+HEALTH_ROUTE = '_health'
 REBOUND_KEY = 'seats_rebound'       # each seat's last move, as `seat_tool.py` writes it
 
 _STORES = {}
@@ -358,6 +375,45 @@ def listing() -> list:
     return rows
 
 
+def overdue(rows, now: float = None) -> list:
+    """The open galaxies in `rows` whose turn is overdue by more than one turn
+    length, each as its id, turn and seconds past the deadline.
+
+    A closed galaxy has ended and is never late. A row with no deadline or no
+    turn length cannot be judged and is passed over.
+    """
+    now = time.time() if now is None else now
+    late = []
+    for r in rows:
+        if r.get(turn_store.STATUS_KEY) == turn_store.CLOSED:
+            continue
+        deadline, length = r.get('deadline'), r.get('turn_seconds')
+        if deadline is None or not length:
+            continue
+        past = now - float(deadline)
+        if past > float(length):
+            late.append({'id': r.get('id'), 'turn': r.get('turn'),
+                         'overdue_seconds': int(past)})
+    return late
+
+
+def health(galaxy: str = None):
+    """200 while every open galaxy's turn is on time, else 503 naming the late
+    ones. With `galaxy`, that galaxy alone, and 404 if there is no such galaxy.
+
+    It says only what `/state` already tells any guest: the turn and whether
+    the deadline has long passed.
+    """
+    rows = listing()
+    if galaxy is not None:
+        rows = [r for r in rows if r.get('id') == galaxy]
+        if not rows:
+            raise Refused(404, f'no galaxy {galaxy}')
+    late = overdue(rows)
+    return _json({'galaxies': len(rows), 'overdue': late},
+                 503 if late else 200)
+
+
 def galaxy_doc(store) -> dict:
     """The whole galaxy document, seats included, read afresh.
 
@@ -397,6 +453,25 @@ def forget_doc(store) -> None:
 def seat_of(doc: dict, uid: str):
     """The civ this uid plays, or None when it holds no seat."""
     return (doc.get('seats') or {}).get(uid)
+
+
+def own_archive(record: dict, civ: str, uid: str) -> dict:
+    """The lines of a turn's archive record that are about this civ.
+
+    The full record holds every joiner's uid, every civ's notes, scans, arms
+    and end votes, and is the referee's and the operator's alone.
+    """
+    out = {k: record[k] for k in ARCHIVE_SHARED if k in record}
+    for k in ARCHIVE_CIV_LISTS:
+        if k in record:
+            out[k] = [c for c in record[k] or () if c == civ]
+    if 'refused' in record:
+        mine = (record['refused'] or {}).get(civ)
+        out['refused'] = {civ: mine} if mine else {}
+    if 'joined' in record:
+        out['joined'] = [o for o in record['joined'] or ()
+                         if o.get('uid') == uid]
+    return out
 
 
 def unheld_civ(doc: dict, civ: str, turn: int):
@@ -1206,6 +1281,43 @@ def _serve_arms(store, uid: str, arms_id: int):
     return _text(bytes(rec['png']), ctype='image/png')
 
 
+# The account's own seats, for the companion app. Underscored like the other
+# routes about no one galaxy, so no galaxy id can take its name.
+ME_ROUTE = '_me'
+
+
+def _my_seats(claims: dict) -> list:
+    """One row per galaxy whose `seats` holds the token's uid.
+
+    A row names only the caller's own civ. A galaxy that refuses this caller
+    as a guest is left out. `reclaimed` says the seat is no longer on the
+    roster, so the app can say why it reads nothing.
+    """
+    uid = claims['uid']
+    rows = []
+    for snap in catalog().stream():
+        doc = snap.to_dict() or {}
+        civ = seat_of(doc, uid)
+        if civ is None:
+            continue
+        try:
+            guest_or_refuse(doc, claims)
+        except Refused:
+            continue
+        turn = doc.get('turn')
+        row = {k: doc[k] for k in ('turn', 'deadline', 'turn_seconds',
+                                   turn_store.STATUS_KEY) if k in doc}
+        row.update(id=snap.id, name=doc.get('name') or snap.id, civ=civ,
+                   reclaimed=civ not in (doc.get('civs') or ()))
+        if turn is not None:
+            done = firebase_store.submitted_of(doc, turn)
+            if done is None:
+                done = store_for(snap.id).submitted_civs(turn, doc=doc)
+            row['submitted'] = civ in done
+        rows.append(row)
+    return sorted(rows, key=lambda r: r['id'])
+
+
 REFEREE_ONLY = ('only the referee publishes a turn, and it does not come '
                 'through here')
 
@@ -1222,6 +1334,11 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             verify(bearer(headers))
             return _json({'galaxies': listing()})
         raise Refused(404, 'the galaxy is the first part of the path')
+    if parts[0] == HEALTH_ROUTE:
+        # The one route answered without a token.
+        if method in ('GET', 'HEAD') and len(parts) <= 2:
+            return health(parts[1] if len(parts) == 2 else None)
+        raise Refused(404, 'the health check is a GET here')
     if parts[0] == LOG_ROUTE:
         # About no galaxy, and signed in like every other route.
         uid = verify(bearer(headers))
@@ -1234,6 +1351,11 @@ def _route(method: str, path: str, headers: dict, body: bytes):
         if method == 'POST' and len(parts) == 1:
             return _move_guest(verify_claims(bearer(headers)), body)
         raise Refused(404, 'a guest\'s seats are moved with a POST here')
+    if parts[0] == ME_ROUTE:
+        # About every galaxy, answered only about the caller.
+        if method in ('GET', 'HEAD') and len(parts) == 1:
+            return _json({'galaxies': _my_seats(verify_claims(bearer(headers)))})
+        raise Refused(404, f'no route for {method} {path}')
     galaxy, parts = parts[0], parts[1:]
     claims = verify_claims(bearer(headers))
     uid = claims['uid']
@@ -1303,6 +1425,12 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             if len(parts) == 1:
                 return _list_arms(store, uid)
             return _serve_arms(store, uid, _arms_id(parts[1]))
+        if parts == ['fame']:
+            # The sign-in's own Fame, across every galaxy.
+            guest_or_refuse(public_doc(store), claims)
+            snap = firebase_store.fame_doc(store.fs, store.prefix, uid).get()
+            rec = (snap.to_dict() or {}) if snap.exists else {}
+            return _json({'fame': int(rec.get('total') or 0)})
         if len(parts) == 4 and parts[:2] == ['upload', 'submission']:
             # No document read: the POST it names checks everything afresh.
             return _upload_ticket(_turn_number(parts[2]), parts[3])
@@ -1321,10 +1449,14 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             seat_or_refuse(store, doc, uid, civ)
             return _serve_submission(store, doc, turn, civ, headers)
         if len(parts) == 2 and parts[0] == 'archive':
+            # A seatless caller has no record, as for notes.
+            civ = seat_of(doc, uid)
+            if civ is None:
+                raise Refused(404, f'no archive for you on turn {parts[1]}')
             record = store.archive_record(_turn_number(parts[1]))
             if record is None:
                 raise Refused(404, f'no archive for turn {parts[1]}')
-            return _json(record)
+            return _json(own_archive(record, civ, uid))
         if len(parts) == 3 and parts[0] == 'note':
             turn, civ = _turn_number(parts[1]), parts[2]
             # A seatless caller has no note, as for submissions.
@@ -1353,7 +1485,7 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                 _own_scan(store, doc, uid, parts[1])))
         if parts and parts[0] == 'joins':
             # What is waiting on a galaxy is the worker's question
-            # (`turn_server.py` answers it on a LAN). Here it would tell a
+            # (`turn_server.py` answers it in tests). Here it would tell a
             # stranger who else is trying to join.
             raise Refused(403, 'what is waiting on this galaxy is the '
                                'worker\'s to read, and this door answers a '

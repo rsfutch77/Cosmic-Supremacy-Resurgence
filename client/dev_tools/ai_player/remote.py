@@ -99,6 +99,12 @@ TREATY_PARTY_1   = 0x0C         # reference node, the declaring civ
 TREATY_PARTY_2   = 0x10         # reference node, the other civ
 TREATY_KIND_WAR  = 1
 REF_NODE_FOR_ID  = 0x00537BF0   # __cdecl(int objectId) -> reference node
+# Answering a treaty the way the treaty screen's response routine 0x0056F470
+# does offline, with the answering civ named rather than taken as the local
+# player, so the Single Player opponent answers as itself.
+TREATY_ACCEPT    = 0x0055BD40   # __thiscall(Owner* actor, bool* flag), ret 8; 0 accepted
+TREATY_DECLINE   = 0x00558590   # __thiscall(); status 2
+OWNER_TREATY_SEEN = 0x19A       # byte on the other party's Owner, set after either
 # Build-up protection, as checked by the declare-war validator 0x004BDE50.
 GET_GAME_OPTION  = 0x004D4320   # __cdecl(int index) -> option record
 TURNS_PLAYED     = 0x0052AC40   # __cdecl(int turn, Owner* primary) -> turns
@@ -555,6 +561,32 @@ class Remote:
         if not treaty:
             raise RemoteCallError("the treaty apply returned NULL")
         return treaty
+
+    def accept_treaty(self, treaty_alloc, civ_tag, other_tag):
+        """Accept a pending treaty as `civ`. Returns the engine's answer, 0
+        when it accepted; otherwise the terms or a party's means failed and
+        nothing changed."""
+        flag = self.operator_new(4)
+        try:
+            self.write(flag, b"\x00\x00\x00\x00")
+            got = self.run_stub(
+                push_imm(flag) + push_imm(civ_tag + OWNER_PRIMARY_FROM_TAG) +
+                mov_ecx_imm(treaty_alloc) + mov_eax_imm(TREATY_ACCEPT) +
+                CALL_EAX + RET_4, f"accept treaty 0x{treaty_alloc:08X}")
+        finally:
+            self.run_stub(push_imm(flag) + mov_eax_imm(OPERATOR_DELETE) +
+                          CALL_EAX + ADD_ESP_4 + RET_4, "free the flag")
+        # The response routine marks the other party whatever the answer.
+        self.write(other_tag + OWNER_PRIMARY_FROM_TAG + OWNER_TREATY_SEEN,
+                   b"\x01")
+        return got
+
+    def decline_treaty(self, treaty_alloc, other_tag):
+        """Decline a pending treaty, as the response routine does."""
+        self.run_stub(mov_ecx_imm(treaty_alloc) + mov_eax_imm(TREATY_DECLINE) +
+                      CALL_EAX + RET_4, f"decline treaty 0x{treaty_alloc:08X}")
+        self.write(other_tag + OWNER_PRIMARY_FROM_TAG + OWNER_TREATY_SEEN,
+                   b"\x01")
 
     def war_protection(self, other_tag):
         """(protected, turns played, turns protected) for a war on `other`.

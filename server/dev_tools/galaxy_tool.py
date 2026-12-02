@@ -4,6 +4,7 @@ galaxy_tool.py: the operator ends a galaxy and starts the next one
     python galaxy_tool.py firebase://cs-resurgence close sandbox --reason "Season one is over."
     python galaxy_tool.py firebase://cs-resurgence reopen sandbox
     python galaxy_tool.py firebase://cs-resurgence min-build sandbox 0.4.0
+    python galaxy_tool.py firebase://cs-resurgence type sandbox sandbox
     python galaxy_tool.py firebase://cs-resurgence placement sandbox random
     python galaxy_tool.py firebase://cs-resurgence seat-now galaxy-one --dry-run
     python galaxy_tool.py firebase://cs-resurgence start season2 --name "Season Two" \\
@@ -18,7 +19,14 @@ development. The relay has no route for any of it.
 `close` writes `status: closed` and the required reason into the galaxy's
 state through `galaxy_directory.set_status`. Nothing is deleted; turns and the
 archive still read, submissions are refused, and the launcher shows the
-reason. The current turn and its archive are read back after the write.
+reason. The current turn and its archive are read back after the write. A
+Ranked galaxy then pays its players' Fame (`fame.award`); a dry run shows
+what it would pay.
+
+`type` marks a galaxy `sandbox` or `unranked` (`turn_store.galaxy_type`). Only
+a Sandbox takes back an abandoned seat. Neither pays Fame: only a Ranked
+galaxy does, and none is Ranked yet.
+`start --type` sets it at the start, Unranked when not given.
 
 `min-build` raises the oldest launcher build a running galaxy accepts. It
 refuses to lower one, and reads the value back after the write.
@@ -63,6 +71,7 @@ for _d in (SERVER, HERE, os.path.join(os.path.dirname(SERVER), 'client',
         sys.path.insert(0, _d)
 
 import abandonment                                              # noqa: E402
+import fame                                                     # noqa: E402
 import galaxy_directory as gd                                   # noqa: E402
 import inject_civ as icv                                        # noqa: E402
 import joins                                                    # noqa: E402
@@ -119,12 +128,16 @@ def close(directory, gid: str, reason: str, dry_run: bool = False,
           out=None) -> dict:
     out = out or sys.stdout
     g = check_close(directory, gid, reason)
+    store = directory.store(gid)
+    earns = store.exists() and fame.awards(store.state())
     if dry_run:
         print(f'would close {gid} ({g.name}, turn {g.turn}, {g.players} '
               f'player(s)) with the reason: {reason}', file=out)
+        if earns:
+            print('and award this Fame:', file=out)
+            fame.show(fame.plan(store), out)
         return {'gid': gid, 'dry_run': True}
     directory.set_status(gid, gd.CLOSED, reason=reason.strip())
-    store = directory.store(gid)
     done = {'gid': gid, 'dry_run': False,
             'status': row(directory, gid).status}
     if store.exists() and store.status() != gd.CLOSED:
@@ -143,7 +156,40 @@ def close(directory, gid: str, reason: str, dry_run: bool = False,
                   f'{done["archive_turn"]} '
                   f'{"reads" if done["archive_turn"] is not None else "absent"}',
                   file=out)
+    if earns:
+        # Fame is paid the moment a galaxy ends. A failure leaves the galaxy
+        # closed, and `fame.py --award` pays it later.
+        try:
+            done['fame'] = fame.award(store)
+        except Exception as exc:                            # noqa: BLE001
+            print(f'  WARNING: {gid} is closed and its Fame was not awarded: '
+                  f'{type(exc).__name__}: {exc}; run server/fame.py '
+                  f'<galaxy> --award', file=out)
+        else:
+            print('  Fame awarded:', file=out)
+            fame.show(done['fame'], out)
     return done
+
+
+def set_type(directory, gid: str, kind: str, dry_run: bool = False,
+             out=None) -> dict:
+    """Mark a galaxy Sandbox or Unranked, and read it back."""
+    out = out or sys.stdout
+    if kind not in turn_store.GALAXY_TYPES:
+        raise Refused(f'{kind!r} is not a galaxy type; want one of '
+                      f'{", ".join(turn_store.GALAXY_TYPES)}')
+    g = row(directory, gid)
+    store = directory.store(gid)
+    was = turn_store.galaxy_type(store.state())
+    if dry_run:
+        print(f'would make {gid} ({g.name}) {kind}, from {was}', file=out)
+        return {'gid': gid, 'dry_run': True, 'was': was}
+    store.update_state({turn_store.TYPE_KEY: kind})
+    got = turn_store.galaxy_type(store.state())
+    if got != kind:
+        raise Refused(f'{gid} was written {kind} and reads back {got}')
+    print(f'{gid} ({g.name}) is now {kind}, from {was}', file=out)
+    return {'gid': gid, 'dry_run': False, 'was': was}
 
 
 def reopen(directory, gid: str, dry_run: bool = False, out=None) -> dict:
@@ -320,9 +366,13 @@ def start(directory, gid: str, name: str, players, blob_path: str = None,
           generate: str = None, turn_seconds: int = TURN_SECONDS,
           warn: int = None, reclaim: int = None, seat_claim: str = None,
           replaces: str = None, reason: str = None, min_build: str = None,
-          dry_run: bool = False, out=None) -> dict:
+          kind: str = turn_store.UNRANKED, dry_run: bool = False,
+          out=None) -> dict:
     out = out or sys.stdout
     name = name or gid
+    if kind not in turn_store.GALAXY_TYPES:
+        raise Refused(f'{kind!r} is not a galaxy type; want one of '
+                      f'{", ".join(turn_store.GALAXY_TYPES)}')
     if min_build is not None:
         min_build = min_build.strip()
     check_start(directory, gid, name, players, seat_claim, warn, reclaim,
@@ -338,8 +388,8 @@ def start(directory, gid: str, name: str, players, blob_path: str = None,
     blob = first_blob(players, blob_path, generate)
     first = turn_store.turn_of(blob)
 
-    what = (f'{gid} ({name}), turn {first}, {turn_seconds}s turns, roster '
-            f'{list(players)}')
+    what = (f'{gid} ({name}), {kind}, turn {first}, {turn_seconds}s turns, '
+            f'roster {list(players)}')
     if warn is not None or reclaim is not None:
         what += f', warn after {warn}, reclaim after {reclaim}'
     if seat_claim:
@@ -355,7 +405,7 @@ def start(directory, gid: str, name: str, players, blob_path: str = None,
 
     store = directory.register(gid, name=name, status=gd.OPEN)
     turn = store.start(blob, list(players), turn_seconds=turn_seconds)
-    fields = {}
+    fields = {turn_store.TYPE_KEY: kind}
     if warn is not None:
         fields[abandonment.WARN_KEY] = int(warn)
     if reclaim is not None:
@@ -409,6 +459,10 @@ def main(argv=None, out=None) -> int:
     m.add_argument('galaxy')
     m.add_argument('build', help='a dotted number, such as 0.4.0')
     m.add_argument('--dry-run', action='store_true')
+    t = sub.add_parser('type', help='Sandbox or Unranked')
+    t.add_argument('galaxy')
+    t.add_argument('kind', choices=turn_store.GALAXY_TYPES)
+    t.add_argument('--dry-run', action='store_true')
     p = sub.add_parser('placement', help="how a joiner's homeworld is "
                                          "placed")
     p.add_argument('galaxy')
@@ -426,6 +480,8 @@ def main(argv=None, out=None) -> int:
     s.add_argument('--generate', help='a freshly generated galaxy capture')
     s.add_argument('--blob', help='a galaxy already holding each --player')
     s.add_argument('--turn-seconds', type=int, default=TURN_SECONDS)
+    s.add_argument('--type', dest='kind', choices=turn_store.GALAXY_TYPES,
+                   default=turn_store.UNRANKED)
     s.add_argument('--warn', type=int, help='missed turns before a warning')
     s.add_argument('--reclaim', type=int, help='missed turns before a reclaim')
     s.add_argument('--seat-claim', choices=SEAT_CLAIMS)
@@ -455,6 +511,9 @@ def main(argv=None, out=None) -> int:
             set_min_build(directory, a.galaxy, a.build, dry_run=a.dry_run,
                           out=out)
             return 0
+        if a.cmd == 'type':
+            set_type(directory, a.galaxy, a.kind, dry_run=a.dry_run, out=out)
+            return 0
         if a.cmd == 'placement':
             set_placement(directory, a.galaxy, a.placement,
                           dry_run=a.dry_run, out=out)
@@ -466,7 +525,7 @@ def main(argv=None, out=None) -> int:
               generate=a.generate, turn_seconds=a.turn_seconds, warn=a.warn,
               reclaim=a.reclaim, seat_claim=a.seat_claim,
               replaces=a.replaces, reason=a.reason, min_build=a.min_build,
-              dry_run=a.dry_run, out=out)
+              kind=a.kind, dry_run=a.dry_run, out=out)
         return 0
     except Refused as exc:
         print(f'refused: {exc}', file=out)

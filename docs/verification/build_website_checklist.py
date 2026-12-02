@@ -41,57 +41,74 @@ ARCHIVE = ('The archive is 2000s HTML. Fix it in `site/stage.py` as a '
            'transform over every page where the fix is mechanical; otherwise '
            'judge it on the WCAG-EM sample (R6).')
 
+# Fixed on the staged site and waiting for the next site deploy.
+DEPLOY = 'Live with the next site deploy.'
+
 # WCAG 2.2
 W = {
     '1.1.1': ('apply', None, [
-        '198 of 229 pages carry `alt` on images. Find the images with no `alt`, and give decorative ones `alt=""` in a `stage.py` transform.',
-        'Overrides and new pages: every image has a text alternative.']),
-    '1.2.1': ('apply', None, ['17 pages use audio or video tags: give each prerecorded audio-only or video-only item a text alternative.']),
-    '1.2.2': ('apply', None, ['Captions for any prerecorded video with sound (same 17 pages).']),
-    '1.2.3': ('apply', None, ['Audio description or a text alternative for prerecorded video.']),
+        '[x] Every image has `alt` (`patches.describe_images`), live since 25 November 2026 (R6).',
+        '[x] A link whose only content is a picture takes its name from it: the wiki\'s 148 screenshot links read "Full size: " and the picture\'s name, the news buttons their label (`patches.name_image_links`). No link on the staged site is left without a name (1 December 2026).',
+        DEPLOY]),
+    '1.2.1': ('apply', None, [
+        '[x] The only video, the sidebar trailer on 339 pages, is silent. A description of what it shows is read with it (`patches.describe_preview`, by `aria-describedby`) and hidden on screen (1 December 2026). No page plays audio.',
+        DEPLOY]),
+    '1.2.2': ('na', 'The trailer is silent, and no page has other video.', []),
+    '1.2.3': ('na', 'The trailer is silent, so it is not synchronised media; its text alternative is under 1.2.1.', []),
     '1.2.4': ('na', 'No live audio or video.', []),
-    '1.2.5': ('apply', 'As 1.2.3.', []),
-    '1.3.1': ('apply', None, ['Headings, lists and data tables are marked up as such on override pages.', 'Archive pages use layout tables: they must linearise in reading order (Opquast 244).', ARCHIVE]),
-    '1.3.2': ('apply', 'As 1.3.1, layout-table reading order.', []),
-    '1.3.3': ('apply', None, ['No instruction relies on shape, position or colour alone ("click the green button").']),
-    '1.3.4': ('apply', None, ['No page locks orientation.']),
+    '1.2.5': ('na', 'As 1.2.3.', []),
+    '1.3.1': ('apply', None, ['[x] Every page marks its main column as the main landmark, the score tables have column headings and the galaxy grid is marked as layout (R6). axe-core finds no WCAG failure on the 24 sampled pages; live since 25 November 2026.']),
+    '1.3.2': ('apply', None, ['[x] Below 990 px the columns stack in source order, and Tab follows the same order (R6, 25 November 2026).']),
+    '1.3.3': ('apply', None, ['[x] Instructions that name a position also name what they point at ("the Radar Marks list", "a list of galaxies"); none relies on colour or shape alone (1 December 2026).']),
+    '1.3.4': ('apply', None, ['[x] No style sheet or page locks the orientation (1 December 2026).']),
     '1.3.5': ('na', 'No live form collects personal data (the archived forms are made inert, R4).', []),
-    '1.4.1': ('apply', 'As Opquast 181.', []),
-    '1.4.2': ('apply', None, ['No audio plays automatically; check the 17 media pages and the 4 Flash embeds.']),
-    '1.4.3': ('apply', None, ['Text contrast at least 4.5:1 (3:1 for large text). The original site is light text on dark blue; check the body, link and menu colours once in `site/public/css` and fix them there.']),
-    '1.4.4': ('apply', None, ['Text resizes to 200% without loss; fixed pixel widths in the archive layout are the likely failure.']),
-    '1.4.5': ('apply', None, ['Menus and headings drawn as images (`THE GAME`, `DOWNLOAD`, and the rest) carry the same text in `alt`. Replacing them with styled text is the full fix.']),
-    '1.4.10': ('apply', None, ['Content reflows at 320 CSS pixels wide. Only one page has a viewport tag; add one site-wide in `stage.py`, then check the layout table.']),
-    '1.4.11': ('apply', None, ['Focus indicators and control borders reach 3:1 against the background.']),
-    '1.4.12': ('apply', None, ['Text spacing can be increased without clipping (fixed-height boxes in the archive layout).']),
-    '1.4.13': ('apply', None, ['Menus or tooltips shown on hover can be dismissed and hovered.']),
-    '2.1.1': ('apply', None, ['Every link and control works from the keyboard, including the menu.']),
-    '2.1.2': ('apply', None, ['No keyboard trap, including inside the four Flash embeds (or remove them, R5).']),
+    '1.4.1': ('apply', None, ['[x] Links in text, breadcrumbs and the sidebar are underlined (R6, live since 25 November 2026).']),
+    '1.4.2': ('apply', None, ['[x] The only video is silent and can be paused, and the Flash embeds are gone (R5, R6). No page plays audio.']),
+    '1.4.3': ('apply', None, ['[x] Link colours fixed and measured (R6), and axe-core finds no contrast failure on the 24 sampled pages; live since 25 November 2026.']),
+    '1.4.4': ('apply', None, ['[x] Every sampled page reflows at 320 CSS px (1.4.10), the width of 400% zoom in a 1,280 px window, so text zoomed to 200% loses nothing (1 December 2026).']),
+    '1.4.5': ('apply', None, ['[x] The menu, tabs and headings are text. The images of text left are the logo and the banners, which are logotypes (1 December 2026).']),
+    '1.4.10': ('apply', None, ['[x] Columns stack below 990 px, and every sampled page is 320 px wide at 320 CSS px (R6); live since 25 November 2026.']),
+    '1.4.11': ('apply', None, [
+        '[x] Keyboard focus is a 2 px #ffd24d ring 2 px clear of the link (`overrides/css/access.css`): about 6.6:1 on the blue menu and 12:1 on the dark pages (1 December 2026).',
+        DEPLOY]),
+    '1.4.12': ('apply', None, ['[x] With WCAG\'s text spacing applied, the home, download and a wiki data-table page lose no text: boxes grow, and the tabs\' labels stay whole (1 December 2026).']),
+    '1.4.13': ('apply', None, ['[x] Nothing appears on hover or focus but the browser\'s own tooltips from `title`, which 1.4.13 leaves to the browser (1 December 2026).']),
+    '2.1.1': ('apply', None, ['[x] Tab reaches every link on the sampled pages, the menu included (R6, 25 November 2026).']),
+    '2.1.2': ('apply', None, ['[x] No keyboard trap on any sampled page, and the Flash embeds are gone (R5, R6).']),
     '2.1.4': ('na', 'No single-key shortcuts.', []),
     '2.2.1': ('na', 'No time limits.', []),
-    '2.2.2': ('apply', None, ['Anything that moves, blinks or scrolls for more than five seconds can be paused (animated GIFs in the archive).']),
-    '2.3.1': ('apply', None, ['No content flashes more than three times a second (animated GIFs, concept-art and video pages).']),
-    '2.4.1': ('apply', None, ['A skip link to the main content on every page, added in `stage.py` (Opquast 164).']),
-    '2.4.2': ('apply', None, ['Every page title names the page and the site (Opquast 102, 103). Check archive titles, which may all read "Cosmic Supremacy".']),
-    '2.4.3': ('apply', 'As 1.3.2.', []),
-    '2.4.4': ('apply', None, ['Link text says where it goes; "click here" and image links without `alt` fail (Opquast 136, 137).']),
-    '2.4.5': ('apply', None, ['Two ways to reach a page: the menu plus a site map (Opquast 171) or a search.']),
-    '2.4.6': ('apply', 'As 1.3.1, headings.', []),
-    '2.4.7': ('apply', None, ['Focus is visible: no `outline: none` without a replacement (Opquast 165).']),
-    '2.4.11': ('apply', None, ['A focused item is not hidden behind a fixed header.']),
+    '2.2.2': ('apply', None, [
+        '[x] The trailer can be paused (R6, live since 25 November 2026).',
+        '[x] The one animated image, the looping banner on the logos page, shows still and links the animation (`patches.still_banner`, 1 December 2026).',
+        DEPLOY]),
+    '2.3.1': ('apply', None, ['[x] The trailer\'s brightness changes sharply at most twice in any second, at its scene cuts, and the banner\'s barely moves (1 December 2026).']),
+    '2.4.1': ('apply', None, ['[x] Every page marks its main column as the main landmark (`patches.mark_main`), so a screen reader can skip the menu; live since 25 November 2026 (R6).']),
+    '2.4.2': ('apply', None, ['[x] Every page has a title of its own naming the page and the site (R7, live since 25 November 2026).']),
+    '2.4.3': ('apply', None, ['[x] Tab follows the reading order on the sampled pages (R6).']),
+    '2.4.4': ('apply', None, [
+        '[x] Every link has a name (1.1.1). The archived news\'s "here" links sit in a sentence that says where they go, which 2.4.4 accepts (1 December 2026).',
+        DEPLOY]),
+    '2.4.5': ('apply', None, [
+        '[x] A site map page, `/site_map.html`, lists every page by title, and the footer of every page links it (`stage.write_site_map`, 1 December 2026).',
+        DEPLOY]),
+    '2.4.6': ('apply', None, ['[x] Headings name their sections, and axe-core finds no empty heading on the sampled pages (R6).']),
+    '2.4.7': ('apply', None, ['[x] Focus shows on every link (R6), as the ring under 1.4.11.']),
+    '2.4.11': ('apply', None, ['[x] Nothing on the site is fixed or sticky, so nothing covers a focused item (1 December 2026).']),
     '2.5.1': ('na', 'No path-based or multipoint gestures.', []),
-    '2.5.2': ('apply', 'Standard links and buttons only.', []),
-    '2.5.3': ('apply', None, ['Image-text menu items: the accessible name contains the visible text.']),
+    '2.5.2': ('apply', None, ['[x] Standard links and buttons only; no script acts on pointer down (1 December 2026).']),
+    '2.5.3': ('apply', None, ['[x] The menu\'s items are text, and each picture link\'s name is its picture\'s text (1 December 2026).']),
     '2.5.4': ('na', 'No motion-actuated functions.', []),
     '2.5.7': ('na', 'No dragging.', []),
-    '2.5.8': ('apply', None, ['Targets at least 24 by 24 CSS pixels, or spaced: the small text links in the archive footer and the wiki.']),
-    '3.1.1': ('apply', None, ['21 of 229 pages have no `lang` on `<html>`: add `lang="en"` in `stage.py` (Opquast 130).']),
-    '3.1.2': ('apply', None, ['Mark passages in another language, if any (the German original pages, if mirrored).']),
-    '3.2.1': ('apply', 'No change of context on focus.', []),
-    '3.2.2': ('apply', 'No change of context on input.', []),
-    '3.2.3': ('apply', None, ['The menu is in the same place, in the same order, on every page, overrides included (Opquast 158).']),
-    '3.2.4': ('apply', 'As 3.2.3.', []),
-    '3.2.6': ('apply', None, ['The way to get help (contact, support page) is in the same place on every page.']),
+    '2.5.8': ('apply', None, ['[x] Wiki list links, translation links and the footer links are 24 px (R6, live since 25 November 2026), the footer\'s Site map link too (1 December 2026).']),
+    '3.1.1': ('apply', None, [
+        '[x] Every page declares English (`patches.declare_language`, live since 25 November 2026), and the wiki\'s three Italian pages declare Italian (`patches.mark_italian`, 1 December 2026).',
+        DEPLOY]),
+    '3.1.2': ('apply', None, ['[x] The Italian wiki pages are whole pages in Italian (3.1.1); no other page carries a passage in another language (1 December 2026).']),
+    '3.2.1': ('apply', None, ['[x] Tab moved through every link on the sampled pages without opening anything (R6), and no page script acts on focus.']),
+    '3.2.2': ('apply', None, ['[x] No live form or control changes context on input; the archived forms are inert (R4).']),
+    '3.2.3': ('apply', None, ['[x] The menu reads THE GAME, DOWNLOAD, SCREENSHOTS, COMMUNITY, SUPPORT, WIKI / MANUAL, FACEBOOK in the same place on the archive pages, the overrides and the wiki (nine pages sampled, 1 December 2026).']),
+    '3.2.4': ('apply', None, ['[x] As 3.2.3, and the footer\'s Privacy and Site map links read the same on every page.']),
+    '3.2.6': ('apply', None, ['[x] Help sits in the same places on every page: the SUPPORT menu item and the footer\'s Facebook group link (1 December 2026).']),
     '3.3.1': ('na', 'No live forms (R4).', []),
     '3.3.2': ('na', 'No live forms (R4).', []),
     '3.3.3': ('na', 'No live forms (R4).', []),
@@ -99,7 +116,7 @@ W = {
     '3.3.7': ('na', 'No multi-step forms.', []),
     '3.3.8': ('na', 'No sign-in on the site.', []),
     '4.1.1': ('na', 'Obsolete and removed from WCAG 2.2.', []),
-    '4.1.2': ('apply', None, ['Custom controls (scripted menus) expose a name and role.']),
+    '4.1.2': ('apply', None, ['[x] The site\'s controls are links and the browser\'s own video controls, and every link has a name (1.1.1); there is no scripted widget (1 December 2026).']),
     '4.1.3': ('na', 'No status messages: the site is static.', []),
 }
 
@@ -332,7 +349,15 @@ def clean(text):
 MARK = {'apply': '- [ ]', 'done': '- [x]', 'na': '- N/A', 'deviation': '- DEVIATION', 'out': '- AAA'}
 
 
+def settled(d):
+    """An item that applies is done once it has sub-items and every one is ticked."""
+    if d and d[0] == 'apply' and d[2] and all(x.startswith('[x] ') for x in d[2]):
+        return ('done',) + tuple(d[1:])
+    return d
+
+
 def render(head, d):
+    d = settled(d)
     if d is None:
         return [f'- [ ] {head}', '  - TO TAILOR']
     status, note, subs = d
@@ -356,7 +381,7 @@ def main():
             guideline = guide
             out += ['', f'#### {guide}', '']
         num, level = sc['num'], sc['level']
-        d = OUT_OF_TARGET if level == 'AAA' else W.get(num)
+        d = settled(OUT_OF_TARGET if level == 'AAA' else W.get(num))
         if num == '4.1.1':
             d = W['4.1.1']
         key = d[0] if d else 'untailored'
