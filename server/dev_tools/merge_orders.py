@@ -204,7 +204,8 @@ Creating, editing and deleting are carried as for governors: a new one raises
 `SAVE+0` and is renumbered when another player's new object took its id, and
 its ships follow. Carried for the civ's own admirals, as records with a
 printable name, one of the four types, and rules the client's reader knows,
-each a `RULE` byte and its section; the rules are the engine's to run. A ship
+each a `RULE` byte and its section, with values the admiral editor would save
+and, when an optional rule is ticked, its main rule; the engine runs them. A ship
 may name 0 or any admiral its civ holds as merged. Deleting one that still
 commands a ship is refused, as the client greys it out. Each `ADML` counts the
 ships and fleets naming it, and the referee recounts that. A fleet names its
@@ -3415,6 +3416,169 @@ def rule_layout_refusal(tag, version, payload):
     return ''
 
 
+def rule_fields(tag, payload):
+    """A laid-out rule's fields in writer order: an int for each `u8` and
+    `u32` (read signed), a list for `ids` and `u32s`, bytes for `str`."""
+    out, at = [], 0
+    for field in RULE_LAYOUTS[tag][1]:
+        if field == 'u8':
+            out.append(payload[at])
+            at += 1
+        elif field == 'u32':
+            out.append(struct.unpack_from('<i', payload, at)[0])
+            at += 4
+        else:
+            n = struct.unpack_from('<I', payload, at)[0]
+            if field == 'str':
+                out.append(bytes(payload[at + 4:at + 4 + n]))
+                at += 4 + n
+            else:
+                out.append(list(struct.unpack_from(f'<{n}I', payload, at + 4)))
+                at += 4 + 4 * n
+    return out
+
+
+# The limits the admiral editor enforces on each rule's fields: its OK runs
+# every rule's validator (vtable slot 6) and saves nothing while one fails
+# (0x5A4B40, 0x4937A2). A value a menu cannot produce is refused too. Whose
+# planets and ships a rule names is left to the engine.
+RULE_RANK = range(10)                   # "Rank must be between 0 and 9"
+RULE_PERCENT = range(101)
+UNSET = -1                              # a number not yet entered
+POINT_EPSILON = 1e-7                    # 0x78580C
+SHIP_CLASSES = range(6)                 # Shuttle to Battleship, 0x5B308D
+INTERCEPT_MODES = range(3)              # single, any, single of a class
+TRANSPORT_FIRST = range(1, 7)           # STPF's six choices, 0x819B0C
+SPREAD_TO = range(3)                    # SPTS: target, source, destination
+RETREAT_CONDITIONS = range(1, 9)        # RTCN, 0x7863A8; 0 is unset
+RETREAT_SHIP_CONDITIONS = (4, 8)        # all the menu offers single ships
+RETREAT_PERCENT = 4                     # ship-condition, a percentage
+RALLY_ABSOLUTE, RALLY_PERCENT = 1, 2    # RZPT's wait-until modes
+# An optional rule's validator, while it is ticked, wants its main rule.
+RULE_NEEDS = {b'RECQ': b'ATPL', b'LSSL': b'STLS', b'WLSL': b'STLS',
+              b'SPTS': b'TRSM', b'STPF': b'TRSM', b'TMMR': b'TRSM',
+              b'TMSC': b'TRSM', b'WUFL': b'TRSM'}
+RULE_NAMES = {b'ATPL': 'Attack Planets', b'STLS': 'Set Lead-Ship',
+              b'TRSM': 'Transport Stationed Military'}
+
+
+def _flag(v):
+    return v in (0, 1)
+
+
+def _point_unset(values):
+    floats = struct.unpack('<6f', struct.pack('<6i', *values))
+    return all(abs(c) <= POINT_EPSILON for c in floats[:3])
+
+
+def _place_refusal(values, ids, arbitrary):
+    """RLYP's, RZPT's and SCRG's place: a point picked in space, or one planet
+    or sun."""
+    if not _flag(arbitrary):
+        return 'its point-or-object switch is neither'
+    if arbitrary and _point_unset(values):
+        return 'it has no point picked'
+    if not arbitrary and not ids:
+        return 'it names no planet or sun'
+    return ''
+
+
+def rule_value_refusal(tag, fields):
+    """Why the admiral editor would not save a rule with these fields, or ''."""
+    f = fields
+    if tag in (b'ATPL', b'ATSH', b'DFPL', b'SCSP', b'STLS') and not f[0]:
+        return 'it names no target'
+    if tag == b'ASAD':
+        if not _flag(f[2]):
+            return 'its all-planets switch is neither'
+        if not f[2] and not f[1]:
+            return 'it names no planet'
+    elif tag == b'ASFL':
+        if not _flag(f[3]):
+            return 'its new-fleet switch is neither'
+        if f[3] and not f[2]:
+            return 'its new fleet has no name'
+        if not f[3] and not f[1]:
+            return 'it names no fleet'
+    elif tag == b'ICSH':
+        if f[0] < 0:
+            return 'it has no range'
+        if f[1] not in INTERCEPT_MODES or f[2] not in SHIP_CLASSES:
+            return 'its mode or ship class is not one the editor offers'
+    elif tag == b'MASH':
+        if f[2] not in RULE_RANK:
+            return 'its rank is not between 0 and 9'
+        if not (_flag(f[3]) and _flag(f[4]) and _flag(f[5])):
+            return 'a switch is neither of its two choices'
+        if not f[5] and not f[1]:
+            return 'it names no planet'
+    elif tag in (b'RLYP', b'RZPT', b'SCRG'):
+        why = _place_refusal(f[:6], f[6], f[7])
+        if why:
+            return why
+        if tag == b'RZPT':
+            mode, value = f[8], f[9]
+            if mode not in (RALLY_ABSOLUTE, RALLY_PERCENT):
+                return 'its wait-until mode is not one the editor offers'
+            if mode == RALLY_ABSOLUTE and value == UNSET:
+                return 'it has no number of ships'
+            if mode == RALLY_PERCENT and value not in RULE_PERCENT:
+                return 'its percentage is not between 0 and 100'
+        if tag == b'SCRG' and f[8] < 0:
+            return 'it has no range'
+    elif tag == b'RTCN':
+        ids, to_yard, who, cond, value = f
+        if not _flag(to_yard) or not _flag(who):
+            return 'a switch is neither of its two choices'
+        if not to_yard and not ids:
+            return 'it names no place to retreat to'
+        if cond not in RETREAT_CONDITIONS:
+            return 'it has no condition'
+        if who == 0 and cond not in RETREAT_SHIP_CONDITIONS:
+            return 'its condition is not one for individual ships'
+        if cond == RETREAT_PERCENT and value not in RULE_PERCENT:
+            return 'its percentage is not between 0 and 100'
+        if cond > RETREAT_PERCENT and value == UNSET:
+            return 'it has no value'
+    elif tag == b'SPTS':
+        if f[0] not in SPREAD_TO or not _flag(f[1]):
+            return 'a choice is not one the editor offers'
+    elif tag == b'STPF':
+        if f[0] not in TRANSPORT_FIRST:
+            return 'its choice is not one the editor offers'
+    elif tag == b'TMMR':
+        if f[0] not in RULE_RANK:
+            return 'its rank is not between 0 and 9'
+        if not _flag(f[1]):
+            return 'its at-least-or-most switch is neither'
+    elif tag == b'TMSC':
+        if not _flag(f[1]):
+            return 'its above-or-below switch is neither'
+    elif tag == b'TRSM':
+        if not f[0] or not f[1]:
+            return 'it names no source or no destination planet'
+        if set(f[0]) & set(f[1]):
+            return 'a planet is both its source and its destination'
+    elif tag == b'WLSL':
+        if f[0] != 0:
+            return 'its choice is not one the editor offers'
+    return ''
+
+
+def rule_needs_refusal(rules):
+    """Why a ticked optional rule lacks its main rule, or ''. `rules` is
+    [(tag, ticked, fields)] for one admiral."""
+    tags = {tag for tag, _ticked, _f in rules}
+    for tag, ticked, f in rules:
+        need = RULE_NEEDS.get(tag)
+        if tag == b'RTCN' and f[2] == 1:
+            need = b'STLS'          # the entire lead-ship cluster retreats
+        if ticked and need and need not in tags:
+            return (f"rule {tag.decode('latin1')} needs the admiral's "
+                    f"'{RULE_NAMES[need]}' rule")
+    return ''
+
+
 def admirals_of(blob, civ_oid):
     """[(objectId, whole ADML section)] of a civ in order, or None unless its
     ADMS holds exactly its count of ADML sections."""
@@ -3449,8 +3613,9 @@ def admiral_label(oid, record):
 
 def read_admiral(record):
     """(name, why) for a whole ADML section: the name as bytes and '', or None
-    and what is wrong with it. The rules are judged only as sections the
-    client knows that fit; the engine runs them."""
+    and what is wrong with it. Each rule must be one the client knows, laid
+    out as its writer lays it, with values its editor would save; the engine
+    runs them."""
     body = _sections(record, 8 + ADML_FIXED, len(record))
     if not body or len(body) != 1 or body[0][0] != b'ADDT':
         return None, 'its record is not one ADDT'
@@ -3468,15 +3633,25 @@ def read_admiral(record):
     secs = _sections(record, kind_at + 8, end)
     if secs is None or len(secs) != 2 * rules:
         return None, f'its ADDT does not hold the {rules} rule(s) it counts'
+    read = []
     for (flag, f_at, f_end), (rule, r_at, r_end) in zip(secs[::2], secs[1::2]):
         if flag != b'RULE' or f_end - f_at != RULE_FLAG:
             return None, 'a rule is not a RULE followed by its own section'
         if rule not in ADMIRAL_RULES:
             return None, f'rule {rule!r} is not one the client knows'
+        payload = record[r_at:r_end]
         why = rule_layout_refusal(rule, sp.read_header(record, r_at - 8)[1],
-                                  record[r_at:r_end])
+                                  payload)
         if why:
             return None, why
+        fields = rule_fields(rule, payload)
+        why = rule_value_refusal(rule, fields)
+        if why:
+            return None, f"rule {rule.decode('latin1')}: {why}"
+        read.append((rule, record[f_at], fields))
+    why = rule_needs_refusal(read)
+    if why:
+        return None, why
     if not name:
         return None, 'the name is empty'
     ok, why = name_acceptable(name)

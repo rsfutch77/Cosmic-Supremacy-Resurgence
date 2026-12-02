@@ -285,6 +285,88 @@ def fixtures():
           [8 + 4 + 17 + 5] * 4)
 
 
+def ids(*oids):
+    return struct.pack(f'<I{len(oids)}I', len(oids), *oids)
+
+
+def i32(*values):
+    return struct.pack(f'<{len(values)}i', *values)
+
+
+def place(point=(0.0, 0.0, 0.0), on=(), arbitrary=0):
+    """RLYP's, RZPT's and SCRG's place: a point, its reference, the object."""
+    return (struct.pack('<6f', *point, 0.0, 0.0, 0.0) + ids(*on)
+            + bytes([arbitrary]))
+
+
+def rule_values():
+    print("a rule's values are ones its editor saves")
+    tsm = (b'TRSM', 2, ids(262) + ids(265))
+    lead = (b'STLS', 0, ids(672) + i32(672) + b'\0' * 12)
+    for label, rule, why in (
+            ('MASH rank 10', (b'MASH', 2, i32(0) + ids() + i32(10, 0)
+                              + b'\1\1'), 'rank is not between 0 and 9'),
+            ('MASH specific planets naming none', (b'MASH', 2, i32(0) + ids()
+                                                   + i32(3, 0) + b'\1\0'),
+             'names no planet'),
+            ('ATPL with no target', (b'ATPL', 0, ids()), 'names no target'),
+            ('ASFL adding to no fleet', (b'ASFL', 1, i32(0, 0) + i32(0)
+                                         + b'\0'), 'names no fleet'),
+            ('ASFL a new fleet with no name', (b'ASFL', 1, i32(0, 0) + i32(0)
+                                               + b'\1'), 'has no name'),
+            ('ICSH with no range', (b'ICSH', 2, i32(-1, 1, 0)), 'no range'),
+            ('ICSH a seventh ship class', (b'ICSH', 2, i32(100, 2, 6)),
+             'not one the editor offers'),
+            ('RLYP at an unpicked point', (b'RLYP', 0, place(arbitrary=1)),
+             'no point picked'),
+            ('RZPT waiting for 101%', (b'RZPT', 0, place(on=(265,))
+                                       + i32(2, 101)), 'not between 0 and 100'),
+            ('RZPT waiting for an unset count', (b'RZPT', 0, place(on=(265,))
+                                                 + i32(1, -1)), 'no number'),
+            ('SCRG with no range', (b'SCRG', 0, place(on=(263,)) + i32(-1)),
+             'no range'),
+            ('RTCN with no condition', (b'RTCN', 2, ids(261) + b'\0'
+                                        + i32(0, 0, -1)), 'no condition'),
+            ('RTCN single ships on bombing-firepower',
+             (b'RTCN', 2, ids(261) + b'\0' + i32(0, 5, 10)),
+             'not one for individual ships'),
+            ('STPF choice 7', (b'STPF', 0, i32(7)), 'not one the editor'),
+            ('TMMR rank -1', (b'TMMR', 1, i32(-1, 0)), 'not between 0 and 9'),
+            ('TRSM with a planet as source and destination',
+             (b'TRSM', 2, ids(262) + ids(262)), 'both its source'),
+            ('WLSL choice 1', (b'WLSL', 0, i32(1)), 'not one the editor')):
+        rules = (rule, tsm) if rule[0] in mo.RULE_NEEDS else (rule,)
+        check(f'{label} is refused',
+              why in mo.read_admiral(adml(230, b'a1', rules=rules))[1])
+    for label, rules, why in (
+            ('RECQ without Attack Planets', ((b'RECQ', 0, b''),),
+             "'Attack Planets' rule"),
+            ('WUFL without Transport Stationed Military', ((b'WUFL', 0, b''),),
+             "'Transport Stationed Military' rule"),
+            ('LSSL without Set Lead-Ship', ((b'LSSL', 0, b''),),
+             "'Set Lead-Ship' rule"),
+            ('RTCN retreating the lead-ship cluster without one',
+             ((b'RTCN', 2, ids() + b'\1' + i32(1, 1, -1)),),
+             "'Set Lead-Ship' rule")):
+        check(f'{label} is refused',
+              why in mo.read_admiral(adml(230, b'a1', rules=rules))[1])
+    unticked = adml(230, b'a1', rules=((b'LSSL', 0, b''),)).replace(
+        sp.build_section(b'RULE', 0, b'\1'), sp.build_section(b'RULE', 0, b'\0'))
+    check('    unticked, an optional rule needs nothing',
+          mo.read_admiral(unticked), (b'a1', ''))
+    for label, rules in (
+            ('LSSL and WLSL with Set Lead-Ship', ((b'LSSL', 0, b''),
+                                                  (b'WLSL', 0, i32(0)), lead)),
+            ('RTCN retreating the cluster with one',
+             ((b'RTCN', 2, ids() + b'\1' + i32(1, 4, 50)), lead)),
+            ('RZPT at an absolute count of 5', ((b'RZPT', 0, place(
+                on=(265,)) + i32(1, 5)),)),
+            ('ICSH single Battleships within 1000', ((b'ICSH', 2,
+                                                      i32(1000, 2, 5)),))):
+        check(f'{label} is read',
+              mo.read_admiral(adml(230, b'a1', rules=rules)), (b'a1', ''))
+
+
 def admirals():
     base = load('g_base')
     ship = min(s for s, (o, _d) in mo.ship_index(base).items() if o == ME)
@@ -339,6 +421,9 @@ def admirals():
              'rule MASH is cut short'),
             ('a rule with bytes past its fields', adml(230, b'a1', rules=(
                 (b'FSHP', 0, b'\0'),)), 'rule FSHP holds 1 byte(s) past'),
+            ('a rank its editor refuses', adml(230, b'a1', rules=(
+                (b'MASH', 2, i32(0) + ids() + i32(10, 0) + b'\1\1'),)),
+             'rule MASH: its rank is not between 0 and 9'),
             ('an empty name', adml(230, b''), 'the name is empty')):
         sub = with_admirals(held, ME, [record, adml(232, b'a2')])
         out, notes = merged(held, ('DemoPlayer', sub))
@@ -350,17 +435,17 @@ def admirals():
          'u32s': struct.pack('<II', 1, 7), 'str': struct.pack('<I', 2) + b'ab'}[f]
         for f in fields)) for tag, (version, fields) in sorted(
             mo.RULE_LAYOUTS.items()))
-    check('every one of the 24 rules laid out as its writer writes it is read',
-          (len(every), mo.read_admiral(adml(230, b'a1', rules=every))),
-          (24, (b'a1', '')))
+    check('every one of the 24 rules laid out as its writer writes it fits',
+          [mo.rule_layout_refusal(t, v, p) for t, v, p in every], [''] * 24)
     records = [r for p in glob_fixtures() for b in [sp.load_any(p)]
                for o in mo.icv.owner_records(b)
                for _oid, r in mo.admirals_of(b, o['oid']) or []]
-    check('    and the client wrote all 24 in the captures, each fitting its '
-          'layout (ar1, ar2)',
+    check('    and the client wrote all 24 in the captures, each read with '
+          'values its editor saves (ar1, ar2)',
           (sorted({t for r in records for t in rule_tags(r)}),
            {mo.read_admiral(r)[1] for r in records}),
           (sorted(mo.RULE_LAYOUTS), {''}))
+    rule_values()
     out, notes = merged(base, ('DemoPlayer', with_admirals(
         base, THEM, [adml(230, b'x')])))
     check("another civ's admirals are refused as theirs",

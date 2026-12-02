@@ -3609,12 +3609,62 @@ layout read off the client above held.
   again among its raw `u32` values. `STLS`'s four `u32`s after its id are another id and three
   floats, which read as a position.
 
-- [ ] **What each admiral rule's fields mean.** The layouts are confirmed (above), but most
+- [x] **What each admiral rule's fields mean.** The layouts are confirmed (above), but most
   fields are named only by their type. Done when each rule's fields are matched to the editor's
   choices, one choice changed at a time, and any value the merge should bound is bounded.
-  Left for a future milestone (Robert, 25 November 2026): the merge already refuses a
-  rule at another version, cut short or with bytes past its fields, and bounding the
-  values is order legality, which stays open on purpose.
+  Left for a future milestone (Robert, 25 November 2026), and taken up in v1.0.
+
+  **Matched from the code** (2 December 2026). Each rule class's vtable holds its sentence
+  builder (slot 3), its link-click handler (4), writer (5) and validator (6); the reader is a
+  separate factory. The sentence names each choice as a clickable link, the click handler
+  shows which field each link edits and the menu values it writes, and the validator says
+  which link is wrong ("CL3|..." is link 3). The choice tables were read from the client
+  (`0x819B0C`, `0x819B28`, `0x819B04`, `0x7863A8`). Every captured rule in `ar1` and `ar2`
+  reads as the choices made in the editor. Fields in writer order; a design id of 0 is "any
+  ship-design", and -1 is a number not yet entered.
+
+  | Rule | Editor's sentence | Fields |
+  |---|---|---|
+  | `ASAD` | Assign ships of [design] produced on [planets] to this Admiral | design; own planets; 1 = all of my planets, 0 = the list |
+  | `ASFL` | Add ships of [design] to [existing fleet / a new fleet named] [fleet or name] if at same location | design; fleet; new fleet's name; 1 = new fleet, 0 = existing. The rule sets 0 and the fleet once it has made it |
+  | `ATPL` | Attack [planets] | hostile planets |
+  | `ATSH` | Attack [ships] | hostile ships or fleets; a copy of their ids, kept to follow a target into a fleet |
+  | `DFPL` | Defend [planets] | own planets |
+  | `FSHP` | Don't follow ships to hostile planet | none |
+  | `ICSH` | Intercept [single hostile ships only / any hostile ship or fleet / single hostile ships of class] within [n units] | range; mode 0, 1 or 2; class 0 Shuttle to 5 Battleship, used in mode 2 |
+  | `LSSL` | Make sure speed of Lead-Ship is reduced to that of the slowest ship within lead ship-cluster | none |
+  | `MASH` | [Fully / Sufficiently] man ships of [design] in orbit of [planets] with Stationed Military, if rank level is [at least / at most] [rank] | design; own planets; rank; 0 at least, 1 at most; 1 all of my planets, 0 the list; 0 Fully, 1 Sufficiently |
+  | `RECQ` | Re-conquer planets of your 'attack planets' list, if they were lost | none |
+  | `RLYP` | Set rally point [place] | point x, y, z and its reference planet's x, y, z, as floats (the angles and distance are worked out again from them); one planet or sun; 1 = the point, 0 = the planet or sun |
+  | `RTCN` | Retreat [individual ships / entire lead-ship-cluster] to [place / nearest friendly planet with a shipyard] when [condition] is lower than [value] | one planet, sun, ship or fleet; 1 = nearest shipyard; 0 individual ships, 1 the cluster; condition 1 to 8 (`0x7863A8`); a percentage for 4, a number for 5 to 8 |
+  | `RZPT` | Set rally point [place], and wait until [n] ships / [n%] of the assigned ships reached this rally point | as `RLYP`; 1 a number of ships, 2 a percentage; n |
+  | `SCRG` | Scout all solar-systems within [n units] of [place] | as `RLYP`; range |
+  | `SCSP` | Scout [suns] | suns |
+  | `SPTS` | Make sure one Transport Ship is sent to a [target / source / destination] - then, [hold position / begin to double up] | 0 to 2; 1 = double up |
+  | `STLS` | Set [ship or fleet] as lead-ship, and make all other ships follow it | the lead; its id again; its last known x, y, z as floats, which `WLSL` uses to pick the next |
+  | `STPF` | Transport to [choice] first | 1 to 6: lowest population-count, lowest stationed-military count, lowest population percentage, closest not at its population limit, closest, lowest military to population ratio |
+  | `TMMR` | Only transport Stationed Military with a rank of [at least / at most] [rank] | rank; 0 at least, 1 at most |
+  | `TMSC` | Do not transport to planets with a Stationed Military count [above / below] [n] | n; 0 above, 1 below |
+  | `TRSM` | Transport Stationed Military from [planets] to [planets] | own source planets; destination planets |
+  | `TSCQ` | When conquering transfer [n] Stationed Military to the planet | n |
+  | `WLSL` | When lead-ship is lost, automatically [pick closest ship to last known position] as new lead-ship | 0, the one choice |
+  | `WUFL` | Wait until Transport Ship is fully manned | none |
+
+  **Bounded** (2 December 2026). The editor's OK runs every rule's validator and saves
+  nothing while one fails (`0x5A4B40`, `0x4937A2`), so the merge refuses what it would refuse
+  (`rule_value_refusal`, `rule_needs_refusal`):
+  - a list the rule needs is empty, or `TRSM` names a planet as both source and destination;
+  - a rank outside 0 to 9, a percentage outside 0 to 100, a range or count not entered;
+  - a point in space never picked;
+  - `RTCN` with no condition, or one the menu does not offer individual ships (only 4 and 8);
+  - any value a menu cannot write (an unknown choice, class or switch);
+  - a ticked optional rule without its main rule (`RECQ` without `ATPL`; `LSSL`, `WLSL` and a
+    cluster `RTCN` without `STLS`; `SPTS`, `STPF`, `TMMR`, `TMSC` and `WUFL` without `TRSM`).
+  Whose planets and ships a rule names, and `STPF`'s choices 1, 3 and 4 being offered only
+  in galaxies numbered below 150, depend on the game's state, and the engine judges them.
+  Every admiral in the saves on disk passes (13 distinct, in 22,049 readable saves, holding
+  all 24 rules; no player has made one yet), and `test_admirals_diplomacy_merge.py` covers each
+  refusal.
 
 **Measured in one Single Player session on 27 and 28 October 2026
 (`server/tests/fixtures/diplomacy`):** diplomacy on `control_fork_played.dat` written with
