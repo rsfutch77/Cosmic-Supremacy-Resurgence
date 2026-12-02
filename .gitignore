@@ -53,6 +53,7 @@ release/.venv-build/
 release/data/
 # the Google OAuth client's secret, which build.ps1 bundles into the launcher
 release/google_client.json
+release/virustotal_key.txt
 # the game's own UI art, extracted from the client EXE by release/extract_ui_art.py
 release/webui/art/
 # the mobile design's images, built from the client EXE by mobile/build_art.py

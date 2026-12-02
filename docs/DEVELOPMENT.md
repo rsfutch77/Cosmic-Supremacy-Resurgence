@@ -230,25 +230,38 @@ and merge `main` in first if it is not.
 1. Set `version` in `release/manifest.json` and write
    `release/RELEASE_NOTES_v<version>.md`.
 2. Merge the version branch into `main` with `--no-ff` and tag the merge
-   `v<version>`. Push neither yet.
+   `v<version>`. Push neither yet. Then copy what git does not carry from the
+   version branch's worktree into the main checkout: `git status --ignored`
+   there lists it. Keys and secrets (`release/google_client.json`,
+   `release/virustotal_key.txt`) and anything edited under
+   `docs/verification/private/` are the ones that matter; build output, venvs
+   and logs are not.
 3. Build from a clean checkout of the tag, signed: `az login`, set
    `CS_SIGN_AS_ENDPOINT`, `CS_SIGN_AS_ACCOUNT`, `CS_SIGN_AS_PROFILE` and
    `CS_SIGN_AS_DLIB`, then `build.ps1 -Version <version> -Clean`. The
    launcher's title line names the commit; one ending in `+` was built from a
    dirty tree.
 4. Read the signatures back with `Get-AuthenticodeSignature`.
-5. Run `release\tests\run_all.ps1`, all green.
+5. Run `release\tests\run_all.ps1`, all green, from the main checkout at the
+   tag: the clean checkout has no `server\.venv`.
 6. Run the staged launcher, click through every visible mode, and confirm
-   `data/` is created next to the launcher and both logs appear.
-7. Work through `docs/verification/5 - Release_Checklist.md`.
+   `data/` is created next to the launcher and both logs appear, with no
+   `window:` traceback in `launcher.log`.
+7. Work through `docs/verification/5 - Release_Checklist.md`. For REL-4,
+   `release\vt_scan.py <zip>` sends the zip and each exe to VirusTotal; it
+   publishes them, so it runs only on a build about to be released. Microsoft
+   Defender gets a submission only when a detection is reported.
 8. Push `main` and the tag, then `gh release create` as `build.ps1` prints
    it. The tag has to exist first: given a tag that does not, `gh` creates it
    on the default branch's head.
-9. Ask, as two questions since they are not linked, whether to post a news
-   item on the home page (a file in `site/news/`, `site/README.md`) and
-   whether to change the launcher's news panel
-   (`site/overrides/launcher_news.json`: `title`, `date`, `text`, `image`; no
-   title and no text shows none). Then update
+9. Draft a news item for the home page (a file in `site/news/`,
+   `site/README.md`) and the launcher's news panel
+   (`site/overrides/launcher_news.json`: `title` up to 60 characters, `date`,
+   `text` up to 400, `image` a 200 by 200 square; no title and no text shows
+   none), and show both before they go live: the site staged and served by
+   `site/serve.py`, and the panel in the staged launcher started with
+   `CS_LAUNCHER_NEWS` set to that preview's `launcher_news.json`, with a
+   screenshot. Then update
    `site/overrides/download_client.php.html` with the file name, size, date
    and SHA-256, and stage and deploy the site (`site/README.md`), which
    publishes all three.
