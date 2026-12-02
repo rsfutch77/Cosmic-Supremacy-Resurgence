@@ -81,7 +81,7 @@ anyway**. On Windows 11 there is no need to turn off Smart App Control.
 
 ## Verifying the download
 
-    SHA-256  (filled in after the build)
+    SHA-256  be0f0632abb29c4d65c0090144b7f96933bf128ebf3e3fe711c6de2a8f8b6f0b
 
     Get-FileHash CosmicSupremacy-Resurgence-v0.9.0.zip -Algorithm SHA256
 

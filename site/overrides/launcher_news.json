@@ -1,6 +1,6 @@
 {
-  "title": "v0.8: scans and wormholes work in multiplayer",
-  "date": "2026-11-25",
-  "text": "Scans now last into the next turn, and ships travel through connected wormholes. Update to v0.8.0 from the launcher so your scans work: an older launcher still plays, but its scans are undone. Galaxy One starts Saturday 28 November at noon Mountain time (19:00 UTC), and everyone who joins before then starts on the same turn.",
-  "image": "images/News_wormhole.png"
+  "title": "v0.9: bots answer treaties, and accessibility",
+  "date": "2026-12-01",
+  "text": "Computer empires now answer treaties: they accept an alliance, a peace or sharing both ways when nothing is paid, and decline a trade. The launcher works from the keyboard and with a screen reader, and eight bugs from the original game's list are fixed. Update to v0.9.0 from the launcher; an older launcher still plays.",
+  "image": "images/News_empires.png"
 }
