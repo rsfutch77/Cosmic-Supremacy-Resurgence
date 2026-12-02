@@ -6,7 +6,10 @@ it reads the uploads still pending, and when there are any and no summary went
 out in the last day, it sends the operator one summary naming them, oldest
 first. A summary that fails to send is tried at the next look.
 
-The decision is made with `dev_tools/arms_tool.py`. Players are told nothing:
+Each upload is named by its id, galaxy and empire, as `arms_tool.py list`
+shows it. The operator pastes the ones to approve into a Claude Code session,
+which shows each image (`arms_tool.py show`) and approves them with
+`arms_tool.py approve`. Players are told nothing:
 an owner sees their own upload while it waits, other players see it once it is
 approved, and a refused one is shown to nobody.
 
@@ -40,13 +43,19 @@ def summary(rows) -> dict:
                   if r.get('uploaded_at') is not None), default=None)
     n = len(ids)
     what = 'coat of arms waits' if n == 1 else 'coats of arms wait'
+    each = '; '.join(f'{label(r)} since {when(r.get("uploaded_at"))}'
+                     for r in rows)
     return {
         'count': n, 'ids': ids, 'oldest_at': oldest,
-        'message': (f'{n} {what} for approval: id{"s" if n > 1 else ""} '
-                    f'{", ".join(str(i) for i in ids)}, the oldest since '
-                    f'{when(oldest)}. Decide with server/dev_tools/'
-                    f'arms_tool.py.'),
+        'message': (f'{n} {what} for approval: {each}. Paste the ones to '
+                    f'approve into Claude Code in the resurgence folder.'),
     }
+
+
+def label(rec) -> str:
+    """'6 galaxy-one/tmog66': an upload's id, its galaxy and its empire."""
+    return (f'{rec.get("id")} {rec.get("galaxy") or "?"}/'
+            f'{rec.get("civ") or "?"}')
 
 
 def check(pending, last_sent, mark_sent, send=None, now=None,

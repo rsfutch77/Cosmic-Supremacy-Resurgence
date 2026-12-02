@@ -3838,7 +3838,7 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   The operator page counts against the same voters (`test_end_vote.py`). Live since the
   referee was restaged on 28 November 2026 (9ae0157), whose tick calls `end_vote.check`.
 
-- [ ] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
+- [x] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
   (Singleplayer UI Checklist, section K). A fair trade is hard to judge, so a bot refuses any
   treaty that trades credits, resources, planets or technology, and accepts an alliance or
   shared line of sight (Robert, 26 November 2026). The bot answers through the client's own
@@ -3859,8 +3859,8 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   sharing and line of sight between allies accepted and merged Binding, a metal trade and an
   alliance paying credits declined. Section K's note and rows K7 to K9 say what BadGuy answers.
   Live since the referee was restaged from v0.9.0 on 2 December 2026 (c9a1341), which no longer
-  holds the bots' answers back. Left: one proposal of each from a human, in Single Player and to
-  a bot civ on the sandbox.
+  holds the bots' answers back. Seen working from a human's proposals (Robert, 2 December
+  2026).
 
 - [x] **A coat of arms cannot be changed after the empire is named.** A known issue in the
   v0.7.2 to v0.8.2 release notes. Done when a player can pick new arms in a galaxy where their
@@ -3890,11 +3890,14 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   the last clause of the done-when is dropped.
   **Built** (2 December 2026): the referee worker calls `arms_notice.ArmsSummary` once a pass.
   At most once an hour it reads the pending uploads, and when any wait and no summary went out
-  in the last day it writes one WARNING entry to the project's `arms` log naming their ids and
-  the oldest upload's date, and records the time in `<prefix>_arms_meta/summary`; a send that
+  in the last day it writes one WARNING entry to the project's `arms` log naming each by id,
+  galaxy and empire as `arms_tool.py list` does (`6 galaxy-one/tmog66`) with its upload date, and records the time in `<prefix>_arms_meta/summary`; a send that
   fails is tried at the next look (`test_arms_notice.py`). `end_vote.write_warning` writes both
   logs. The Community Guidelines page says what a coat of arms may not show, and that each is
   checked by hand before other players see it. The Cloud Monitoring policy "Coats of arms wait
-  for approval" emails the Operator email channel on the `arms` log (2 December 2026);
+  for approval" emails the Operator email channel on the `arms` log (2 December 2026), with the
+  summary in its `waiting` label. The email is a reminder (Robert, 2 December 2026): the
+  operator pastes the uploads to approve into Claude Code, which shows each image with
+  `arms_tool.py show` and approves them with `arms_tool.py approve`;
   `cs-referee` already writes logs for the end vote. A test entry was written to the log the
   same day. Left: the site deployed; the referee restaged.

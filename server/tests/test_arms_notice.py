@@ -57,8 +57,10 @@ class Meta:
                                  now=now, log=lambda line: None)
 
 
-ROWS = [{'id': 5, 'uploaded_at': T0 - 3 * DAY},
-        {'id': 2, 'uploaded_at': T0 - 20 * DAY},
+ROWS = [{'id': 5, 'galaxy': 'galaxy-one', 'civ': 'tmog66',
+         'uploaded_at': T0 - 3 * DAY},
+        {'id': 2, 'galaxy': 'sandbox', 'civ': 'Elder Race',
+         'uploaded_at': T0 - 20 * DAY},
         {'id': 3, 'uploaded_at': T0 - 10 * DAY}]
 
 
@@ -73,7 +75,11 @@ def test_check():
     check('it names every id, oldest first', s['ids'] == [2, 3, 5])
     check('it dates the oldest upload', s['oldest_at'] == T0 - 20 * DAY
           and arms_notice.when(T0 - 20 * DAY) in s['message'])
-    check('it names the tool to decide with', 'arms_tool.py' in s['message'])
+    check('it names each by id, galaxy and empire',
+          '2 sandbox/Elder Race since ' in s['message']
+          and '5 galaxy-one/tmog66 since ' in s['message'])
+    check('    and a missing galaxy or empire as ?', '3 ?/? since ' in s['message'])
+    check('it says where to paste them', 'Claude Code' in s['message'])
     check('within the day it holds', m.run(T0 + DAY - 1) == 'held'
           and len(m.sent) == 1)
     check('a day later it sends again', m.run(T0 + DAY) == 'sent'
@@ -89,7 +95,7 @@ def test_check():
 
     one = arms_notice.summary([{'id': 7, 'uploaded_at': T0}])
     check('one upload reads singular',
-          one['message'].startswith('1 coat of arms waits for approval: id 7'))
+          one['message'].startswith('1 coat of arms waits for approval: 7 '))
 
 
 class Store:
