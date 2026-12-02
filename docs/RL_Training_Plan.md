@@ -1654,12 +1654,35 @@ build or extend:
     beats `m14c` by two standard errors on held out drawn or client galaxies, paired by
     galaxy and pooled over seeds, or wins their head to head with seats swapped by two
     standard errors. An iteration may take at most 15% longer than m13's.
+  - **As built** (`sim/galmap.py`, `train --map`). The grid sits round the galaxy's centre,
+    not the civ's home: the convolutions and the average read the same wherever the galaxy
+    sits, and a grid round home would need 28 by 12 by 28 cells of 60 to hold every
+    measured galaxy (spans up to 823 by 339 by 858) from every home; the civ's own planes say
+    where home is. Cells are 90 units, 10 by 4 by 10: neighbouring suns, 115 to 200 apart,
+    then mostly sit in neighbouring cells, where at 60 they sat two or three apart and a
+    3 by 3 by 3 kernel saw one system. Nine planes: own citizens (log), soldiers, warships
+    and bombers, colony ships; rivals' last-seen citizens and the ships last seen in their
+    orbits, each halving every 50 turns since the sighting; unowned planets' summed rates;
+    explored suns; unexplored suns. A war option reads the second layer averaged over the
+    cells of that rival's planets the civ has seen, a mission option its planet's cell, and
+    peace and guard read zeros. `m14c` runs without `--map`; the map's weights come from a
+    generator of their own, so both draw the same games
+  - **Its cost.** Layer one adds only the occupied cells, 50 to 100 of 400, into their
+    neighbours; layer two reads 27 shifted views of the padded grid; the update reads 32
+    decisions' maps together in single precision. While the Carcassonne training held 11 of
+    the 20 cores, the map took 0.3 seconds of a 70 second game and added 1.0 ms a decision
+    to the update, about 35 seconds an iteration, 17% of m13's 209; the update without it
+    took 0.6 ms a decision. `m14` and `m14c` side by side measure it on equal terms
   - If the grid loses, the next try reads planets as a list instead: a row per planet
     (position from home, owner, citizens, ships seen, age), pooled by attention, which
     keeps exact distances
-  - [ ] Check whether the client's galaxy map shows every star before the map draws
-        unexplored suns
-  - [ ] Build the encoder and the convolution branch; time it per decision on a check game,
-        replay the three m13 best assessments unchanged, and test the gradient
+  - [x] Check whether the client's galaxy map shows every star before the map draws
+        unexplored suns. It does: the manual's FAQ has the radar list every sun by
+        distance, with an "Unexplored Systems" tickbox to hide the explored ones
+  - [x] Build the encoder and the convolution branch; time it per decision on a check game,
+        replay the three m13 best assessments unchanged, and test the gradient. The layers
+        match a plain convolution, every weight's gradient matches finite differences, and
+        single precision matches double to 1e-4 (`sim/tests/test_galmap.py`). The three m13
+        bests replay their 1662 games unchanged, and again with a zero-weighted map
   - [ ] Train `m14` and `m14c` against the winner of the heuristic round, then assess
         both and play them head to head

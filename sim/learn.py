@@ -67,6 +67,7 @@ import numpy as np
 from . import combat
 from . import fog
 from . import galaxies
+from . import galmap
 from . import reward as rw
 from . import strategy as sg
 from . import sweep
@@ -111,6 +112,7 @@ TABLE_TOOLS = {'recruit': (RECRUIT, 'recruit', sg.RECRUIT, 100),
                'science': (SCIENCE_SHARE, 'science_share', sg.SCIENCE_SHARE, 1)}
 TIE = 1e-9                          # tool scores this close are one score, and play takes the table's
 WARMUP = 5                          # iterations a run started from a saved net trains the coach alone
+MAP_BATCH = 32                      # decisions whose maps the update reads together
 
 # Opponents the strategist never trains against, for judging it fairly.
 HELD_OUT = {
@@ -284,8 +286,12 @@ def new_net(rng, d, hidden, out_scale=0.1):
             'w2': rng.normal(0, out_scale / math.sqrt(hidden), hidden), 'b2': np.zeros(1)}
 
 
-def forward(net, x):
-    h = np.tanh(x @ net['W1'].T + net['b1'])
+def forward(net, x, extra=None):
+    """`extra` is what a map adds to the hidden layer's input, after the rest."""
+    pre = x @ net['W1'].T + net['b1']
+    if extra is not None:
+        pre = pre + extra
+    h = np.tanh(pre)
     return h @ net['w2'] + net['b2'][0], h
 
 
@@ -301,8 +307,9 @@ class Strategist:
     def __init__(self, net, civ, rng=None, sample=False, record=False):
         self.net, self.player = net, sg.Player(civ)
         self.rng, self.sample, self.record = rng or np.random.default_rng(0), sample, record
-        self.steps = []             # per decision: [(head, X, chosen, logp)], turn
+        self.steps = []             # per decision: [(head, X, chosen, logp)], turn, the map or None
         self.decided = None         # the turn of the last decision
+        self.corner = None          # the map grid's corner, for a net with a map
 
     def act(self, g):
         if g.turn % STRATEGY_EVERY == 0 or self.decided is None:
@@ -316,6 +323,12 @@ class Strategist:
             return
         s = state_row(g, pl)
         chosen, rows = {}, []
+        mp = cache = None
+        if galmap.has_map(self.net):
+            if self.corner is None:
+                self.corner = galmap.frame(g)
+            mp = galmap.encode(g, pl, self.corner)
+            cache = galmap.forward(self.net, [mp])
         for head in HEADS:
             if head == 'mission' and pl.wave_out(g):
                 # A wave out keeps its target until the planet falls or the
@@ -324,7 +337,13 @@ class Strategist:
                 continue
             opts = options(g, pl, head, chosen.get('war'), chosen.get('posture'))
             x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts)])
-            z = forward(self.net, x)[0]
+            extra = None
+            if cache is not None:
+                cells = galmap.option_cells(g, pl, head, opts, self.corner)
+                if cells is not None:
+                    mp['targets'][head] = cells
+                extra = galmap.extra(self.net, cache, 0, cells)
+            z = forward(self.net, x, extra)[0]
             p = softmax(z)
             # a tool's choices alike but for zero-weighted features score alike only to rounding
             top = z >= z.max() - TIE if head in TOOL_HEADS else z
@@ -343,7 +362,7 @@ class Strategist:
         b = chosen['builds']
         pl.builds = {} if b is None else dict.fromkeys(sg.POSTURES, sg.BUILDS[b])
         if self.record:
-            self.steps.append((rows, g.turn))
+            self.steps.append((rows, g.turn, mp))
 
 
 # -- the coach ------------------------------------------------------------------
@@ -510,7 +529,34 @@ def grads_policy(net, x, k, adv, old_logp, clip, ent):
     head's choice, to be ascended. Returns (grads, entropy, kl, clipped): kl
     estimates how far the choice's probability has moved since it was drawn,
     (ratio - 1) - log ratio, and clipped says the clip bound it."""
-    z, h = forward(net, x)
+    return _policy(net, x, k, adv, old_logp, clip, ent)[:4]
+
+
+def grads_mapped(net, decisions, clip, ent):
+    """grads_policy summed over the heads of decisions made with a map, and
+    the map's weights, the maps read together. `decisions` is [(rows, map,
+    advantage)]. Returns (grads, [(entropy, kl, clipped)] per head)."""
+    total = {k: np.zeros_like(v) for k, v in net.items()}
+    stats, d_pre = [], []
+    mps = [mp for _rows, mp, _a in decisions]
+    cache = galmap.forward(net, mps)
+    for b, (rows, mp, adv) in enumerate(decisions):
+        heads = []
+        for head, x, k, old in rows:
+            cells = mp['targets'].get(head)
+            g, e, kl, clipped, dp = _policy(net, x, k, adv, old, clip, ent, galmap.extra(net, cache, b, cells))
+            for key, v in g.items():
+                total[key] += v
+            stats.append((e, kl, clipped))
+            heads.append((dp, cells))
+        d_pre.append(heads)
+    for key, v in galmap.backward(net, mps, cache, d_pre).items():
+        total[key] += v
+    return total, stats
+
+
+def _policy(net, x, k, adv, old_logp, clip, ent, extra=None):
+    z, h = forward(net, x, extra)
     p = softmax(z)
     logp = math.log(p[k] + 1e-12)
     ratio = math.exp(logp - old_logp)
@@ -523,7 +569,7 @@ def grads_policy(net, x, k, adv, old_logp, clip, ent):
     dz += ent * (-p * (np.log(p + 1e-12) + entropy))
     dpre = (dz[:, None] * net['w2'][None, :]) * (1 - h ** 2)
     g = {'W1': dpre.T @ x, 'b1': dpre.sum(0), 'w2': dz @ h, 'b2': np.array([dz.sum()])}
-    return g, entropy, (ratio - 1) - (logp - old_logp), clipped
+    return g, entropy, (ratio - 1) - (logp - old_logp), clipped, dpre
 
 
 def coach_grads(net, x, target):
@@ -610,14 +656,16 @@ def save(out, name, net, meta):
 
 def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
           reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV, rivals=(), rival_share=0.3,
-          heuristics=(), heuristic_share=0.25, init=None, warmup=WARMUP):
+          heuristics=(), heuristic_share=0.25, init=None, warmup=WARMUP, use_map=False):
     """Train RUN for `iterations`, appending a row a iteration to its
     curve.jsonl. `progress(done, total)` hears of each game finished. Games
     run `turns` on drawn galaxies of `suns` per civ, scored by `reward`,
     `rival_share` of seats go to the saved models `rivals`, and
     `heuristic_share` of the rest to the named `heuristics`. With `init` the
     strategist starts from that saved net and only the coach learns for the
-    first `warmup` iterations."""
+    first `warmup` iterations. `use_map` gives the strategist a map of the
+    galaxy (sim/galmap.py) if it has none, drawn from its own generator so a
+    run with a map plays the same games as one without."""
     met = [load(path) for path in rivals]
     from . import heuristic
     unknown = [h for h in heuristics if h not in HEURISTICS and h not in heuristic.PRESETS]
@@ -632,6 +680,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
     net = new_net(rng, WIDTH, HIDDEN)
     if init:
         net = load(init)
+    if use_map and not galmap.has_map(net):
+        net.update(galmap.new_map(np.random.default_rng([seed, 14]), HIDDEN))
     warmup = warmup if init else 0
     coach = new_net(rng, len(COACH), COACH_HIDDEN, out_scale=1.0)
     opt, copt = Adam(net, lr), Adam(coach, COACH_LR)
@@ -642,7 +692,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 'reward': reward, 'turns': turns, 'suns': list(suns),
                 'rivals': [os.path.abspath(path) for path in rivals], 'rival_share': rival_share if rivals else 0.0,
                 'heuristics': list(heuristics), 'heuristic_share': heuristic_share if heuristics else 0.0,
-                'init': os.path.abspath(init) if init else None, 'warmup': warmup, 'stamp': code}
+                'init': os.path.abspath(init) if init else None, 'warmup': warmup,
+                'map': galmap.has_map(net), 'stamp': code}
     with open(os.path.join(out, 'settings.json'), 'w') as f:
         json.dump(settings, f, indent=1)
     curve = open(os.path.join(out, 'curve.jsonl'), 'a')
@@ -675,8 +726,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
             batch = []
             for game in games:
                 adv, ret = advantages(game, coach)
-                for (rows, _turn), a, rt, cx in zip(game['steps'], adv, ret, game['coach']):
-                    batch.append((rows, a, rt, cx))
+                for (rows, _turn, mp), a, rt, cx in zip(game['steps'], adv, ret, game['coach']):
+                    batch.append((rows, a, rt, cx, mp))
             advs = np.array([b[1] for b in batch])
             mu, sd = advs.mean(), advs.std() + 1e-8
             ent_sum = n_ent = kl_sum = n_clipped = err_sum = n_err = 0
@@ -685,22 +736,36 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 for chunk in np.array_split(order, max(1, len(batch) // 256)):
                     g_sum = {k: np.zeros_like(v) for k, v in net.items()}
                     c_sum = {k: np.zeros_like(v) for k, v in coach.items()}
+                    mapped = []
                     for j in chunk:
-                        rows, a, rt, cx = batch[j]
+                        rows, a, rt, cx, mp = batch[j]
                         a = (a - mu) / sd
-                        for _head, x, k, old in rows:
-                            g, e, kl, clipped = grads_policy(net, x, k, a, old, CLIP, ENTROPY)
-                            ent_sum += e
-                            kl_sum += kl
-                            n_clipped += clipped
-                            n_ent += 1
-                            for key in g_sum:
-                                g_sum[key] += g[key]
+                        if mp is not None and (it >= warmup or net['M'].any() or net['T'].any()):
+                            mapped.append((rows, mp, a))
+                        else:
+                            # a map whose weights into the hidden layer are zero adds nothing to read
+                            for _head, x, k, old in rows:
+                                g, e, kl, clipped = grads_policy(net, x, k, a, old, CLIP, ENTROPY)
+                                ent_sum += e
+                                kl_sum += kl
+                                n_clipped += clipped
+                                n_ent += 1
+                                for key in g:
+                                    g_sum[key] += g[key]
                         cg, err = coach_grads(coach, cx, rt)
                         err_sum += err
                         n_err += 1
                         for key in c_sum:
                             c_sum[key] += cg[key]
+                    for i in range(0, len(mapped), MAP_BATCH):
+                        g, stats = grads_mapped(net, mapped[i:i + MAP_BATCH], CLIP, ENTROPY)
+                        for key in g_sum:
+                            g_sum[key] += g[key]
+                        for e, kl, clipped in stats:
+                            ent_sum += e
+                            kl_sum += kl
+                            n_clipped += clipped
+                            n_ent += 1
                     if it >= warmup:
                         opt.step(net, {k: v / len(chunk) for k, v in g_sum.items()}, ascend=True)
                     copt.step(coach, {k: v / len(chunk) for k, v in c_sum.items()}, ascend=False)
@@ -780,13 +845,14 @@ def main(argv=None):
     t.add_argument('--init', metavar='MODEL.npz', help='a saved net to start the strategist from')
     t.add_argument('--warmup', type=int, default=WARMUP,
                    help='iterations from --init in which only the coach learns')
+    t.add_argument('--map', action='store_true', help='give the strategist a map of the galaxy, sim/galmap.py')
     args = ap.parse_args(argv)
     bar = watch.Bar(args.run, args.iterations)
     train(args.run, args.iterations, args.seed, args.lr, args.workers, args.runs,
           progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns,
           rivals=args.rival, rival_share=args.rival_share,
           heuristics=args.heuristic, heuristic_share=args.heuristic_share,
-          init=args.init, warmup=args.warmup)
+          init=args.init, warmup=args.warmup, use_map=args.map)
     bar.close()
 
 

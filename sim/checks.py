@@ -49,7 +49,7 @@ def feature_rows(games=48, seed=0):
             else:
                 suns = len(galaxies.draw(job['galaxy']).suns)
                 keys = [f'{game["civs"]} civs', 'small' if suns <= SMALL_SUNS else 'large']
-            xs = [x for rows, _turn in game['steps'] for _h, x, _k, _lp in rows]
+            xs = [x for rows, _turn, _map in game['steps'] for _h, x, _k, _lp in rows]
             for k in keys:
                 groups.setdefault(k, []).extend(xs)
     return {k: np.vstack(v) for k, v in groups.items()}
