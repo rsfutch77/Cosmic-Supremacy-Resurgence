@@ -1543,6 +1543,23 @@ def fmt_countdown(deadline: float, now: float = None) -> str:
     return f"{fmt_left(deadline - now)} left, due {fmt_due(deadline, now)}"
 
 
+def fmt_turn_length(seconds) -> str:
+    """A galaxy's turn length in words, such as "4 hours" or "1 hour 30
+    minutes", or None when the length is unknown."""
+    try:
+        seconds = int(seconds)
+    except (TypeError, ValueError):
+        return None
+    if seconds <= 0:
+        return None
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes = rest // 60
+    parts = [f"{n} {unit}{'' if n == 1 else 's'}"
+             for n, unit in ((days, "day"), (hours, "hour"), (minutes, "minute")) if n]
+    return " ".join(parts) or f"{seconds} seconds"
+
+
 def fmt_ago(seconds: float) -> str:
     """How long ago something happened, for a line that is repainted every
     second.
@@ -4524,13 +4541,16 @@ class Launcher:
         heading = notice.title(body) if notice else "Before you join the beta"
         when = f"turn {g.turn + 1}" if g.turn is not None else "its first turn"
         who = f" as {civ}" if civ else ""
+        # The turn length is the game's speed, told before joining (GAG-Mot-I5).
+        length = fmt_turn_length(getattr(g, "turn_seconds", None))
+        each = f" Each turn lasts {length}." if length else ""
         if starting(g):
-            lead = (f"You are about to join {g.name or g.id}{who}. It has not "
-                    "started yet, so your empire appears within a few "
+            lead = (f"You are about to join {g.name or g.id}{who}.{each} It "
+                    "has not started yet, so your empire appears within a few "
                     "minutes and you can set up your first turn before it "
                     "starts.")
         else:
-            lead = (f"You are about to join {g.name or g.id}{who}. New "
+            lead = (f"You are about to join {g.name or g.id}{who}.{each} New "
                     "players arrive at a turn boundary, your empire appears "
                     f"at {when}.")
         return self.view.beta_notice(heading, lead, body)
