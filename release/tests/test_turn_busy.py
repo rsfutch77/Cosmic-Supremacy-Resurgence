@@ -224,6 +224,31 @@ a.play_galaxy = played.append
 L.Launcher.on_row(a, a.games_rows[0], L.PLAY)
 check("before the deadline it plays", len(played), 2)
 
+print("\n7. the clock ticks before the first listing")
+a = app(games_rows=None)
+L.Launcher._draw_galaxies(a)
+try:
+    L.Launcher._tick_clocks(a)
+    raised = None
+except Exception as exc:                                        # noqa: BLE001
+    raised = repr(exc)
+check("the Galaxies page open with nothing listed yet raises nothing",
+      raised, None)
+a = app()
+
+
+def broken():
+    raise RuntimeError("one pass fails")
+
+
+a._watch_game_once = broken
+try:
+    L.Launcher._watch_game(a)
+except RuntimeError:
+    pass
+check("a watcher pass that fails still sets up the next",
+      a.view.timers, [(1000, a._watch_game)])
+
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))
