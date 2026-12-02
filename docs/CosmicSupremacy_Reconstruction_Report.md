@@ -3950,4 +3950,4 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   operator pastes the uploads to approve into Claude Code, which shows each image with
   `arms_tool.py show` and approves them with `arms_tool.py approve`;
   `cs-referee` already writes logs for the end vote. A test entry was written to the log the
-  same day. Left: the site deployed; the referee restaged.
+  same day. Left: the site deployed and the referee restaged, with v1.0 (Robert, 2 December 2026).
