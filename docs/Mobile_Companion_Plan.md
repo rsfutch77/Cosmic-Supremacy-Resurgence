@@ -543,7 +543,10 @@ must allow installs from an unknown source, and updates do not arrive on their o
      one warning is the missing deobfuscation file; the app has no R8.
    - [x] 0.6.1 installed from Play on the Pixel (1 December 2026). The Sandbox turn 268
      reads after Refresh: 812 credits, 34 planets, 41 ships, 648 citizens.
-   - [ ] Ship the skipped-read fix in 0.6.2.
+   - [x] 0.6.2 (versionCode 8) published to internal testers with the skipped-read fix
+     (1 December 2026); `mobile/RELEASE_NOTES_0.6.2.txt` holds its notes.
+   - [ ] 0.6.2 installed from Play on the Pixel, and a galaxy opened from the list after a
+     new turn reads that turn without Refresh.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
    - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under

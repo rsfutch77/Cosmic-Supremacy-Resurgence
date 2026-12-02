@@ -1,0 +1,5 @@
+<en-US>
+CS Companion 0.6.2 reads a new turn as soon as you open its galaxy.
+
+- A galaxy opened from the list no longer shows an earlier turn's pages until Refresh.
+</en-US>
