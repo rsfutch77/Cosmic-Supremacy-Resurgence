@@ -3883,3 +3883,18 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   the player is told while it is pending, once approved, and when refused, with the reason.
   Done when an upload reaches the operator without them looking, the guidelines say what is
   accepted, and a player learns the outcome.
+  **Decided** (Robert, 2 December 2026): a daily summary, not a notice per upload; an image
+  follows the rules for names, and may not show a real person's photo or likeness or anyone's
+  personal information; no decision time is promised; the player is told nothing more than
+  they see now (their own upload while it waits, every approved one, never a refused one). So
+  the last clause of the done-when is dropped.
+  **Built** (2 December 2026): the referee worker calls `arms_notice.ArmsSummary` once a pass.
+  At most once an hour it reads the pending uploads, and when any wait and no summary went out
+  in the last day it writes one WARNING entry to the project's `arms` log naming their ids and
+  the oldest upload's date, and records the time in `<prefix>_arms_meta/summary`; a send that
+  fails is tried at the next look (`test_arms_notice.py`). `end_vote.write_warning` writes both
+  logs. The Community Guidelines page says what a coat of arms may not show, and that each is
+  checked by hand before other players see it. The Cloud Monitoring policy "Coats of arms wait
+  for approval" emails the Operator email channel on the `arms` log (2 December 2026);
+  `cs-referee` already writes logs for the end vote. A test entry was written to the log the
+  same day. Left: the site deployed; the referee restaged.

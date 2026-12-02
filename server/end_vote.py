@@ -44,32 +44,39 @@ def tally(state, votes) -> dict:
             'majority': bool(who) and 2 * len(voted) > len(who)}
 
 
+def write_warning(project: str, log_name: str, payload: dict,
+                  labels: dict = None) -> None:
+    """Write one WARNING entry to `project`'s `log_name` log. A log-based
+    alert on that log emails the operator."""
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+    creds, _ = google.auth.default(scopes=[LOGGING_SCOPE])
+    if hasattr(creds, 'with_quota_project'):
+        creds = creds.with_quota_project(project)
+    entry = {
+        'logName': f'projects/{project}/logs/{log_name}',
+        'resource': {'type': 'global', 'labels': {'project_id': project}},
+        'severity': 'WARNING',
+        'labels': labels or {},
+        'jsonPayload': payload,
+    }
+    got = AuthorizedSession(creds).post(LOGGING_URL,
+                                        json={'entries': [entry]},
+                                        timeout=30)
+    if got.status_code != 200:
+        raise OSError(f'Cloud Logging answered {got.status_code}: '
+                      f'{got.text[:200]}')
+
+
 def cloud_sender(project: str):
     """A sender that writes the notice to `project`'s `end-vote` log."""
     def send(galaxy: str, notice: dict) -> None:
-        import google.auth
-        from google.auth.transport.requests import AuthorizedSession
-        creds, _ = google.auth.default(scopes=[LOGGING_SCOPE])
-        if hasattr(creds, 'with_quota_project'):
-            creds = creds.with_quota_project(project)
-        entry = {
-            'logName': f'projects/{project}/logs/{LOG_NAME}',
-            'resource': {'type': 'global', 'labels': {'project_id': project}},
-            'severity': 'WARNING',
-            'labels': {'galaxy': galaxy},
-            'jsonPayload': {
-                'message': (f'{galaxy}: {len(notice["voted"])} of '
-                            f'{notice["of"]} civs vote to end the galaxy, as '
-                            f'of turn {notice["turn"]}. Nothing ends it until '
-                            f'the operator does.'),
-                'galaxy': galaxy, **notice},
-        }
-        got = AuthorizedSession(creds).post(LOGGING_URL,
-                                            json={'entries': [entry]},
-                                            timeout=30)
-        if got.status_code != 200:
-            raise OSError(f'Cloud Logging answered {got.status_code}: '
-                          f'{got.text[:200]}')
+        write_warning(project, LOG_NAME, {
+            'message': (f'{galaxy}: {len(notice["voted"])} of '
+                        f'{notice["of"]} civs vote to end the galaxy, as '
+                        f'of turn {notice["turn"]}. Nothing ends it until '
+                        f'the operator does.'),
+            'galaxy': galaxy, **notice}, labels={'galaxy': galaxy})
     return send
 
 

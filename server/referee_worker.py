@@ -65,6 +65,7 @@ for _d in (HERE, os.path.join(HERE, 'dev_tools')):
     if _d not in sys.path:
         sys.path.insert(0, _d)
 
+import arms_notice
 import public_listing
 import referee
 import turn_store
@@ -880,7 +881,8 @@ def wait_answering(galaxies, gap, save_dir=None, log=print,
 
 def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
              once: bool = False, stop=None, log=print, server=None,
-             sleeper=time.sleep, clock=time.time, scans=False) -> int:
+             sleeper=time.sleep, clock=time.time, scans=False,
+             chores=None) -> int:
     """Close each galaxy's turn as its deadline passes, one at a time.
 
     `watch()` returns the `Watched` galaxies for this pass. The client and the
@@ -890,6 +892,9 @@ def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
 
     With `once`, each galaxy is looked at until it is idle, closed a turn or
     failed, and the result is 1 if any failed.
+
+    `chores(galaxies, now)` runs once a pass, after the turns, for work that
+    is not a galaxy's own (`arms_notice.ArmsSummary`).
     """
     settled, failed = set(), False
     while True:
@@ -919,6 +924,8 @@ def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
                 failed = failed or outcome == FAILED
         if once and all(g.spec in settled for g in galaxies):
             return 1 if failed else EXIT_OK
+        if chores is not None:
+            chores(galaxies, clock())
         gap = min(gaps) if gaps else max(poll, POLL_CEILING)
         if gap > 0 and scans:
             wait_answering(galaxies, gap, save_dir=save_dir, log=log,
@@ -933,7 +940,7 @@ def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
 def run(store, save_dir=None, grace: float = GRACE, poll: float = POLL,
         once: bool = False, stop=None, guard=None, log=print,
         server=None, sleeper=time.sleep, page=None, gid=None,
-        clock=time.time, scans=False) -> int:
+        clock=time.time, scans=False, chores=None) -> int:
     """Close each turn of one galaxy as its deadline passes, for as long as
     the machine is up.
 
@@ -949,7 +956,8 @@ def run(store, save_dir=None, grace: float = GRACE, poll: float = POLL,
                    page=page, gid=gid)]
     return run_many(lambda: one, save_dir=save_dir, grace=grace, poll=poll,
                     once=once, stop=stop, log=log, server=server,
-                    sleeper=sleeper, clock=clock, scans=scans)
+                    sleeper=sleeper, clock=clock, scans=scans,
+                    chores=chores)
 
 
 def expand(specs) -> list:
@@ -1226,7 +1234,9 @@ def main(argv=None) -> int:
 
         return run(store, save_dir=save_dir, grace=a.grace, poll=a.poll,
                    once=a.once, guard=guard, log=log, server=server,
-                   page=page, gid=gid, scans=not a.once)
+                   page=page, gid=gid, scans=not a.once,
+                   chores=None if a.once else
+                   arms_notice.ArmsSummary(log=log))
     except KeyboardInterrupt:
         log('  worker: stopped from the console')
         return EXIT_OK
@@ -1293,7 +1303,9 @@ def main_many(a) -> int:
 
         return run_many(roster, save_dir=save_dir, grace=a.grace,
                         poll=a.poll, once=a.once, log=log, server=server,
-                        scans=not a.once)
+                        scans=not a.once,
+                        chores=None if a.once else
+                        arms_notice.ArmsSummary(log=log))
     except KeyboardInterrupt:
         log('  worker: stopped from the console')
         return EXIT_OK
