@@ -455,9 +455,11 @@ class WebView:
     def show_sort(self, key: str, desc: bool) -> None:
         self._set(sort={"key": key, "desc": bool(desc)})
 
-    def set_games_status(self, text: str, colour: str) -> None:
+    def set_games_status(self, text: str, colour: str, quiet: bool = False) -> None:
+        """A quiet line is shown but not announced to a screen reader."""
         self._set(gamesStatus={"text": text,
-                               "colour": ON_DARK.get(colour, colour)})
+                               "colour": ON_DARK.get(colour, colour),
+                               "quiet": bool(quiet)})
 
     def draw_galaxies(self, rows, note: str = "") -> None:
         self._sent = {k: v for k, v in self._sent.items()

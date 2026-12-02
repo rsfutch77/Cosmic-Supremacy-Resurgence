@@ -294,6 +294,8 @@ window.ui = {
     if (s.gamesStatus) {
       $("games-status").textContent = s.gamesStatus.text;
       $("games-status").style.color = s.gamesStatus.colour;
+      // A screen reader hears only a problem or an empty list, not each refresh.
+      $("games-said").textContent = s.gamesStatus.quiet ? "" : s.gamesStatus.text;
     }
     if (s.galaxies) drawRows(s.galaxies);
     if (s.cell) {

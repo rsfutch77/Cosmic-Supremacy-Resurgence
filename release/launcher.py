@@ -4042,7 +4042,7 @@ class Launcher:
         if self.games_busy or not (self.games_dir or self.own_store):
             return
         self.games_busy = True
-        self.view.set_games_status("listing galaxies…", DIM)
+        self.view.set_games_status("listing galaxies…", DIM, quiet=True)
         spec, player, data_dir = self.games_dir, self.player, self.data_dir
         recs = load_joined(data_dir)
 
@@ -4274,16 +4274,17 @@ class Launcher:
         elif self.games_err:
             self.view.set_games_status(self.games_err, WARN)
         elif self.games_rows is None:
-            self.view.set_games_status("listing galaxies…", DIM)
+            self.view.set_games_status("listing galaxies…", DIM, quiet=True)
         elif not rows:
             self.view.set_games_status("No galaxies are listed here yet.", DIM)
         elif self.games_dir:
             # Labelled, since the directory is a bare Cloud Run hostname.
-            self.view.set_games_status(f"Connected to: {self.games_dir}", FAINT)
+            self.view.set_games_status(f"Connected to: {self.games_dir}", FAINT,
+                                       quiet=True)
         else:
             self.view.set_games_status(
                 f"{MP_CONFIG} names this galaxy, so no directory is listed.",
-                FAINT)
+                FAINT, quiet=True)
 
     def _show_hint(self, rows, view):
         """One line saying what to press when there is nothing to play yet.
