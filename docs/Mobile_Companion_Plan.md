@@ -545,8 +545,10 @@ must allow installs from an unknown source, and updates do not arrive on their o
      reads after Refresh: 812 credits, 34 planets, 41 ships, 648 citizens.
    - [x] 0.6.2 (versionCode 8) published to internal testers with the skipped-read fix
      (1 December 2026); `mobile/RELEASE_NOTES_0.6.2.txt` holds its notes.
-   - [ ] 0.6.2 installed from Play on the Pixel, and a galaxy opened from the list after a
-     new turn reads that turn without Refresh.
+   - [x] 0.6.2 installed from Play on the Pixel, and a galaxy opened from the list after a
+     new turn reads that turn without Refresh (1 December 2026). With turn 268 kept, The
+     Sandbox opened from a list showing 269 read "News: tmog66 (turn 268)" and "Reading
+     turn 269", then turn 269 in 8 s: 778 credits, 35 planets, 40 ships, 653 citizens.
 6. Recon: Scouted Planets, then Ships In Vicinity once the sight rule passes its capture
    test.
    - [x] Scouted Planets (Planet, Owner, System, Population, with the turn last seen under
