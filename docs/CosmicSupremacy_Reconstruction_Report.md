@@ -3783,7 +3783,7 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   canvas uses from the client exe. Done when a player in the sandbox gives a turn's
   orders from a phone.
 
-- [ ] **Galaxy One is the first Unranked galaxy, and Fame starts with it** (Robert, 26 November
+- [x] **Galaxy One is the first Unranked galaxy, and Fame starts with it** (Robert, 26 November
   2026). Today the server answers every Fame request with 0 (Singleplayer UI Checklist, "Known
   limitations"). The original's Sandbox earned no Fame and a Ranked galaxy set a minimum
   Player-Rank to enter (§3, Galaxy Types). Ranked galaxies
@@ -3806,8 +3806,8 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   revision relay-00021 that day. **Changed** (Robert, 1 December 2026): only a Ranked galaxy
   pays Fame, a rank 0 one included; an Unranked galaxy has no rank and pays none, so Galaxy
   One pays none. `fame.awards` pays only a state whose `galaxy_type` is `ranked`, which no
-  command sets until Ranked galaxies are built (`test_fame.py`). Left: release a launcher that
-  carries the new `cs_server`.
+  command sets until Ranked galaxies are built (`test_fame.py`). The launcher that carries the
+  new `cs_server` shipped as v0.9.0 on 1 December 2026.
 
 - [x] **The operator is told when a galaxy's players vote to end it** (Robert, 26 November
   2026). The operator page counts the votes and marks a majority, but nothing reaches the
@@ -3844,7 +3844,9 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   Single Player form and served as BadGuy through the referee's merge: an alliance, mutual map
   sharing and line of sight between allies accepted and merged Binding, a metal trade and an
   alliance paying credits declined. Section K's note and rows K7 to K9 say what BadGuy answers.
-  Left: one proposal of each from a human, in Single Player and to a bot civ on the sandbox.
+  Live since the referee was restaged from v0.9.0 on 2 December 2026 (c9a1341), which no longer
+  holds the bots' answers back. Left: one proposal of each from a human, in Single Player and to
+  a bot civ on the sandbox.
 
 - [x] **A coat of arms cannot be changed after the empire is named.** A known issue in the
   v0.7.2 to v0.8.2 release notes. Done when a player can pick new arms in a galaxy where their

@@ -41,18 +41,18 @@ ARCHIVE = ('The archive is 2000s HTML. Fix it in `site/stage.py` as a '
            'transform over every page where the fix is mechanical; otherwise '
            'judge it on the WCAG-EM sample (R6).')
 
-# Fixed on the staged site and waiting for the next site deploy.
-DEPLOY = 'Live with the next site deploy.'
+# Fixed on the staged site and checked on the live site after the deploy.
+LIVE = '[x] Live since the site deploy of 2 December 2026, checked on cosmicresurgence.com.'
 
 # WCAG 2.2
 W = {
     '1.1.1': ('apply', None, [
         '[x] Every image has `alt` (`patches.describe_images`), live since 25 November 2026 (R6).',
         '[x] A link whose only content is a picture takes its name from it: the wiki\'s 148 screenshot links read "Full size: " and the picture\'s name, the news buttons their label (`patches.name_image_links`). No link on the staged site is left without a name (1 December 2026).',
-        DEPLOY]),
+        LIVE]),
     '1.2.1': ('apply', None, [
         '[x] The only video, the sidebar trailer on 339 pages, is silent. A description of what it shows is read with it (`patches.describe_preview`, by `aria-describedby`) and hidden on screen (1 December 2026). No page plays audio.',
-        DEPLOY]),
+        LIVE]),
     '1.2.2': ('na', 'The trailer is silent, and no page has other video.', []),
     '1.2.3': ('na', 'The trailer is silent, so it is not synchronised media; its text alternative is under 1.2.1.', []),
     '1.2.4': ('na', 'No live audio or video.', []),
@@ -70,7 +70,7 @@ W = {
     '1.4.10': ('apply', None, ['[x] Columns stack below 990 px, and every sampled page is 320 px wide at 320 CSS px (R6); live since 25 November 2026.']),
     '1.4.11': ('apply', None, [
         '[x] Keyboard focus is a 2 px #ffd24d ring 2 px clear of the link (`overrides/css/access.css`): about 6.6:1 on the blue menu and 12:1 on the dark pages (1 December 2026).',
-        DEPLOY]),
+        LIVE]),
     '1.4.12': ('apply', None, ['[x] With WCAG\'s text spacing applied, the home, download and a wiki data-table page lose no text: boxes grow, and the tabs\' labels stay whole (1 December 2026).']),
     '1.4.13': ('apply', None, ['[x] Nothing appears on hover or focus but the browser\'s own tooltips from `title`, which 1.4.13 leaves to the browser (1 December 2026).']),
     '2.1.1': ('apply', None, ['[x] Tab reaches every link on the sampled pages, the menu included (R6, 25 November 2026).']),
@@ -80,17 +80,17 @@ W = {
     '2.2.2': ('apply', None, [
         '[x] The trailer can be paused (R6, live since 25 November 2026).',
         '[x] The one animated image, the looping banner on the logos page, shows still and links the animation (`patches.still_banner`, 1 December 2026).',
-        DEPLOY]),
+        LIVE]),
     '2.3.1': ('apply', None, ['[x] The trailer\'s brightness changes sharply at most twice in any second, at its scene cuts, and the banner\'s barely moves (1 December 2026).']),
     '2.4.1': ('apply', None, ['[x] Every page marks its main column as the main landmark (`patches.mark_main`), so a screen reader can skip the menu; live since 25 November 2026 (R6).']),
     '2.4.2': ('apply', None, ['[x] Every page has a title of its own naming the page and the site (R7, live since 25 November 2026).']),
     '2.4.3': ('apply', None, ['[x] Tab follows the reading order on the sampled pages (R6).']),
     '2.4.4': ('apply', None, [
         '[x] Every link has a name (1.1.1). The archived news\'s "here" links sit in a sentence that says where they go, which 2.4.4 accepts (1 December 2026).',
-        DEPLOY]),
+        LIVE]),
     '2.4.5': ('apply', None, [
         '[x] A site map page, `/site_map.html`, lists every page by title, and the footer of every page links it (`stage.write_site_map`, 1 December 2026).',
-        DEPLOY]),
+        LIVE]),
     '2.4.6': ('apply', None, ['[x] Headings name their sections, and axe-core finds no empty heading on the sampled pages (R6).']),
     '2.4.7': ('apply', None, ['[x] Focus shows on every link (R6), as the ring under 1.4.11.']),
     '2.4.11': ('apply', None, ['[x] Nothing on the site is fixed or sticky, so nothing covers a focused item (1 December 2026).']),
@@ -102,7 +102,7 @@ W = {
     '2.5.8': ('apply', None, ['[x] Wiki list links, translation links and the footer links are 24 px (R6, live since 25 November 2026), the footer\'s Site map link too (1 December 2026).']),
     '3.1.1': ('apply', None, [
         '[x] Every page declares English (`patches.declare_language`, live since 25 November 2026), and the wiki\'s three Italian pages declare Italian (`patches.mark_italian`, 1 December 2026).',
-        DEPLOY]),
+        LIVE]),
     '3.1.2': ('apply', None, ['[x] The Italian wiki pages are whole pages in Italian (3.1.1); no other page carries a passage in another language (1 December 2026).']),
     '3.2.1': ('apply', None, ['[x] Tab moved through every link on the sampled pages without opening anything (R6), and no page script acts on focus.']),
     '3.2.2': ('apply', None, ['[x] No live form or control changes context on input; the archived forms are inert (R4).']),
