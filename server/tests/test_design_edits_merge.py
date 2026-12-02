@@ -162,6 +162,45 @@ def main():
     check('renaming one served with none is carried',
           (mine(out)[674][0], notes), ('e1x4b', []))
 
+    print('\nspace and cloaking')
+    check('a Shuttle with a Nuclear Drive has 110 left',
+          mo.design_space_left({'chassis': [0], 'scanners': [0],
+                                'engines': [0]}), 110)
+    check('trait 16 adds to the chassis, rounded half away from zero',
+          mo.design_space_left({'chassis': [1], 'scanners': [0]}, [58]), 221)
+    check('trait 20 applies to a Battleship only',
+          (mo.design_space_left({'chassis': [5], 'scanners': [0]}, [61]),
+           mo.design_space_left({'chassis': [4], 'scanners': [0]}, [61])),
+          (1500 + 375 - 750, 1050 + 263))
+    oid = mo.next_object_id(s6)
+    completed = mo.completed_research(s6, GOOD) or []
+    check('GoodGuy has no space grants in s6',
+          (mo.space_trait(completed, 16), mo.space_trait(completed, 20)),
+          (0, 0))
+    shuttle = {'chassis': [0], 'scanners': [0], 'engines': [0]}
+    for name, parts, why in (
+            ('full', dict(shuttle, weapons=[0] * 5 + [1]), ''),
+            ('overfull', dict(shuttle, weapons=[0] * 6), '10 over'),
+            ('cloaked light', dict(shuttle, chassis=[2], modules=[3]), ''),
+            ('cloaked heavy', dict(shuttle, chassis=[3], modules=[3]),
+             'cloaked heavy'),
+            ('unknown part', dict(shuttle, weapons=[99]), 'no record')):
+        rec = as_given(oid, name, parts, GOOD, 0)
+        sub = mo.set_high_water(mo.add_design(s6, GOOD, rec), oid)
+        out, notes = merged(s6, sub)
+        if why:
+            check(f'a new {name} design is refused',
+                  (oid in mine(out), any(why in n for n in notes)),
+                  (False, True))
+        else:
+            check(f'a new {name} design is carried', (oid in mine(out), notes),
+                  (True, []))
+    out, notes = merged(s6, rebuilt(s6, 664, dict(shuttle,
+                                                  weapons=[0] * 6)))
+    check('modifying an unused design over its space is refused',
+          any('over its available space' in n for n in notes))
+    check('    and it keeps its record', mine(out)[664], mine(s6)[664])
+
     print("\nanother civ's")
     theirs = sorted(mo.designs_of(s6, BAD))[0]
     out, notes = merged(s6, mo.remove_design(s6, BAD, theirs))

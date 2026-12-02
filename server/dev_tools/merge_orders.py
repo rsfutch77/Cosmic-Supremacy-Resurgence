@@ -91,8 +91,9 @@ it, and no admiral rule of its holds its id. The editor keeps a modified
 design's name and owner. A civ's last design is not deleted, as the referee
 finds the count from a design. A new or a modified design with no scanner is
 refused: the editor starts every design with one, and the client closes on a
-design without one (`0x005479C0`). The space and cloaking checks the editor's
-OK makes (`0x004A5D40`) are not encoded for a new or a modified design.
+design without one (`0x005479C0`). As the editor's OK does (`0x004A5D40`),
+the merge refuses a new or modified design over its available space, and a
+heavy design (Destroyer and up) carrying a Cloaking Device.
 
 `OWPR` `+49`, `+77`, `+78`, `+100` and `+110` also move in a design submission
 and are not carried: they move without a design too and differ between
@@ -1937,12 +1938,84 @@ def add_design(blob, civ_oid, record):
 NO_SCANNER = ('it has no scanner, and the client closes on a design without '
               'one')
 
+# The design editor's OK (`0x004A5D40`) refuses a design over its space and a
+# cloaked heavy design. Free space (`0x00547700`) is the first chassis's space,
+# plus round(that x trait 16 / 100), plus round(that x trait 20 / 100) on a
+# Battleship, less the space of every scanner, engine, weapon, module and
+# shield. Rounding is half away from zero. Space per part id, from the exe's
+# component tables (Stat Tables report).
+CHASSIS_SPACE = (120, 210, 400, 650, 1050, 1500)
+PART_SPACE = {
+    'scanners': (0, 10, 20, 20),
+    'engines': (10, 20, 80, 120, 30, 60, 280),
+    'weapons': (20, 10, 80, 50, 30, 120, 80, 40, 200, 60, 50, 200, 80, 120,
+                250),
+    'modules': (90, 90, 100, 30, 100, 200),
+    'list6': (20, 30, 40, 140, 80),             # shields
+}
+BATTLESHIP = 5
+LIGHT_CHASSIS = (0, 1, 2)                       # 3 and up are heavy
+CLOAKING_DEVICE = 3                             # a module
+SPACE_TRAIT, BATTLESHIP_SPACE_TRAIT = 16, 20
+# The trait grants (kind 11) of completed research for those two traits. No
+# base value: the civ-trait dialog sets neither.
+SPACE_TRAIT_GRANTS = {
+    SPACE_TRAIT: {58: 5, 61: 25},               # Versatility, Invisibility
+    BATTLESHIP_SPACE_TRAIT: {61: -50, 68: 25},  # Invisibility, Titan
+}
 
-def design_orders(served, submitted, civ_oid, in_use=None):
+
+def _round_away(x):
+    return int(x + 0.5) if x >= 0 else -int(-x + 0.5)
+
+
+def space_trait(completed, trait):
+    """A civ's trait 16 or 20 from its completed research."""
+    grants = SPACE_TRAIT_GRANTS[trait]
+    return sum(grants.get(t, 0) for t in completed or ())
+
+
+def design_space_left(parts, completed=()):
+    """Free space of a design's parts for a civ with `completed` research, or
+    None when a part id has no record."""
+    chassis = parts.get('chassis') or []
+    if not chassis or not 0 <= chassis[0] < len(CHASSIS_SPACE):
+        return None
+    base = CHASSIS_SPACE[chassis[0]]
+    left = base + _round_away(base * space_trait(completed, SPACE_TRAIT) / 100)
+    if chassis[0] == BATTLESHIP:
+        left += _round_away(
+            base * space_trait(completed, BATTLESHIP_SPACE_TRAIT) / 100)
+    for key, table in PART_SPACE.items():
+        for i in parts.get(key) or ():
+            if not 0 <= i < len(table):
+                return None
+            left -= table[i]
+    return left
+
+
+def design_fit_refusal(parts, completed=()):
+    """Why the design editor's OK would refuse these parts, or ''."""
+    left = design_space_left(parts, completed)
+    if left is None:
+        return 'it names a chassis or part the client has no record of'
+    if left < 0:
+        return (f'it is {-left} over its available space, and the design '
+                f'editor refuses it')
+    chassis = parts['chassis'][0]
+    if (chassis not in LIGHT_CHASSIS
+            and CLOAKING_DEVICE in (parts.get('modules') or ())):
+        return ('it is a cloaked heavy design, and the design editor cloaks '
+                'light ships only')
+    return ''
+
+
+def design_orders(served, submitted, civ_oid, in_use=None, completed=()):
     """(new, toggled, edited, deleted, refusals) for one civ's ship designs.
 
-    `served` and `submitted` are `design_index` results and `in_use` is
-    `designs_in_use` of the state served. `new` is [(objectId, design)] for
+    `served` and `submitted` are `design_index` results, `in_use` is
+    `designs_in_use` of the state served and `completed` the civ's completed
+    research there. `new` is [(objectId, design)] for
     designs the served state lacks, `toggled` [(objectId, inactive)] for a
     record that differs only in its last byte, `edited` [(objectId, record)]
     for a rename or a modified design, and `deleted` the object ids deleted.
@@ -2003,6 +2076,11 @@ def design_orders(served, submitted, civ_oid, in_use=None):
         if now['parts'] != was['parts'] and not now['parts']['scanners']:
             refused.append(f'{label} edit DROPPED, {NO_SCANNER}')
             continue
+        why = (design_fit_refusal(now['parts'], completed)
+               if now['parts'] != was['parts'] else '')
+        if why:
+            refused.append(f'{label} edit DROPPED, {why}')
+            continue
         edited.append((oid, now['record']))
 
     for oid in sorted(set(submitted) - set(served)):
@@ -2023,6 +2101,10 @@ def design_orders(served, submitted, civ_oid, in_use=None):
             continue
         if not d['parts']['scanners']:
             refused.append(f'design {oid} ({d["name"]!r}) DROPPED, {NO_SCANNER}')
+            continue
+        why = design_fit_refusal(d['parts'], completed)
+        if why:
+            refused.append(f'design {oid} ({d["name"]!r}) DROPPED, {why}')
             continue
         new.append((oid, d))
     return new, toggled, edited, deleted, refused
@@ -5264,7 +5346,8 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
             remap = {}
             new_designs, toggled, edited, deleted, refusals = design_orders(
                 served_designs, design_index(sub), mine,
-                designs_in_use(served, mine))
+                designs_in_use(served, mine),
+                served_completed.get(mine, ()))
             for why in refusals:
                 drop(why)
             for oid, inactive in toggled:

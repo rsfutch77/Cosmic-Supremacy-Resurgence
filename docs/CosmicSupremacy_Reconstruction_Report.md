@@ -1132,9 +1132,23 @@ Two things follow:
   civ does not own whole, and a change to a rival ship's crew is refused and named
   (`test_fog.py`: 3 of BadGuy's citizens on GoodGuy's planet 265). No fixture holds a civ's
   citizens on another civ's planet.
-- [ ] **The design editor's space and cloaking checks are not encoded.** Its OK (`0x004A5D40`)
+- [x] **The design editor's space and cloaking checks are not encoded.** Its OK (`0x004A5D40`)
   refuses a design over its hull's space and a cloaked heavy design; the merge takes a new or
   modified design without either check.
+  **Encoded** (2 December 2026), read from the OK routine. It refuses a design whose free space
+  (`0x00547700`) is below zero, "This ship-design exceeds its available space"; then one whose
+  first chassis is 3 or above (`0x004A3EE0`) and whose modules hold a Cloaking Device, id 3
+  (`0x005495B0`), "Only light ships may be cloaked"; then asks before saving one with no
+  engines. Free space is the first chassis's space, plus round(that x trait 16 / 100), plus
+  round(that x trait 20 / 100) on a Battleship, less the space of every scanner, engine,
+  weapon, module and shield, rounded half away from zero. Both traits come from `GetTrait`
+  (`0x00516180`) with no base the civ-trait dialog sets, so from research alone: trait 16 from
+  Doctrine: Versatility (+5) and Invisibility (+25), trait 20 from Invisibility (-50) and Titan
+  (+25). The merge refuses a new design, or a change to a design's parts, that fails either
+  check or names a part with no record (`design_fit_refusal`, `test_design_edits_merge.py`).
+  Every design on disk passes: 637 distinct designs in 892 readable saves (the October save
+  archive, the v0.8 release data, both referees' work folders), 197 of them filling their space
+  to exactly zero, 20 under a trait 16 grant, none cloaked and heavy.
 
 #### The engine is deterministic (September 2026)
 
