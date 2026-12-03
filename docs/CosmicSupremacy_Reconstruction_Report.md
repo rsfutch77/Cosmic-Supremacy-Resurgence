@@ -3235,7 +3235,19 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   soon after the next turn opens. A stopped galaxy still reads "time is up" and keeps Play.
   Play on another galaxy while one processes switches the loop without asking, as before the
   greying.
-  - [ ] See it on screen: one galaxy processing, another with time left keeps Play.
+
+  A galaxy is switched only from a closed game (Robert, 3 December 2026): Play on sandbox
+  follows sandbox, which closes and reopens the game at each of its turns; with that game
+  closed, Play on galaxy-one switches to it, and a sandbox turn processing while galaxy-one is
+  open leaves galaxy-one alone. While the followed galaxy's game is open, every other row's
+  Play is greyed out and the line under the table says to close the game; nothing is asked.
+  A switch with no game open asks nothing either. Each turn loop has its own stop, and a
+  stopped loop still finishing its turn after the 20 s wait holds every Play until it ends.
+  Before this the stop was one shared flag that the next loop's start cleared, so a loop told
+  to stop mid-turn carried on beside the new one and could open its own galaxy's game over the
+  one being played. `test_turn_busy.py` section 8, `test_galaxies_page.py` section 14.
+  - [ ] See it on screen: one galaxy processing, another with time left keeps Play; with a
+    game open, every other galaxy's Play greyed out.
 
 - [x] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
   shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in

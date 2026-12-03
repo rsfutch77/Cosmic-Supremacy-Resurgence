@@ -249,6 +249,26 @@ except RuntimeError:
 check("a watcher pass that fails still sets up the next",
       a.view.timers, [(1000, a._watch_game)])
 
+print("\n8. an open game holds every other galaxy's Play")
+a = app(mp_client_gone=False, mp_client_seen=True)
+by_name = drawn(a)
+check("the followed galaxy keeps its Play", by_name["Sandbox"].enabled, True)
+check("another galaxy's Play is greyed out",
+      (by_name["Frontier"].enabled, by_name["Frontier"].on_action),
+      (False, None))
+check("a View is left live", by_name["Draco"].enabled, True)
+check("the line under the table says to close the game",
+      a.view.hint, L.game_open_hint("Sandbox"))
+played = []
+a.play_galaxy = played.append
+L.Launcher.on_row(a, a.games_rows[1], L.PLAY)
+check("a press that raced it plays nothing", played, [])
+a = app(mp_client_gone=False, mp_client_seen=False)
+check("a loop whose game is not up yet holds nothing",
+      drawn(a)["Frontier"].enabled, True)
+check("once the game is closed Play on another galaxy is back",
+      drawn(app())["Frontier"].enabled, True)
+
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))

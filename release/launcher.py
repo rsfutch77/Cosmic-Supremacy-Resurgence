@@ -3212,13 +3212,28 @@ class GalaxyRow(typing.NamedTuple):
 
 
 # Why a row's Play is greyed out (`Launcher.row_busy`). Sending holds every
-# row; processing holds only the galaxies whose turn is closing.
+# row; processing holds only the galaxies whose turn is closing; an open game
+# holds every galaxy but its own.
 TURN_SENDING = "sending"
 TURN_PROCESSING = "processing"
+GAME_OPEN = "game open"
 TURN_SENDING_HINT = "Your turn is being sent. Please wait."
 # How often the Galaxies page re-lists while a row is processing, so Play
 # comes back soon after the next turn opens.
 PROCESSING_POLL_S = 30.0
+
+
+def game_open_hint(here) -> str:
+    """The line under the table while the followed galaxy's game is open."""
+    return f"{here} is open in the game. Close the game to play another galaxy."
+
+
+def client_open(app) -> bool:
+    """Whether the followed galaxy's game window is up: seen and not closed
+    since. A loop still starting its game, or waiting for an opening turn,
+    has none open."""
+    return (bool(getattr(app, "mp_client_seen", False))
+            and not getattr(app, "mp_client_gone", False))
 
 
 def processing_hint(names) -> str:
@@ -3305,6 +3320,10 @@ class Launcher:
         # the row), for the refusal a second Play gets.
         self.mp_playing = None
         self.mp_stop = False
+        # The followed loop's own stop (`_stop_loop`), and a stopped loop still
+        # finishing its turn with the galaxy it followed, which holds Play.
+        self.mp_stop_event = None
+        self.mp_lingering = None
         self.mp_note = ""
         self.mp_turn = None
         # When this turn closes, as an absolute time. The loop reports time
@@ -4304,14 +4323,18 @@ class Launcher:
         ended = [g for g, a in zip(rows, actions) if a == ENDED]
         text = ""
         busy = self.turn_busy()
-        processing = [g for g, a in zip(rows, actions)
-                      if a == PLAY and self.row_busy(g, view, busy)]
+        held = [(g, self.row_busy(g, view, busy))
+                for g, a in zip(rows, actions) if a == PLAY]
+        processing = [g for g, why in held if why == TURN_PROCESSING]
         if busy == TURN_SENDING and self._mp_retrying():
             text = unsent_hint(self._mp_retry_outage())
         elif busy == TURN_SENDING:
             text = TURN_SENDING_HINT
         elif processing:
             text = processing_hint([g.name or g.id for g in processing])
+        elif any(why == GAME_OPEN for _, why in held):
+            text = game_open_hint((self.mp_playing or {}).get("name")
+                                  or "A galaxy")
         elif stalled:
             text = stall_hint(stalled)
         elif refused:
@@ -4739,9 +4762,11 @@ class Launcher:
         """Why this row's Play is greyed out, or None. `busy` is `turn_busy`.
 
         Orders being sent hold every row, since switching galaxies stops the
-        loop that sends them. Otherwise a row is held while its own turn is
-        processing: the followed galaxy by the loop's deadline, any other by
-        its listed one, since Play on it would open a turn already collected.
+        loop that sends them. The followed galaxy's open game holds every
+        other row: a galaxy is switched only once its game is closed. Otherwise
+        a row is held while its own turn is processing: the followed galaxy by
+        the loop's deadline, any other by its listed one, since Play on it
+        would open a turn already collected.
         """
         if busy == TURN_SENDING:
             return busy
@@ -4749,6 +4774,8 @@ class Launcher:
                    else None)
         if playing is not None and same_store(playing.get("store"), g.store):
             return busy
+        if playing is not None and client_open(self):
+            return GAME_OPEN
         return TURN_PROCESSING if row_processing(g, view) else None
 
     def _busy_rows(self, view, busy):
@@ -4761,14 +4788,23 @@ class Launcher:
         """Whether the turn loop is free for this galaxy, asking to switch.
 
         One galaxy is played at a time, since the turn loop drives the one
-        game client. A second Play names the galaxy being followed and offers
-        to switch, which stops that loop between turns. The stop happens ahead
-        of the caller's checks, the first of which asks whether a client is
-        running.
+        game client. Play on another galaxy switches only once the followed
+        galaxy's game is closed, and asks nothing: its row is greyed out while
+        the game is open. The switch stops that loop between turns, ahead of
+        the caller's checks, the first of which asks whether a client is
+        running. A stopped loop still finishing its turn holds every Play
+        until it ends, so two loops never drive the one client.
 
         Play on the followed galaxy with its window closed asks the running
         loop to reopen the game, and still answers False.
         """
+        there = (g.name or g.id) if g is not None else "another galaxy"
+        lingering = getattr(self, "mp_lingering", None)
+        if lingering is not None and lingering[0].is_alive():
+            self.warn(f"{lingering[1]} is still finishing a turn, and it "
+                      f"stops only between turns.\n\nPress Play on {there} "
+                      "again in a moment.")
+            return False
         playing = self.playing_now()
         if playing is None:
             return True
@@ -4789,19 +4825,12 @@ class Launcher:
                 self.warn(f"You are already playing {here}.")
             return False
 
-        there = (g.name or g.id) if g is not None else "another galaxy"
-        # Ask only when a game window is open to lose.
-        if not self.mp_client_gone:
-            if not self.view.ask_yes_no(
-                    f"This launcher is playing {here} right now.\n\nYou can be in "
-                    "as many galaxies as you like, but a turn starts the game "
-                    "itself and this machine runs one game, so one galaxy is "
-                    f"played at a time.\n\nStop following {here} and play {there} "
-                    "instead?"):
-                self.say(f"multiplayer: still following {here}, not switching")
-                return False
-        else:
-            self.say(f"multiplayer: {here} had no game open, switching to {there}")
+        if client_open(self):
+            # A press that raced the greying out.
+            self.say(f"multiplayer: {here} has its game open, close it to "
+                     f"play {there}")
+            return False
+        self.say(f"multiplayer: {here} had no game open, switching to {there}")
 
         # stop_multiplayer clears the handle whether or not the loop finished,
         # and two loops must not drive the same client.
@@ -5003,6 +5032,11 @@ class Launcher:
         save_dir = self.save_dir or os.path.join(self.data_dir, "saves")
         os.makedirs(save_dir, exist_ok=True)
 
+        # This loop's own stop. A shared flag would be cleared by the next
+        # loop's start while this one still finishes a turn.
+        stop_event = threading.Event()
+        self.mp_stop_event = stop_event
+
         def work():
             try:
                 player_turn.follow(
@@ -5012,7 +5046,7 @@ class Launcher:
                     poll=2.0,
                     on_state=self._mp_state,
                     save_dir=save_dir,
-                    stop=lambda: self.mp_stop,
+                    stop=stop_event.is_set,
                     send_now=self.mp_send_now,
                     reopen=self.mp_reopen,
                     check_now=self.mp_check_now,
@@ -5292,12 +5326,16 @@ class Launcher:
         """Ask the turn loop to stop. It finishes the step it is on first."""
         if self.mp_thread is None:
             return
-        self.mp_stop = True
+        self._stop_loop()
         if why:
             self.say(f"multiplayer: stopping: {why}")
         self.mp_thread.join(timeout=20)
         if self.mp_thread.is_alive():
             self.say("multiplayer: the turn loop is still finishing a capture")
+            # Held until it ends, so no second loop starts beside it.
+            self.mp_lingering = (self.mp_thread,
+                                 (self.mp_playing or {}).get("name")
+                                 or "The last galaxy")
         self.mp_thread = None
         self.mp_playing = None
         self.mp_note = ""
@@ -5319,6 +5357,13 @@ class Launcher:
         self.mp_log_offered = False
         self.mp_seat_refused = False
         self._show_capture(None, 0.0)
+
+    def _stop_loop(self):
+        """Ask the followed loop, and only that one, to stop."""
+        self.mp_stop = True
+        event = getattr(self, "mp_stop_event", None)
+        if event is not None:
+            event.set()
 
     def _warning_note(self, store, civ, current):
         """The referee's missed-turns warning for `civ`, or None.
@@ -5367,7 +5412,7 @@ class Launcher:
             return
         self.mp_closed = True
         self.mp_note = GALAXY_ENDED_NOTE
-        self.mp_stop = True
+        self._stop_loop()
         self.say("multiplayer: this galaxy has been closed; the turn loop "
                  "stops here")
         self.refresh_games()

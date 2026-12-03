@@ -275,6 +275,7 @@ class App:
         return None
 
     row_busy = L.Launcher.row_busy
+    _stop_loop = L.Launcher._stop_loop
 
     say_threadsafe = say
 
