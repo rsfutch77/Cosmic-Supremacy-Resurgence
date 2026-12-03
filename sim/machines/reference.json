@@ -1,0 +1,44 @@
+{
+ "machine": {
+  "host": "Powerhouse1",
+  "cpu": "12th Gen Intel(R) Core(TM) i7-12700KF",
+  "logical_cores": 20,
+  "memory_gb": 63.8,
+  "os": "Windows-11-10.0.26200-SP0",
+  "python": "3.14.0",
+  "numpy": "2.3.5",
+  "blas": "scipy-openblas 0.3.30",
+  "stamp": "00a510c1873a305c",
+  "workers": 18
+ },
+ "when": "2026-12-02 21:24",
+ "replay": {
+  "changed": 0,
+  "seconds": 414.2
+ },
+ "iteration": {
+  "row": {
+   "iteration": 0,
+   "lr": 0.003,
+   "margin": 0.4623313932539859,
+   "score": 0.4623313932539859,
+   "killed": 0.0,
+   "alive": 1.0,
+   "fixed_margin": 0.4623313932539859,
+   "won": 0.9305555555555556,
+   "entropy": 1.1237286541670621,
+   "kl": 0.0,
+   "clipped": 0.0,
+   "coach_error": 0.007660045824996206,
+   "decisions": 8640,
+   "seconds": 82.3,
+   "judged_client": 0.9008734791610693,
+   "judged_drawn": 0.7721443770973722,
+   "judged_heuristics": 0.048760876834380254,
+   "judged": 0.573926244364274,
+   "best": 0.573926244364274
+  },
+  "seconds": 82.3,
+  "judge_seconds": 204.1
+ }
+}

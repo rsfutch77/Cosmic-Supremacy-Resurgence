@@ -284,6 +284,27 @@ build or extend:
   first run of any new network and keep the faster one. This machine has an RTX 4070 Ti (12 GB);
   Python 3.14 here has no PyTorch yet.
 
+### Other machines
+
+- **Whole runs, not shared games.** A run's games need Python 3.14, numpy and the code, and its
+  results are a few hundred KB, so another machine can train whole seeds and send them back over
+  the home network or the internet alike. One run's games stay on one machine: a slow link or a
+  sleeping laptop holds up only its own runs, and no code is needed to deal games out.
+- **Two home machines with new Core i5s.** The RTX 3060 beside one of them does nothing for the
+  strategist's 32 hidden units; it suits a net the size of the Carcassonne CNN.
+- **Setup.** On the main machine, `py -3.14 -m sim.machines.check --pack DIR` zips the
+  committed code with m13_s0's best model and its assessment, which git leaves out. On the other
+  machine: Python 3.14 with the `py` launcher, `py -3.14 -m pip install numpy==2.3.5` (the main
+  machine's), unzip, and `py -3.14 -m sim.machines.check` in the unzipped folder. It replays
+  m13_s0's best assessment, trains one iteration as `m14c_s0` began, compares both with
+  `sim/machines/reference.json`, and writes `machine_check_<host>.json` to send back. Here
+  the check takes 12 minutes: 414 s replaying, 82 s for the iteration with the machine to
+  itself, 204 s judging it.
+- **A machine that differs** still trains valid runs, only not the games the main machine would
+  play from the same seed. Every run's checkpoints are judged again on the main machine, so the
+  scores compared come from one place.
+  - [ ] Check both i5 machines and split the next round's seeds by their measured speed
+
 ### Rewards that went wrong
 
 - **Credit per unit trained out attacking.** "Share" credit judged each unit on its own losses
