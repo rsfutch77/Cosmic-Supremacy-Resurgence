@@ -1705,5 +1705,17 @@ build or extend:
         match a plain convolution, every weight's gradient matches finite differences, and
         single precision matches double to 1e-4 (`sim/tests/test_galmap.py`). The three m13
         bests replay their 1662 games unchanged, and again with a zero-weighted map
-  - [ ] Train `m14` and `m14c` against the winner of the heuristic round, then assess
-        both and play them head to head
+  - [x] Train `m14` and `m14c` against the winner of the heuristic round, then assess
+        both and play them head to head. The map loses. Paired by galaxy over the three
+        seeds, `m14`'s best trails `m14c`'s by 0.010 on held out drawn galaxies (standard
+        error 0.003), 0.030 on held out client galaxies (0.008) and 0.023 on the hard
+        matches (0.007); the last models trail by as much. Head to head on the 50 client
+        galaxies and the Single Player galaxy, from both seats, `m14`'s best scores -0.038
+        (0.009) against `m14c`'s, and its last -0.026 (0.007). Every `m14c` model's hard
+        score (0.593 to 0.605) tops every `m14` model's (0.571 to 0.591). The map is in use:
+        its weights into the hidden layer reached 0.5 to 0.6, its targets' 0.9 to 1.5. It
+        cost 14% an iteration, 555 seconds against 488 with six runs side by side
+  - `m14c` gains nothing held out on m13: +0.003 (0.005) on the hard matches, -0.003 to
+    +0.005 on held out galaxies, while it gains 0.010 to 0.023 on the training field. A
+    hundred more iterations against farmer have stopped paying, so m13's bests stay the
+    ones to build on
