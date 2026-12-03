@@ -308,8 +308,11 @@ build or extend:
 - **Crucible** (`Working\crucible_workspace\crucible`) hands out jobs through
   `My Drive\crucible` on Google Drive, so no session has to pass messages: each worker bids
   for jobs, runs them and writes results back. The machine check waits there as
-  `check-f2fb9a6`, a job each new worker runs once before it trains.
-  - [ ] Check both i5 machines and split the next round's seeds by their measured speed
+  `check-f2fb9a6`, a job each new worker runs once before it trains. Through it LAPTOP2
+  passed again at 0.62 on Crucible's own Python 3.14.0, and the RTX machine
+  (DESKTOP-KTID2I2, i5-13400F, 16 threads, 15.8 GB) passed at 0.80, both with no game
+  changed and the iteration's row matching.
+  - [ ] Check the second i5 and split the next round's seeds by the measured speeds
 
 ### Rewards that went wrong
 
