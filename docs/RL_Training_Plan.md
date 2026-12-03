@@ -312,7 +312,10 @@ build or extend:
   passed again at 0.62 on Crucible's own Python 3.14.0, and the RTX machine
   (DESKTOP-KTID2I2, i5-13400F, 16 threads, 15.8 GB) passed at 0.80, both with no game
   changed and the iteration's row matching.
-  - [ ] Check the second i5 and split the next round's seeds by the measured speeds
+  - [x] Check the second i5 and split the next round's seeds by the measured speeds. It is
+        DDT-CO-D007, an i5-9500 (6 threads, 23.8 GB), a Delta work computer: it passes at
+        0.29 and runs no jobs from 6 to 18 (Crucible's `schedule.json`). `m15` went to the
+        RTX machine (two seeds) and LAPTOP2 (one), 7 cores each
 
 ### Rewards that went wrong
 
