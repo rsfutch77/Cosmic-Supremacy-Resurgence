@@ -303,6 +303,12 @@ build or extend:
 - **A machine that differs** still trains valid runs, only not the games the main machine would
   play from the same seed. Every run's checkpoints are judged again on the main machine, so the
   scores compared come from one place.
+- **LAPTOP2** (Core Ultra 7 258V, 8 threads, 6 workers) passed by hand on 3 December: no
+  replayed game changed, its iteration's row matched, at 0.61 times the main machine's speed.
+- **Crucible** (`Working\crucible_workspace\crucible`) hands out jobs through
+  `My Drive\crucible` on Google Drive, so no session has to pass messages: each worker bids
+  for jobs, runs them and writes results back. The machine check waits there as
+  `check-f2fb9a6`, a job each new worker runs once before it trains.
   - [ ] Check both i5 machines and split the next round's seeds by their measured speed
 
 ### Rewards that went wrong
