@@ -1728,3 +1728,21 @@ build or extend:
     +0.005 on held out galaxies, while it gains 0.010 to 0.023 on the training field. A
     hundred more iterations against farmer have stopped paying, so m13's bests stay the
     ones to build on
+- **Wider colony and food heads** (Robert, 3 December 2026). The colony head took 30 ships,
+  the end of its list, most of the time, and the food head 1.2 on every decision. `m15`
+  widens both: colony ships add 60 and a ship for every target (`ALL_TARGETS`, whose
+  feature reads 90, so the old choices score as before), food margins add 1.0, 1.4 and 1.6.
+  - **Starting point.** m13_s0's best, playing greedy against `farmer` with the wider
+    lists, takes all targets on 332 of 360 colony decisions and 60 on 27, and 1.6 on every
+    food decision: the net carries its slope past the old ends. Training decides whether
+    the ends pay
+  - **Against a control.** `m15` is each m13 best with the wider heads and `m14c`'s
+    settings: 100 iterations against `farmer` at a 0.25 share, warmup 5, three seeds.
+    `m14c` is the control, already trained and assessed; both arms play the same galaxies
+    and opponents, only the learner's choices differ. The heads pass if `m15` beats `m14c`
+    by two standard errors on held out drawn or client galaxies, paired by galaxy and
+    pooled over seeds, or head to head with seats swapped
+  - **The first round on other machines.** Crucible runs the three seeds as jobs on
+    LAPTOP2 and the RTX machine, 7 cores each, none on the main machine
+  - [ ] Train `m15` on the workers, collect it, assess it against `m14c` and play them head
+        to head

@@ -100,10 +100,12 @@ TIER1 = ('colony', 'reach')
 TIER2 = ('recruit', 'food', 'science', 'builds')
 TOOL_HEADS = TIER1 + TIER2
 HEADS = GOAL_HEADS + TOOL_HEADS
-COLONY_SHIPS = (None, 0, 3, 10, 30)         # in hand
+ALL_TARGETS = 999                           # a ship for every colony target
+COLONY_SHIPS = (None, 0, 3, 10, 30, 60, ALL_TARGETS)     # in hand
+COLONY_FEATURE_CAP = 90                     # ALL_TARGETS reads as 90 ships
 SETTLE_REACH = (sg.SETTLE_REACH, 25, 100, 200)
 RECRUIT = (None, 0, 10, 20, 99)             # percent, under the planet's cap
-FOOD_MARGIN = (None, 0.4, 0.8, 1.2)
+FOOD_MARGIN = (None, 0.4, 0.8, 1.0, 1.2, 1.4, 1.6)
 SCIENCE_SHARE = (None, 0.1, 0.25, 0.5)
 BUILDS = (None,) + sg.POSTURES              # another posture's build list
 # head: (choices, the Player attribute it sets, the sim/strategy.py table, feature scale)
@@ -238,7 +240,8 @@ def options(g, pl, head, war_choice=None, posture=None):
     if head == 'colony':
         table = sg.COLONY_SHIPS[posture or pl.goals.posture]
         return [{'value': n, 'x': {'colony_table': float(n is None),
-                                   'colony_ships': (table if n is None else n) / 30}} for n in COLONY_SHIPS]
+                                   'colony_ships': min(table if n is None else n, COLONY_FEATURE_CAP) / 30}}
+                for n in COLONY_SHIPS]
     if head == 'reach':
         return [{'value': r, 'x': {'settle_reach': r / 200}} for r in SETTLE_REACH]
     if head in TABLE_TOOLS:
