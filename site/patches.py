@@ -690,6 +690,20 @@ def render_raw_headings(html):
     return _RAW_HEADING_RE.sub(r"<strong>\2</strong>", html)
 
 
+# The manual's contents page links the glossary, which the revival added
+# (Opquast 7).
+_MANUAL_WELCOME = "<p>\nWelcome to the Manual of Cosmic Supremacy.\n</p>"
+GLOSSARY_LINK = ("<p>\nNew to a term? The <a href=\"/wiki/manual/glossary.html\" "
+                 "class=\"wikilink1\" title=\"manual:glossary\">Glossary</a> explains "
+                 "the game's terms and abbreviations.\n</p>")
+
+
+def link_glossary(html):
+    if GLOSSARY_LINK in html:
+        return html
+    return html.replace(_MANUAL_WELCOME, _MANUAL_WELCOME + "\n\n" + GLOSSARY_LINK, 1)
+
+
 def size_front_art(html):
     return html.replace(_FRONT_ART, FRONT_ART)
 
@@ -728,6 +742,7 @@ PATCHES = [
     ("fit the page to the screen", fit_the_screen),
     ("link the accessibility stylesheet", link_access_css),
     ("render wiki headings left as text", render_raw_headings),
+    ("link the glossary from the manual", link_glossary),
 ]
 
 

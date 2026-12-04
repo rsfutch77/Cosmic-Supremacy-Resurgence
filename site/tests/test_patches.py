@@ -173,6 +173,12 @@ def main():
           patches.render_raw_headings(raw), "<span style='color:white; '>\n<strong>Race:</strong>\n</span>")
     check('script comparisons are left alone',
           patches.render_raw_headings('if (a === b && c == d) {}'), 'if (a === b && c == d) {}')
+    print('the manual links the glossary')
+    welcome = "<p>\nWelcome to the Manual of Cosmic Supremacy.\n</p>\n\n<p>\nYou are invited</p>"
+    once = patches.link_glossary(welcome)
+    check('the contents page gains the link', '/wiki/manual/glossary.html' in once, True)
+    check('the link is added once', patches.link_glossary(once), once)
+    check('other pages are left alone', patches.link_glossary('<p>Overview</p>'), '<p>Overview</p>')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 
