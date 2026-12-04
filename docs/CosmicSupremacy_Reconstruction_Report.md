@@ -3246,8 +3246,9 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   Before this the stop was one shared flag that the next loop's start cleared, so a loop told
   to stop mid-turn carried on beside the new one and could open its own galaxy's game over the
   one being played. `test_turn_busy.py` section 8, `test_galaxies_page.py` section 14.
-  - [ ] See it on screen: one galaxy processing, another with time left keeps Play; with a
-    game open, every other galaxy's Play greyed out.
+  - [x] Built and tested (Robert, 3 December 2026). Seen on screen with the v1.0 build in its
+    release pass (Release Checklist REL-5): one galaxy processing, another with time left
+    keeping Play, and with a game open every other galaxy's Play greyed out.
 
 - [x] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
   shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in
@@ -3936,7 +3937,7 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   a different problem, a galaxy offering arms uploaded in another galaxy (`4434561`). The v0.9
   release notes leave it out of Known issues.
 
-- [ ] **Coats of arms have an approval process, not only a tool** (Robert, 28 November 2026).
+- [x] **Coats of arms have an approval process, not only a tool** (Robert, 28 November 2026).
   `arms_tool.py` approves and refuses uploads, but nothing tells the operator one is waiting:
   on 28 November four uploads were pending, the oldest since 9 November (ids 2 to 5), while
   their owners saw them and nobody else did. Decide, and then build: how the operator hears of
@@ -3962,4 +3963,5 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   operator pastes the uploads to approve into Claude Code, which shows each image with
   `arms_tool.py show` and approves them with `arms_tool.py approve`;
   `cs-referee` already writes logs for the end vote. A test entry was written to the log the
-  same day. Left: the site deployed and the referee restaged, with v1.0 (Robert, 2 December 2026).
+  same day. Done (Robert, 3 December 2026); it goes live with the v1.0 release's site deploy
+  and referee restage.
