@@ -810,7 +810,9 @@ def write_site_map(path, pages, seed):
     for name, _ in SITE_MAP_GROUPS:
         if groups[name]:
             body.append('<h2>%s</h2>\n<ul>' % name)
-            body += ['  <li><a href="%s">%s</a></li>' % (href.replace("&", "&amp;"), t)
+            body += ['  <li><a href="%s"%s>%s</a></li>'
+                     % (href.replace("&", "&amp;"),
+                        ' hreflang="it"' if href.startswith("/wiki/it/") else "", t)
                      for t, href in sorted(groups[name], key=lambda x: x[0].lower())]
             body.append("</ul>")
     with open(path, "w", encoding="utf-8") as fh:

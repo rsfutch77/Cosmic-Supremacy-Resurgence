@@ -125,12 +125,31 @@ def main():
     check('    and its still is in the overrides',
           os.path.isfile(os.path.join(os.path.dirname(HERE), 'overrides', 'images', 'CosmicSupremacy_banner_still.png')))
 
-    print('page language (WCAG 3.1.1)')
-    it = '<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en" dir="ltr">\n<meta name="keywords" content="it,getstarted" />'
-    check('an Italian wiki page says Italian', 'lang="it"' in patches.mark_italian(it))
+    print('page language (WCAG 3.1.1, 3.1.2; Opquast 131, 132)')
+    it = ('<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en" dir="ltr">\n'
+          '<meta name="keywords" content="it,getstarted" />\n<ul id="menu"><li>THE GAME</li></ul>\n'
+          '<div class="page">\n<div class="tocheader toctoggle" id="toc__header">Table of Contents</div>\n'
+          '<p>Scarica il <a href="/download_client.php.html" class="urlextern">http://cosmicsupremacy.com/download_client.php</a> '
+          'e scrivi al <a href="https://github.com/x/issues" class="urlextern">Support Contact Form</a>, '
+          'o leggi <a href="/wiki/it/manual.html" class="wikilink1">il manuale</a>.</p>\n'
+          '</div>\n<div class="meta">\n')
+    out = patches.mark_italian(it)
+    check('an Italian wiki page keeps the English site around it', out.startswith(it.split('<div class="page">')[0]), True)
+    check('    its wiki text says Italian', '<div class="page" lang="it" xml:lang="it">' in out, True)
+    check('    its English contents heading says English', '<div lang="en" class="tocheader' in out, True)
+    check('    a link to an English page says so, and an English link text too',
+          ('href="/download_client.php.html" class="urlextern" hreflang="en">' in out,
+           'class="urlextern" hreflang="en" lang="en">Support Contact Form' in out), (True, True))
+    check('    a link to another Italian page is left to the next patch',
+          '<a href="/wiki/it/manual.html" class="wikilink1">' in out, True)
+    check('    a second run changes nothing', patches.mark_italian(out), out)
     check('    its index page keeps English',
           patches.mark_italian(it + '<meta name="robots" content="noindex,nofollow" />'),
           it + '<meta name="robots" content="noindex,nofollow" />')
+    link = '<a href="/wiki/it/manual/overview.html" class="breadcrumbs" title="it:manual:overview">overview</a>'
+    check('a link into the Italian wiki says Italian', patches.mark_italian_links(link),
+          '<a href="/wiki/it/manual/overview.html" hreflang="it" class="breadcrumbs" title="it:manual:overview">overview</a>')
+    check('    once', patches.mark_italian_links(patches.mark_italian_links(link)), patches.mark_italian_links(link))
 
     print('score table headings (WCAG 1.3.1)')
     scores = ("<div align='center'><table id='list'<tr><td align='right'><b>#</b></td><td width='20'></td>"

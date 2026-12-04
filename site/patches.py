@@ -663,17 +663,38 @@ def drop_empty_toc_links(html):
     return _EMPTY_TOC_LINK_RE.sub("", html)
 
 
-# The wiki's Italian pages are in Italian (WCAG 3.1.1). DokuWiki names a page's
-# namespace first in its keywords; its index and backlink pages, not indexed,
-# keep the English interface.
+# The wiki's Italian pages sit in the English site: the menu, notice and
+# sidebar stay English and the wiki text is marked Italian (WCAG 3.1.2,
+# Opquast 132). In that text, the English contents heading and links to
+# English pages say so (Opquast 131). DokuWiki names a page's namespace first
+# in its keywords; its index and backlink pages, not indexed, are all English.
 _ITALIAN_RE = re.compile(r'<meta name="keywords" content="it,')
 _NOINDEX_RE = re.compile(r'<meta name="robots" content="noindex', re.I)
+_WIKI_TEXT_RE = re.compile(r'(<div class="page")(>.*?)(<div class="meta">)', re.S)
+_OUT_LINK_RE = re.compile(r'<a\b(?![^>]*\bhreflang=)([^>]*\bhref="(?!#|/wiki/it/|/wiki/_detail/|/wiki/_media/)[^"]*"[^>]*)>([^<]*)', re.I)
+_URL_TEXT_RE = re.compile(r"^\s*(https?://\S*)?\s*$")
+
+
+def _english_link(m):
+    lang = "" if _URL_TEXT_RE.match(m.group(2)) else ' lang="en"'
+    return f'<a{m.group(1)} hreflang="en"{lang}>{m.group(2)}'
 
 
 def mark_italian(html):
-    if not _ITALIAN_RE.search(html) or _NOINDEX_RE.search(html):
+    if not _ITALIAN_RE.search(html) or _NOINDEX_RE.search(html) or ' lang="it"' in html:
         return html
-    return html.replace('xml:lang="en" lang="en"', 'xml:lang="it" lang="it"', 1)
+    def text(m):
+        body = m.group(2).replace('<div class="tocheader', '<div lang="en" class="tocheader', 1)
+        return f'{m.group(1)} lang="it" xml:lang="it"{_OUT_LINK_RE.sub(_english_link, body)}{m.group(3)}'
+    return _WIKI_TEXT_RE.sub(text, html, count=1)
+
+
+# A link into the Italian wiki says its page is Italian (Opquast 131).
+_ITALIAN_LINK_RE = re.compile(r'<a\b(?![^>]*\bhreflang=)([^>]*\bhref="/wiki/it/[^"]*")', re.I)
+
+
+def mark_italian_links(html):
+    return _ITALIAN_LINK_RE.sub(r'<a\1 hreflang="it"', html)
 
 
 # A final-score table's first row holds its column headings (WCAG 1.3.1). The
@@ -799,7 +820,8 @@ PATCHES = [
     ("name every link that is only a picture", name_image_links),
     ("show the animated banner still", still_banner),
     ("drop the wiki's empty contents links", drop_empty_toc_links),
-    ("mark the wiki's Italian pages as Italian", mark_italian),
+    ("mark the wiki's Italian text as Italian", mark_italian),
+    ("say a link leads to an Italian page", mark_italian_links),
     ("give the score tables column headings", label_score_tables),
     ("mark the galaxy history grid as layout", mark_galaxy_grid),
     ("replace the wiki's back-to-top button with a link", plain_back_to_top),
