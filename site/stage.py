@@ -19,6 +19,7 @@ Re-running wipes and rebuilds public/, so it is always reproducible.
 """
 
 import argparse
+import datetime
 import hashlib
 import html as htmllib
 import json
@@ -26,6 +27,7 @@ import os
 import posixpath
 import re
 import shutil
+import subprocess
 import sys
 import urllib.parse
 
@@ -138,7 +140,11 @@ NOTICE = """
   Cosmic Supremacy and the original contents of this site are the work and
   property of their original creator. This is an unofficial preservation of a
   site that went offline, rebuilt from public web archives so the work is not
-  lost. No ownership is claimed and nothing here is sold.
+  lost. No ownership is claimed and nothing here is sold.{captured}
+  The revival's own code is free to reuse under the
+  <a href="https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence/blob/main/LICENSE"
+  style="color:#a9c6e0;text-decoration:underline;">MIT License</a>; the original
+  text and art are not ours to license.
   If you are the original owner and would like this taken down or handed over,
   contact us in the <a href="https://www.facebook.com/groups/145339627564"
   style="color:#a9c6e0;text-decoration:underline;">Facebook group</a>.
@@ -641,13 +647,22 @@ def disable_forms(html):
     return FORM_CLOSE_RE.sub(lambda m: "</fieldset>" + m.group(1), html)
 
 
-def inject(html):
+# A notice already on a page, from an override copied out of public/ or an
+# earlier pass. It holds no other <div>.
+_NOTICE_RE = re.compile(
+    r"\n?<div style=\"max-width:990px;margin:0 auto;padding:14px 18px;.*?</div>\n?",
+    re.S)
+CAPTURED = (" This page is from the original site, as the Internet Archive "
+            "captured it on {day}.")
+
+
+def inject(html, captured=None):
     """Strip stale robots tags, make archived forms inert, and add the attribution
-    before </body>.
+    before </body>, naming the day the archive captured the page when known.
 
     Must be idempotent. Overrides are made by copying a file out of public/,
-    which already carries the notice, and re-running the build would otherwise
-    stack a second copy onto every page each time.
+    which already carries a notice, so a notice found on the page is replaced
+    rather than stacked.
 
     Every robots tag is dropped, both the archived DokuWiki `index,follow` and
     the `noindex` this site used to inject. Nothing replaces them, so indexing
@@ -657,10 +672,60 @@ def inject(html):
     html = disable_forms(html)
     html = analytics(html)
 
-    if NOTICE_MARK not in html:
-        m = re.search(r"</body>", html, re.I)
-        html = html[:m.start()] + NOTICE + html[m.start():] if m else html + NOTICE
-    return html
+    html = _NOTICE_RE.sub("", html)
+    notice = NOTICE.replace("{captured}", CAPTURED.format(day=news.spelled(captured))
+                            if captured else "")
+    m = re.search(r"</body>", html, re.I)
+    return html[:m.start()] + notice + html[m.start():] if m else html + notice
+
+
+_CAPTURES = None
+
+
+def captured_on(rel):
+    """The day the Internet Archive captured the mirror's copy of `rel`, or None."""
+    global _CAPTURES
+    if _CAPTURES is None:
+        _CAPTURES = {}
+        mirror = os.path.dirname(SRC)
+        try:
+            with open(os.path.join(mirror, "manifest.jsonl"), encoding="utf-8") as fh:
+                for line in fh:
+                    rec = json.loads(line)
+                    if rec.get("path") and rec.get("timestamp"):
+                        _CAPTURES[os.path.normcase(os.path.join(
+                            mirror, rec["path"].replace("/", os.sep)))] = rec["timestamp"]
+        except (OSError, ValueError):
+            pass
+    src = mirror_file(rel)
+    ts = _CAPTURES.get(os.path.normcase(src)) if src else None
+    if not ts or len(ts) < 8:
+        return None
+    return datetime.date(int(ts[:4]), int(ts[4:6]), int(ts[6:8]))
+
+
+# An override says when it was last changed where it holds this marker: the day
+# of the last commit to touch its file, else the file's own date.
+UPDATED_MARK = "<!-- last updated -->"
+
+
+def last_changed(path):
+    try:
+        out = subprocess.run(["git", "log", "-1", "--format=%cs", "--", path],
+                             cwd=HERE, capture_output=True, text=True, timeout=30)
+        if out.returncode == 0 and out.stdout.strip():
+            return datetime.date.fromisoformat(out.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return datetime.date.fromtimestamp(os.path.getmtime(path))
+
+
+def stamp_updated(text, path):
+    """Fill the marker with the day `path` last changed."""
+    if UPDATED_MARK not in text:
+        return text
+    return text.replace(UPDATED_MARK,
+                        "Last updated %s." % news.spelled(last_changed(path)))
 
 
 _CANONICAL_RE = re.compile(r"<link\b[^>]*\brel=['\"]canonical['\"][^>]*>\s*", re.I)
@@ -751,12 +816,18 @@ def write_site_map(path, pages, seed):
     with open(path, "w", encoding="utf-8") as fh:
         fh.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
                  '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
-                 '<title>Site map - Cosmic Supremacy</title>\n%s\n'
+                 '<title>Site map - Cosmic Supremacy</title>\n'
+                 '<meta name="description" content="Every page of the Cosmic Supremacy '
+                 'site, its manual and its archive, by section." />\n%s\n'
                  '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
                  'li { line-height: 24px; } a { text-decoration: underline; }</style>\n'
                  '</head>\n<body>\n<div class="page" role="main">\n<div class="header"></div>\n'
                  '<div class="card">\n<h1>Site map</h1>\n<p><a href="/">Back to the home page</a></p>\n'
                  '%s\n</div>\n</div>\n</body>\n</html>\n' % (style, "\n".join(body)))
+    with open(path, encoding="utf-8") as fh:
+        text = inject(fh.read())
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
     return sum(len(v) for v in groups.values())
 
 
@@ -919,6 +990,7 @@ def main():
 
     # Hand-written pages win over whatever came out of the archive.
     override_count = 0
+    overridden = set()
     if os.path.isdir(OVERRIDES):
         for dirpath, _dirs, files in os.walk(OVERRIDES):
             for fn in files:
@@ -929,7 +1001,15 @@ def main():
                 dst = os.path.join(DST, rel.replace("/", os.sep))
                 os.makedirs(os.path.dirname(dst) or DST, exist_ok=True)
                 shutil.copy2(full, dst)
+                if os.path.splitext(rel)[1].lower() in PAGE_EXT:
+                    with open(full, encoding="utf-8", errors="replace") as fh:
+                        text = fh.read()
+                    stamped = stamp_updated(text, full)
+                    if stamped != text:
+                        with open(dst, "w", encoding="utf-8") as fh:
+                            fh.write(stamped)
                 copied[rel] = os.path.getsize(full)
+                overridden.add(rel)
                 override_count += 1
 
     # The home page's news items (site/news/), before the seed is copied to /.
@@ -937,6 +1017,9 @@ def main():
     news_page = os.path.join(DST, args.seed.replace("/", os.sep))
     if os.path.isfile(news_page):
         news_count = news.render_into(news_page)
+    # The archived feed stopped in 2021; the news page names this one.
+    feed_count = news.write_feed(os.path.join(DST, "rssfeed.php"))
+    copied["rssfeed.php"] = os.path.getsize(os.path.join(DST, "rssfeed.php"))
 
     # The seed is also served at /. Copied after overrides so that editing the
     # seed page updates the front page too, rather than only its own URL.
@@ -979,7 +1062,11 @@ def main():
         for name in hit:
             patch_hits[name] = patch_hits.get(name, 0) + 1
         text, files = externalize_scripts(
-            canonical(heads.retitle(inject(text), rel), rel, args.seed))
+            canonical(heads.retitle(inject(text, None if rel in overridden
+                                           or (rel == "index.html"
+                                               and args.seed in overridden)
+                                           else captured_on(rel)), rel),
+                      rel, args.seed))
         scripts.update(files)
         if inline_left(text):
             inline_pages.append(rel)
@@ -1027,6 +1114,7 @@ def main():
     print("  links to unpublished targets unlinked: %d" % sum(dead_links.values()))
     print("  empty wiki stubs not staged:     %d" % len(STUBS))
     print("  inline scripts moved to files:   %d" % len(scripts))
+    print("  news feed items:                 %d" % feed_count)
     if inline_pages:
         print("  pages still carrying inline handlers or script URLs: %d (%s)"
               % (len(inline_pages), ", ".join(inline_pages[:5])))

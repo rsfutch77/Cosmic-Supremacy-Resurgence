@@ -166,6 +166,13 @@ def main():
     check('the art elsewhere keeps its full size',
           patches.size_front_art('<img src="/wiki/_media/manual/karei-s-art.jpg" class="media" />'),
           '<img src="/wiki/_media/manual/karei-s-art.jpg" class="media" />')
+
+    print('wiki heading markup is not shown as text (Opquast 14)')
+    raw = "<span style='color:white; '>\n====== Race: ======\n</span>"
+    check('a heading left as text becomes bold',
+          patches.render_raw_headings(raw), "<span style='color:white; '>\n<strong>Race:</strong>\n</span>")
+    check('script comparisons are left alone',
+          patches.render_raw_headings('if (a === b && c == d) {}'), 'if (a === b && c == d) {}')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 

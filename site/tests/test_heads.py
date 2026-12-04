@@ -111,6 +111,15 @@ def main():
     check('a wiki view other than the page adds the view to the title',
           title(out), 'Cosmic Supremacy Wiki » faq (backlinks)')
 
+    print('a description holds only the page\'s text')
+    page = ("<html><head><title>Cosmic Supremacy</title></head><body>"
+            "<td id='left_content' role='main'><p>Community Guidelines</p>"
+            "<p>These guidelines apply in every galaxy the revival runs.</p></td>"
+            "<td id='right_content'></td></body></html>")
+    out = heads.retitle(page, 'support_guidelines.php.html')
+    check('no attribute of the main column leaks into it',
+          'role=' in out.split('<body>')[0], False)
+
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 

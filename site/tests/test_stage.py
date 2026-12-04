@@ -73,6 +73,26 @@ def main():
     check('a second pass changes nothing', stage.externalize_scripts(out), (out, {}))
     check('an archived form has no inline handler',
           stage.inline_left(stage.disable_forms('<form action="/x"><input></form>')), 0)
+
+    print('the notice: reuse, the capture day, and no second copy')
+    import datetime
+    page = stage.inject('<html><body>x</body></html>', datetime.date(2013, 1, 31))
+    check('it says the revival\'s code may be reused', 'MIT License' in page)
+    check('and names the day the archive captured the page',
+          'captured it on 31 January 2013' in page)
+    check('an override names no capture day',
+          'captured it' in stage.inject('<html><body>x</body></html>'), False)
+    check('a page that already has a notice gets a fresh one, once',
+          stage.inject(page.replace('MIT License', 'old wording'), datetime.date(2013, 1, 31)), page)
+    check('an archive page from the mirror has a capture day',
+          stage.captured_on('galaxy@galid=10.php.html') is not None)
+
+    print('a policy says when it last changed (Opquast 6)')
+    here = os.path.join(os.path.dirname(HERE), 'overrides', 'support_terms.php.html')
+    out = stage.stamp_updated('<p>' + stage.UPDATED_MARK + '</p>', here)
+    check('the marker becomes a dated line',
+          out.startswith('<p>Last updated ') and out.endswith(' 2026.</p>'))
+    check('a page without the marker is left alone', stage.stamp_updated('<p>x</p>', here), '<p>x</p>')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 

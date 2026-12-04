@@ -30,6 +30,15 @@
         ]
       },
       {
+        "source": "/rssfeed.php",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/rss+xml; charset=utf-8"
+          }
+        ]
+      },
+      {
         "source": "/launcher_news.json",
         "headers": [
           {

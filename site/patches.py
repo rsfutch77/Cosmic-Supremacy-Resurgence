@@ -680,6 +680,16 @@ FRONT_ART = (f'<img src="{_ART}-640.jpg" srcset="{_ART}-640.jpg 640w, {_ART}-960
              f'width="640" height="480"')
 
 
+# A wiki page whose author wrapped DokuWiki heading markup in a colour span
+# shows the equals signs as text (Opquast 14). They become the bold label
+# the author meant.
+_RAW_HEADING_RE = re.compile(r"(?<![=\w])(={4,6})[ \t]*([^=<>\n]{1,80}?)[ \t]*\1(?![=\w])")
+
+
+def render_raw_headings(html):
+    return _RAW_HEADING_RE.sub(r"<strong>\2</strong>", html)
+
+
 def size_front_art(html):
     return html.replace(_FRONT_ART, FRONT_ART)
 
@@ -717,6 +727,7 @@ PATCHES = [
     ("serve the front page's art at the size drawn", size_front_art),
     ("fit the page to the screen", fit_the_screen),
     ("link the accessibility stylesheet", link_access_css),
+    ("render wiki headings left as text", render_raw_headings),
 ]
 
 
