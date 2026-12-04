@@ -19,6 +19,8 @@ Re-running wipes and rebuilds public/, so it is always reproducible.
 """
 
 import argparse
+import hashlib
+import html as htmllib
 import json
 import os
 import posixpath
@@ -502,9 +504,10 @@ CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "
                    "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"]
 # Only these hosts load the tag, so local previews and test runs count nothing.
 ANALYTICS_HOSTS = ["cosmicresurgence.com", "www.cosmicresurgence.com"]
-ANALYTICS_MARK = "gtag('config'"
-ANALYTICS = """<script>
-if ({hosts}.indexOf(location.hostname) !== -1) {{
+# A page staged before the tag moved to its own file carries it inline.
+ANALYTICS_MARKS = ("/scripts/analytics.js", "gtag('config'")
+ANALYTICS_JS = "scripts/analytics.js"
+ANALYTICS = """if ({hosts}.indexOf(location.hostname) !== -1) {{
   var ga = document.createElement('script');
   ga.async = true;
   ga.src = 'https://www.googletagmanager.com/gtag/js?id={id}';
@@ -517,20 +520,100 @@ if ({hosts}.indexOf(location.hostname) !== -1) {{
   gtag('js', new Date());
   gtag('config', '{id}');
 }}
-</script>
 """
+
+
+def analytics_js():
+    """The tag's script, served from ANALYTICS_JS."""
+    return ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS),
+                            hosts=json.dumps(ANALYTICS_HOSTS))
 
 
 def analytics(html):
     """Add the analytics tag before </head>. Idempotent; nothing without an id."""
-    if not GA_MEASUREMENT_ID or ANALYTICS_MARK in html:
+    if not GA_MEASUREMENT_ID or any(mark in html for mark in ANALYTICS_MARKS):
         return html
     m = re.search(r"</head>", html, re.I)
     if not m:
         return html
-    tag = ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS),
-                           hosts=json.dumps(ANALYTICS_HOSTS))
+    tag = '<script src="/%s"></script>\n' % ANALYTICS_JS
     return html[:m.start()] + tag + html[m.start():]
+
+
+# The Content-Security-Policy allows no inline script, so a page's inline
+# script is served from a file of its own, named by its text: the same block on
+# many pages is one file.
+INLINE_DIR = "scripts/inline"
+# A `javascript:name()` link becomes `data-call`, which this script runs.
+CALLS_JS = "scripts/calls.js"
+CALLS = """document.addEventListener('click', function (e) {
+  var a = e.target.closest ? e.target.closest('[data-call]') : null;
+  if (!a) return;
+  e.preventDefault();
+  var f = window[a.getAttribute('data-call')];
+  if (typeof f === 'function') f();
+});
+"""
+_INLINE_SCRIPT_RE = re.compile(
+    r"<script\b(?![^>]*\bsrc\s*=)([^>]*)>(.*?)</script\s*>", re.I | re.S)
+_SCRIPT_TYPE_RE = re.compile(r"\btype\s*=\s*[\"']?([^\"'\s>]+)", re.I)
+_BODY_ONLOAD_RE = re.compile(
+    r"(<body\b[^>]*?)\s+onload\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
+_JS_HREF_RE = re.compile(
+    r"""href\s*=\s*(["'])\s*javascript:\s*([A-Za-z_$][\w$]*)\s*\(\s*\)\s*;?\s*\1""",
+    re.I)
+# What `externalize_scripts` cannot move: any other handler or script URL.
+_LEFT_INLINE_RE = re.compile(r"\son[a-z]+\s*=|javascript:", re.I)
+
+
+def _before_body_end(html, tag):
+    m = re.search(r"</body>", html, re.I)
+    return html[:m.start()] + tag + html[m.start():] if m else html + tag
+
+
+def externalize_scripts(html):
+    """Move a page's inline script into files. Returns (page, {path: text}).
+
+    Script blocks become `src` references, the body's `onload` a load listener
+    in a file of its own, and `javascript:name()` links `data-call` links run
+    by CALLS_JS. A block of another type, such as a template, is left alone.
+    Idempotent: a second pass finds nothing to move.
+    """
+    files = {}
+
+    def keep(text):
+        path = "%s/%s.js" % (INLINE_DIR,
+                             hashlib.sha256(text.encode("utf-8")).hexdigest()[:16])
+        files[path] = text
+        return "/" + path
+
+    def block(m):
+        attrs, body = m.group(1), m.group(2)
+        kind = _SCRIPT_TYPE_RE.search(attrs)
+        if not body.strip() or (kind and "javascript" not in kind.group(1).lower()):
+            return m.group(0)
+        return '<script%s src="%s"></script>' % (attrs, keep(body))
+
+    html = _INLINE_SCRIPT_RE.sub(block, html)
+    m = _BODY_ONLOAD_RE.search(html)
+    if m:
+        code = htmllib.unescape(m.group(2) if m.group(2) is not None else m.group(3))
+        html = html[:m.start()] + m.group(1) + html[m.end():]
+        src = keep("window.addEventListener('load', function () {\n  %s\n});\n"
+                   % code.strip())
+        html = _before_body_end(html, '<script src="%s"></script>\n' % src)
+    html, calls = _JS_HREF_RE.subn(
+        lambda m: 'href="#" data-call="%s"' % m.group(2), html)
+    if calls and ('src="/%s"' % CALLS_JS) not in html:
+        html = _before_body_end(html, '<script src="/%s"></script>\n' % CALLS_JS)
+    if calls:
+        files[CALLS_JS] = CALLS
+    return html, files
+
+
+def inline_left(html):
+    """How many handlers or script URLs a page still carries inline."""
+    return len(_LEFT_INLINE_RE.findall(html))
 
 
 NOTICE_MARK = "property of their original creator"
@@ -553,7 +636,7 @@ def disable_forms(html):
         return html
     html = FORM_OPEN_RE.sub(
         lambda m: (FORM_NOTE + m.group(1)[:-1] + " " + FORM_MARK
-                   + " onsubmit='return false'><fieldset disabled "
+                   + "><fieldset disabled "
                    "style='border:0;margin:0;padding:0'>"), html)
     return FORM_CLOSE_RE.sub(lambda m: "</fieldset>" + m.group(1), html)
 
@@ -869,6 +952,8 @@ def main():
     dead_links = {}
     patch_hits = {}
     image_todos = {}
+    scripts = {}
+    inline_pages = []
     for rel in sorted(copied):
         if os.path.splitext(rel)[1].lower() not in PAGE_EXT:
             continue
@@ -893,8 +978,13 @@ def main():
             image_todos.setdefault(src, []).append(rel)
         for name in hit:
             patch_hits[name] = patch_hits.get(name, 0) + 1
+        text, files = externalize_scripts(
+            canonical(heads.retitle(inject(text), rel), rel, args.seed))
+        scripts.update(files)
+        if inline_left(text):
+            inline_pages.append(rel)
         with open(full, "w", encoding="utf-8") as fh:
-            fh.write(canonical(heads.retitle(inject(text), rel), rel, args.seed))
+            fh.write(text)
 
     # Release binaries are not staged here. The client zip is attached to the
     # GitHub release for its tag, which serves the download and counts it, and
@@ -911,7 +1001,18 @@ def main():
     print("  %s: %d pages" % (SITE_MAP, write_site_map(os.path.join(DST, SITE_MAP), pages, args.seed)))
     with open(os.path.join(DST, "robots.txt"), "w", encoding="utf-8") as fh:
         fh.write("User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n" % SITE)
-    shutil.copy2(os.path.join(HERE, "404.html"), os.path.join(DST, "404.html"))
+    with open(os.path.join(HERE, "404.html"), encoding="utf-8") as fh:
+        text, files = externalize_scripts(fh.read())
+    scripts.update(files)
+    with open(os.path.join(DST, "404.html"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    if GA_MEASUREMENT_ID:
+        scripts[ANALYTICS_JS] = analytics_js()
+    for path, body in sorted(scripts.items()):
+        out = os.path.join(DST, path.replace("/", os.sep))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(body)
 
     page_count = sum(1 for r in copied
                      if os.path.splitext(r)[1].lower() in PAGE_EXT)
@@ -925,6 +1026,10 @@ def main():
     print("  red links to unwritten wiki pages unlinked: %d" % red_links)
     print("  links to unpublished targets unlinked: %d" % sum(dead_links.values()))
     print("  empty wiki stubs not staged:     %d" % len(STUBS))
+    print("  inline scripts moved to files:   %d" % len(scripts))
+    if inline_pages:
+        print("  pages still carrying inline handlers or script URLs: %d (%s)"
+              % (len(inline_pages), ", ".join(inline_pages[:5])))
     if override_count:
         print("  hand-written overrides applied:  %d" % override_count)
     if news_count is None:

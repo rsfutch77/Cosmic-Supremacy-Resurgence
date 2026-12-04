@@ -36,13 +36,43 @@ def main():
 
     print('the analytics tag loads only on the live hosts')
     page = stage.analytics('<html><head><title>x</title></head><body></body></html>')
-    check('the tag goes in before </head>', page.index('gtag(') < page.index('</head>'))
+    check('the tag goes in before </head>',
+          page.index('src="/scripts/analytics.js"') < page.index('</head>'))
+    js = stage.analytics_js()
     check('the host check comes first',
-          page.index('["cosmicresurgence.com", "www.cosmicresurgence.com"].indexOf(location.hostname)')
-          < page.index('googletagmanager.com'))
+          js.index('["cosmicresurgence.com", "www.cosmicresurgence.com"].indexOf(location.hostname)')
+          < js.index('googletagmanager.com'))
     check('no script tag loads Google\'s tag unconditionally',
-          '<script async src="https://www.googletagmanager.com' in page, False)
+          'googletagmanager.com' in page, False)
     check('a second pass adds nothing', stage.analytics(page), page)
+    old = "<html><head><script>gtag('config', 'x');</script></head></html>"
+    check('a page staged with the tag inline gets no second one',
+          stage.analytics(old), old)
+
+    print('inline script is served from files, for a policy without unsafe-inline')
+    page = ("<html><body onload='load_galaxy(20);'><script>var a = 1;</script>"
+            "<script type='text/x-template'>{x}</script>"
+            "<a href='javascript:showHide()'>Show</a></body></html>")
+    out, files = stage.externalize_scripts(page)
+    check('no inline block is left', '<script>' in out, False)
+    check('the block\'s text is in a file', 'var a = 1;' in files.values())
+    check('the file is named by its text',
+          bool(stage.externalize_scripts('<script>var a = 1;</script>')[1].keys()
+               & files.keys()))
+    check('a block of another type is left alone',
+          "<script type='text/x-template'>{x}</script>" in out)
+    check('the body loses its onload', 'onload' in out, False)
+    check('which runs from a load listener',
+          any("addEventListener('load'" in t and 'load_galaxy(20);' in t
+              for t in files.values()))
+    check('a javascript: link becomes a data-call link',
+          'href="#" data-call="showHide"' in out)
+    check('and the page loads the script that runs it',
+          f'src="/{stage.CALLS_JS}"' in out and stage.CALLS_JS in files)
+    check('nothing inline is left', stage.inline_left(out), 0)
+    check('a second pass changes nothing', stage.externalize_scripts(out), (out, {}))
+    check('an archived form has no inline handler',
+          stage.inline_left(stage.disable_forms('<form action="/x"><input></form>')), 0)
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 
