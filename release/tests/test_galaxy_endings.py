@@ -421,11 +421,20 @@ check("and carries the referee's lines whole",
 
 print("\n   a warning left by the referee's own enforcement is found at Play")
 root = fresh_dir()
+# Only a Sandbox warns and takes back a seat.
 path = make_galaxy(os.path.join(root, "quiet"), ["Ada", "Bob"], turn=4,
-                   **{abandonment.WARN_KEY: 2, abandonment.RECLAIM_KEY: 5})
+                   **{abandonment.WARN_KEY: 2, abandonment.RECLAIM_KEY: 5,
+                      turn_store.TYPE_KEY: turn_store.SANDBOX})
 quiet = turn_store.open_store(path)
 quiet.archive(3, {"submitted": ["Bob"], "missing": ["Ada"]})
 quiet.submit("Bob", 4, b"orders")
+ranked = turn_store.open_store(make_galaxy(
+    os.path.join(root, "unranked"), ["Ada", "Bob"], turn=4,
+    **{abandonment.WARN_KEY: 2, abandonment.RECLAIM_KEY: 5}))
+ranked.archive(3, {"submitted": ["Bob"], "missing": ["Ada"]})
+ranked.submit("Bob", 4, b"orders")
+abandonment.enforce(ranked, 4, b"", log=lambda *_a: None, new_turn=5)
+check("an Unranked galaxy leaves Ada no note", ranked.note("Ada", 5), [])
 # Closing turn 4 with Ada silent for a second turn in a row, called the way
 # `referee.resolve_turn` calls it, naming the turn it is about to publish.
 abandonment.enforce(quiet, 4, b"", log=lambda *_a: None, new_turn=5)
