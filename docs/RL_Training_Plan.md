@@ -1747,5 +1747,15 @@ build or extend:
     pooled over seeds, or head to head with seats swapped
   - **The first round on other machines.** Crucible runs the three seeds as jobs on
     LAPTOP2 and the RTX machine, 7 cores each, none on the main machine
-  - [ ] Train `m15` on the workers, collect it, assess it against `m14c` and play them head
-        to head
+  - [x] Train `m15` on the workers, collect it and assess it against `m14c`. The wider
+        heads split: they gain on drawn galaxies and lose on client galaxies. Paired by
+        galaxy over the three seeds, `m15`'s best leads `m14c`'s by 0.010 on held out
+        drawn galaxies (standard error 0.002), which clears the bar, and trails by 0.068
+        on held out client galaxies (0.014), 0.047 on the training field's client galaxies
+        (0.012) and 0.011 on the hard matches (0.006). Every seed trails on client
+        galaxies, s0 by 0.144, and s0 loses 11 of the 100 held out client games where
+        `m14c`'s s0 loses 1. Hard scores run 0.568 to 0.610 against 0.593 to 0.605. The
+        RTX machine trained s0 and s1 in 6.6 and 6.8 hours, LAPTOP2 s2 in 4.7
+  - [ ] Play `m15` and `m14c` head to head, each with its own colony and food lists: the
+        lists are module tables in `sim/learn.py`, so `m14c` loaded beside `m15` reads its
+        old choices as the new ones
