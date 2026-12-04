@@ -36,7 +36,7 @@ def main():
     check('the Flash embed is gone', ('preloadFLV' in out, '<embed' in out),
           (False, False))
     check('and the trailer plays as the override pages play it',
-          patches.describe_preview(patches.pausable_video(patches.PREVIEW_VIDEO)) in out, True)
+          patches.describe_preview(patches.video_on_request(patches.PREVIEW_VIDEO)) in out, True)
     check('the patch says so', 'play the Game Preview without Flash' in hit, True)
     override = os.path.join(os.path.dirname(HERE), 'overrides', 'game_news.php.html')
     with open(override, encoding='utf-8') as fh:
@@ -56,15 +56,16 @@ def main():
     check('and running it twice changes nothing',
           patches.declare_language(patches.declare_language('<html>')), '<html lang="en">')
 
-    print('the Game Preview can be paused (WCAG 2.2.2)')
+    print('the Game Preview starts only on request (Opquast 124, WCAG 2.2.2)')
     video = "<video width='180' height='132' autoplay loop >"
-    check('an autoplaying video gets controls and is muted',
-          patches.pausable_video(video),
-          "<video width='180' height='132' autoplay loop controls muted>")
+    started = ("<video width='180' height='132' loop controls muted preload='none' "
+               "poster='/images/preview_poster.jpg'>")
+    check('an autoplaying video waits, with controls and a still', patches.video_on_request(video), started)
     check('    on the archive pages too, after the Flash patch',
-          "autoplay loop controls muted " in patches.apply_all(ARCHIVED)[0], True)
-    check('    and a second run changes nothing',
-          patches.pausable_video(patches.pausable_video(video)), patches.pausable_video(video))
+          started[:-1] in patches.apply_all(ARCHIVED)[0], True)
+    check('    and a second run changes nothing', patches.video_on_request(started), started)
+    check('the still is in the overrides',
+          os.path.isfile(os.path.join(os.path.dirname(HERE), 'overrides', 'images', 'preview_poster.jpg')), True)
 
     print('the main landmark (WCAG 1.3.1)')
     check('the main column is marked',
@@ -111,7 +112,7 @@ def main():
           '<span class="li"></span>')
 
     print('the silent trailer has a text alternative (WCAG 1.2.1)')
-    trailer = patches.describe_preview(patches.pausable_video(patches.PREVIEW_VIDEO))
+    trailer = patches.describe_preview(patches.video_on_request(patches.PREVIEW_VIDEO))
     check('the trailer is described by a paragraph after it',
           ("aria-describedby='preview-description'" in trailer,
            trailer.endswith(patches.PREVIEW_DESCRIPTION)), (True, True))
@@ -173,6 +174,33 @@ def main():
           patches.render_raw_headings(raw), "<span style='color:white; '>\n<strong>Race:</strong>\n</span>")
     check('script comparisons are left alone',
           patches.render_raw_headings('if (a === b && c == d) {}'), 'if (a === b && c == d) {}')
+    print('wiki pictures say what they show, not their file name (Opquast 116, 118)')
+    tag = ('<a href="/wiki/_detail/guides/frig@id=conceptart&cache=cache.jpg.html" class="media">'
+           '<img src="/wiki/_media/guides/frig@w=&h=&cache=cache.jpg" class="media" '
+           'title="frig.jpg" alt="frig.jpg" /></a>')
+    out = patches.name_wiki_images(tag)
+    check('the file name is gone', 'frig.jpg"' in out, False)
+    check('the alt is the table\'s', f'alt="{patches._html.escape(patches._WIKI_ALTS["guides/frig.jpg"])}"' in out, True)
+    check('    and a second run changes nothing', patches.name_wiki_images(out), out)
+    lost = ('<img src="/wiki/lib/exe/fetch.php?w=&amp;h=&amp;cache=cache&amp;media=http%3A%2F%2Fwww.picapallooza.com'
+            '%2Fphoto%2Fimg%2Faefda0c17ca72b8087b8256c91ae87c0%2FtThePhantom180.jpg" alt="tthephantom180.jpg" />')
+    check('a lost picture is found by its address', 'tthephantom180.jpg' in patches.name_wiki_images(lost), False)
+    check('every alt in the table is plain text', all('<' not in t and '\u2014' not in t for t in patches._WIKI_ALTS.values()), True)
+    check('a picture with two extensions keeps both',
+          patches.media_name('/wiki/_media/warstories/pirate@w=&h=&cache=cache.svg.png'), 'warstories/pirate.svg.png')
+    news = "<img border='0' src='/images/News2.png' alt=''>"
+    check('an unlinked news picture stays decoration', patches.apply_all(news)[0], news)
+    linked = patches.apply_all("<a href='/images/News2.png'><img border='0' src='/images/News2.png'></a>")[0]
+    check('    and a linked one says what it shows', 'alt="Full size: A bright sun' in linked, True)
+    detail = '<img src="/wiki/_media/manual/karei-s-art.jpg" class="img_detail" alt="karei-s-art.jpg" title="karei-s-art.jpg" />'
+    check('a full-size view without the wiki\'s sizing is named too', 'alt="karei' in patches.name_wiki_images(detail), False)
+    print('the front art is served at the size drawn')
+    shrunk = '<img src="/wiki/_media/manual/karei-s-art.jpg" alt="" border="0" class="resizeImage" />'
+    out = patches.size_front_art(shrunk)
+    check('the archived news page gets the sized copies', 'karei-s-art-640.jpg' in out and 'srcset=' in out, True)
+    check('and keeps its class', out.endswith(' class="resizeImage" />'), True)
+    check('    and stays decorative after every patch',
+          ('srcset=' in patches.apply_all(shrunk)[0], 'alt=""' in patches.apply_all(shrunk)[0]), (True, True))
     print('the manual links the glossary')
     welcome = "<p>\nWelcome to the Manual of Cosmic Supremacy.\n</p>\n\n<p>\nYou are invited</p>"
     once = patches.link_glossary(welcome)

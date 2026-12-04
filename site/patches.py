@@ -16,7 +16,11 @@ touched, which is the quickest way to notice a patch that has silently stopped
 matching after the archive is re-staged.
 """
 
+import html as _html
+import json
+import os
 import re
+import urllib.parse
 
 GITHUB = "https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence"
 GITHUB_ISSUES = GITHUB + "/issues"
@@ -478,7 +482,8 @@ PREVIEW_DESCRIPTION = (
     "<p id='preview-description' class='visually-hidden'>Game preview, a silent two-minute "
     "tour of the game: the galaxy map with its suns and planets, the empire rankings, a "
     "planet's production list and statistics, a fleet moving between systems, the ship "
-    "design screen, a planet in orbit, a battle report, and the research tree.</p>")
+    "design screen, a planet in orbit, a battle report, and the research tree.</p>"
+    "<p class='preview-length' aria-hidden='true'>2:00, silent</p>")
 
 
 def describe_preview(html):
@@ -496,13 +501,18 @@ def declare_language(html):
     return _HTML_TAG_RE.sub(lambda m: f'<html lang="en"{m.group(1)}>', html, count=1)
 
 
-# A video that starts by itself needs a way to pause it (WCAG 2.2.2): the
-# Game Preview loops for two minutes. Muted, so browsers allow the autoplay.
-_AUTOPLAY_RE = re.compile(r"<video\b(?![^>]*\bcontrols)([^>]*\bautoplay\b[^>]*?)\s*>", re.I)
+# The Game Preview plays only when the visitor starts it (Opquast 124), from
+# a still of its first scene, and loads nothing until then. Its controls
+# pause it (WCAG 2.2.2).
+PREVIEW_POSTER = "/images/preview_poster.jpg"
+_AUTOPLAY_RE = re.compile(r"<video\b([^>]*\bautoplay\b[^>]*?)\s*>", re.I)
+_PLAY_ATTR_RE = re.compile(r"\s+(autoplay|controls|muted)\b", re.I)
 
 
-def pausable_video(html):
-    return _AUTOPLAY_RE.sub(lambda m: f"<video{m.group(1)} controls muted>", html)
+def video_on_request(html):
+    return _AUTOPLAY_RE.sub(
+        lambda m: f"<video{_PLAY_ATTR_RE.sub('', m.group(1))} controls muted "
+                  f"preload='none' poster='{PREVIEW_POSTER}'>", html)
 
 
 # Each page's main column is its main landmark (WCAG 1.3.1): the archive and
@@ -550,6 +560,44 @@ def describe_images(html):
     return _NO_ALT_IMG_RE.sub(alt, html)
 
 
+# The wiki gave each picture its file name, or nothing, as alt text.
+# `image_alts.json` holds the text each one should have, by its media name
+# (Opquast 116, 118).
+IMAGE_ALTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "image_alts.json")
+with open(IMAGE_ALTS, encoding="utf-8") as _fh:
+    _WIKI_ALTS = json.load(_fh)
+_FILE_ALT_IMG_RE = re.compile(
+    r"<img\b[^>]*\balt=(['\"])([^'\"<>]*\.(?:png|jpe?g|gif|bmp))?\1[^>]*>", re.I)
+_ALT_ATTR_RE = re.compile(r"\balt=(['\"])[^'\"]*\1")
+_TITLE_ATTR_RE = re.compile(r"\s+title=(['\"])[^'\"]*\.(?:png|jpe?g|gif|bmp)\1", re.I)
+_MEDIA_PATH_RE = re.compile(r"/wiki/_media/(.+?)(?:@[^.]*)?((?:\.\w+)+)$")
+# The wiki's own rendering of a picture; an empty alt elsewhere is decoration.
+_WIKI_RENDERED_RE = re.compile(r"/wiki/_media/[^'\"]*@|/wiki/lib/exe/fetch\.php")
+
+
+def media_name(src):
+    """The wiki's name for a picture: `guides/frig.jpg`, or the address it came from."""
+    src = _html.unescape(src)
+    m = _MEDIA_PATH_RE.search(src.split("?")[0])
+    if m:
+        return m.group(1) + m.group(2)
+    return urllib.parse.parse_qs(urllib.parse.urlparse(src).query).get("media", [src])[0]
+
+
+def name_wiki_images(html):
+    def named(m):
+        tag = m.group(0)
+        src = _SRC_RE.search(tag)
+        if not src or (not m.group(2) and not _WIKI_RENDERED_RE.search(src.group(1))):
+            return tag
+        text = _WIKI_ALTS.get(media_name(src.group(1)))
+        if text is None:
+            return tag
+        text = _html.escape(text)
+        return _TITLE_ATTR_RE.sub("", _ALT_ATTR_RE.sub(lambda _a: f'alt="{text}"', tag, count=1))
+    return _FILE_ALT_IMG_RE.sub(named, html)
+
+
 # A link whose only content is a picture takes its name from the picture's
 # text (WCAG 2.4.4, 4.1.2). The wiki gives its pictures an empty alt, and most
 # of them link to the picture at full size.
@@ -559,7 +607,20 @@ _LINK_TEXT_FOR = [
     (re.compile(r"/button5-start\.png"), "Get started"),
     (re.compile(r"/button5-download\.png"), "Download"),
     (re.compile(r"/button5-screenshots\.png"), "Screenshots"),
-]
+] + [(re.compile(r"/images/News%d\.png" % n), "Full size: " + text) for n, text in enumerate([
+    "An orange planet beside a grey nebula, a small moon above",
+    "A bright sun with its planets' orbits",
+    "A rust-coloured planet over a small solar system",
+    "A glaring white sun behind two green planets",
+    "A purple and yellow planet, a small nebula behind it",
+    "A grey planet below a blue-white sun and its orbits",
+    "A ringed purple planet with a green ringed moon",
+    "A pink nebula among stars",
+    "A blue and green planet with continents and seas",
+    "A blazing sun with a brown planet in front of it",
+    "A pale green planet under a hazy nebula",
+    "A pale planet in close-up beside a grey nebula",
+], 1)]
 _PICTURE_HREF_RE = re.compile(r"/_detail/|/_media/|\.(png|jpe?g|gif|svg)\b", re.I)
 
 
@@ -675,6 +736,8 @@ def plain_back_to_top(html):
 # copy its width needs (overrides/wiki/_media/manual/karei-s-art-*.jpg).
 _ART = '/wiki/_media/manual/karei-s-art'
 _FRONT_ART = f'<img src="{_ART}.jpg" alt="" border="0" width="640" height="480"'
+# The archived first news page shows the full-size file, shrunk by the browser.
+_FRONT_ART_SHRUNK = f'<img src="{_ART}.jpg" alt="" border="0" class="resizeImage"'
 FRONT_ART = (f'<img src="{_ART}-640.jpg" srcset="{_ART}-640.jpg 640w, {_ART}-960.jpg 960w, '
              f'{_ART}-1280.jpg 1280w" sizes="(max-width: 989px) 100vw, 640px" alt="" border="0" '
              f'width="640" height="480"')
@@ -705,6 +768,7 @@ def link_glossary(html):
 
 
 def size_front_art(html):
+    html = html.replace(_FRONT_ART_SHRUNK, FRONT_ART + ' class="resizeImage"')
     return html.replace(_FRONT_ART, FRONT_ART)
 
 
@@ -727,10 +791,11 @@ PATCHES = [
     ("remove the wiki's engine buttons", remove_wiki_buttons),
     ("play the Game Preview without Flash", replace_flash_preview),
     ("declare the page's language", declare_language),
-    ("let an autoplaying video be paused", pausable_video),
+    ("start the Game Preview only on request", video_on_request),
     ("describe the silent trailer", describe_preview),
     ("mark the main column as the main landmark", mark_main),
     ("give every image a text alternative", describe_images),
+    ("say what each wiki picture shows", name_wiki_images),
     ("name every link that is only a picture", name_image_links),
     ("show the animated banner still", still_banner),
     ("drop the wiki's empty contents links", drop_empty_toc_links),

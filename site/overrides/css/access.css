@@ -67,6 +67,9 @@ table#list th { padding: 0; }
 }
 
 /* Text read out but not shown: the trailer's description (1.2.1). */
+/* The Game Preview's length under it (Opquast 123). */
+.preview-length { margin: 2px 0 0; font-size: 11px; }
+
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
