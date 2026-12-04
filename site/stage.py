@@ -475,6 +475,13 @@ _PAGER_BUTTON_RE = re.compile(
 _PAGER_RE = re.compile(r"<p\b[^>]*>\s*Pages \(\d+\):.*?</p>", re.I | re.S)
 
 
+# The mirror's rewriter turned some links to the old host into paths that climb
+# above the site's root: `../../../../cosmicsupremacy.com/forum/...`.
+_CLIMB_TO_HOST_RE = re.compile(r"^(?:\.\./)+(?:www\.)?%s/" % re.escape(HOST), re.I)
+# A wiki link to a picture another site held, which the archive never kept.
+_LOST_PICTURE_RE = re.compile(r"lib/exe/fetch\.php\?[^\"']*\bmedia=https?%3A", re.I)
+
+
 def unlink_dead_links(html, page_rel, staged):
     """Return the page and the target of each link it removed."""
     base = posixpath.dirname(page_rel)
@@ -484,7 +491,11 @@ def unlink_dead_links(html, page_rel, staged):
         href = _HREF_ATTR_RE.search(m.group(1))
         if not href:
             return m.group(0)
-        cands = candidates(href.group(1) or href.group(2) or "", base)
+        ref = _CLIMB_TO_HOST_RE.sub("/", href.group(1) or href.group(2) or "")
+        if _LOST_PICTURE_RE.search(ref):
+            dead.append("lost picture")
+            return m.group(2)
+        cands = candidates(ref, base)
         if not cands or any(c in staged for c in cands):
             return m.group(0)
         dead.append(next((c for c in cands if "sid=" not in c), cands[0]))

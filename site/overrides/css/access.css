@@ -15,6 +15,24 @@ div.dokuwiki div.page p a:not(:has(img)), div.dokuwiki div.page td a:not(:has(im
   text-decoration: underline;
 }
 
+/* A link that leaves the site says so, by an arrow and to screen readers in
+   words (Opquast 142). The wiki's own globe icon gives way to it. */
+a[href^="http"]:not(:has(img))::after {
+  content: "\00a0\2197";
+  content: "\00a0\2197" / " (leaves the site)";
+}
+div.dokuwiki a.urlextern { background: none; padding-left: 0; }
+
+/* Visited links in text turn lilac (Opquast 141). */
+div.dokuwiki div.breadcrumbs a:visited, div.dokuwiki div.page a:visited,
+.content_pane a:visited, div#right_content .section_content a:visited,
+a[style*="underline"]:visited {
+  color: #c9a8ff !important;
+}
+
+/* Underline means a link (Opquast 139): the wiki's underlined words show bold. */
+div.dokuwiki em.u { text-decoration: none; font-style: normal; font-weight: bold; }
+
 /* Target size (2.5.8): links in the wiki's lists sit a 24px line apart. */
 div.dokuwiki li, div.dokuwiki div.li { line-height: 24px; }
 div.plugin_translation li { margin: 0 4px; }

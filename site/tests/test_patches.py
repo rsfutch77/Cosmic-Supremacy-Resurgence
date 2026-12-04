@@ -220,6 +220,11 @@ def main():
     check('and keeps its class', out.endswith(' class="resizeImage" />'), True)
     check('    and stays decorative after every patch',
           ('srcset=' in patches.apply_all(shrunk)[0], 'alt=""' in patches.apply_all(shrunk)[0]), (True, True))
+    print('links open in the same window (Opquast 146)')
+    check('every kind of target is dropped',
+          patches.same_window('<a href="x" target="_blank">a</a><a href=\'y\' target=\'_blank\'>b</a><a href=z target=_blank>c</a>'),
+          '<a href="x">a</a><a href=\'y\'>b</a><a href=z>c</a>')
+    check('    other targets stay', patches.same_window('<a href="x" target="_self">a</a>'), '<a href="x" target="_self">a</a>')
     print('the manual links the glossary')
     welcome = "<p>\nWelcome to the Manual of Cosmic Supremacy.\n</p>\n\n<p>\nYou are invited</p>"
     once = patches.link_glossary(welcome)

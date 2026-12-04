@@ -788,6 +788,15 @@ def link_glossary(html):
     return html.replace(_MANUAL_WELCOME, _MANUAL_WELCOME + "\n\n" + GLOSSARY_LINK, 1)
 
 
+# Links open in the same window (Opquast 146); the browser's own controls
+# open a new one when the visitor wants it.
+_NEW_WINDOW_RE = re.compile(r"""\s+target\s*=\s*(["']?)_blank\1""", re.I)
+
+
+def same_window(html):
+    return _NEW_WINDOW_RE.sub("", html)
+
+
 def size_front_art(html):
     html = html.replace(_FRONT_ART_SHRUNK, FRONT_ART + ' class="resizeImage"')
     return html.replace(_FRONT_ART, FRONT_ART)
@@ -830,6 +839,7 @@ PATCHES = [
     ("link the accessibility stylesheet", link_access_css),
     ("render wiki headings left as text", render_raw_headings),
     ("link the glossary from the manual", link_glossary),
+    ("open links in the same window", same_window),
 ]
 
 

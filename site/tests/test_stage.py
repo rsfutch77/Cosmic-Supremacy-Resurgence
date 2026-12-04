@@ -34,6 +34,19 @@ def main():
     check('an in-page anchor is left alone',
           stage.rewrite_links('<a href="#top">', 'wiki/guides/x.html', staged), ('<a href="#top">', 0))
 
+    print('a link nothing on the site answers is unlinked (Opquast 152)')
+    staged = {'wiki/guides/unsguide/attacktricks.html'}
+    page = ('This guide has been created by <a href="../../../../cosmicsupremacy.com/forum/profile@userid=2999.php.html" '
+            'class="urlextern">CaptainSpyy</a>.')
+    out, dead = stage.unlink_dead_links(page, 'wiki/guides/unsguide/attacktricks.html', staged)
+    check('a forum profile the archive never published', out, 'This guide has been created by CaptainSpyy.')
+    lost = ('<a href="/wiki/lib/exe/fetch.php?cache=cache&amp;media=http%3A%2F%2Fexample.com%2Fdestroyer1a.jpg" class="media">'
+            '<img src="x" alt="Destroyer artwork (image not preserved)" /></a>')
+    out, dead = stage.unlink_dead_links(lost, 'wiki/getstarted.html', staged)
+    check('a picture another site held, now lost', out, '<img src="x" alt="Destroyer artwork (image not preserved)" />')
+    kept = '<a href="/wiki/guides/unsguide/attacktricks.html">guide</a>'
+    check('a staged page keeps its link', stage.unlink_dead_links(kept, 'wiki/faq.html', staged)[0], kept)
+
     print('the analytics tag loads only on the live hosts')
     page = stage.analytics('<html><head><title>x</title></head><body></body></html>')
     check('the tag goes in before </head>',
