@@ -817,6 +817,7 @@ def write_site_map(path, pages, seed):
         fh.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
                  '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
                  '<title>Site map - Cosmic Supremacy</title>\n'
+                 '<link rel="shortcut icon" href="/pageimages/favicon.ico" />\n'
                  '<meta name="description" content="Every page of the Cosmic Supremacy '
                  'site, its manual and its archive, by section." />\n%s\n'
                  '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
