@@ -3,14 +3,31 @@
 // the scan window.
 "use strict";
 
-function loadImage(src) {
+const RETRY_MS = [200, 500, 1000, 2000, 4000, 8000];
+
+// A failed fetch is tried again a few times, since one dropped request would
+// otherwise leave the skin broken until the launcher restarts.
+function loadImage(src, attempt = 0) {
   return new Promise((ok, fail) => {
     const im = new Image();
     im.onload = () => ok(im);
-    im.onerror = () => fail(new Error("missing " + src));
-    im.src = src;
+    im.onerror = () => {
+      if (attempt >= RETRY_MS.length) return fail(new Error("missing " + src));
+      setTimeout(() => loadImage(src, attempt + 1).then(ok, fail), RETRY_MS[attempt]);
+    };
+    im.src = attempt ? src + (src.includes("?") ? "&" : "?") + "r=" + attempt : src;
   });
 }
+
+// The page's own <img> tags get the same retries.
+function retryPageImages() {
+  for (const el of document.querySelectorAll("img")) {
+    const src = el.getAttribute("src");
+    if (!src || (el.complete && el.naturalWidth > 0)) continue;
+    loadImage(src).then(() => { el.src = src + "?ok=" + Date.now(); }, () => {});
+  }
+}
+window.addEventListener("load", () => setTimeout(retryPageImages, 0));
 
 // rows: [[name, ...], ...] laid edge to edge, left to right and top to bottom.
 // A name without an extension is a PNG.
