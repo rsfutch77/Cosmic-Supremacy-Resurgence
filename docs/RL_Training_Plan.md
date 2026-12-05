@@ -1801,5 +1801,29 @@ Two arms, each changing one thing from m15 and starting from that seed's m15 bes
     m15's lists. Without the flag those weights stay zero, so m16a and every older
     model plays as before; m15 and m14c replay their assessed games exactly
 
-  - [ ] Assess both arms, and play each against m14c and m15 head to head
-        (`sim/duel.py duel`), the client and drawn galaxies apart, with citizens lost
+  - [x] Assess both arms, and play each against m14c and m15 head to head
+        (`sim/duel.py duel`), the client and drawn galaxies apart, with citizens lost.
+        Five runs; m16b_s2 lost its first attempt to the 06:00 stop and trains again
+
+Assessment, best models, the mean over seeds (m16b over s0 and s1), margin and citizens lost:
+
+| Arm | Held out, client | Held out, drawn | Hard |
+|---|---|---|---|
+| m14c | +0.867, 1068 | +0.757, 2359 | +0.601, 948 |
+| m15 | +0.800, 212 | +0.767, 1351 | +0.590, 460 |
+| m16a | +0.845, 984 | +0.761, 2068 | +0.604, 739 |
+| m16b | +0.782, 350 | +0.770, 2014 | +0.592, 614 |
+
+Head to head, best against best of the same seed, client galaxies and Single Player, both seats:
+
+| Arm | Against m14c | Against m15 |
+|---|---|---|
+| m16a | +0.030 (se 0.009), every seed ahead | +0.101 (se 0.012), every seed ahead |
+| m16b | -0.063 (se 0.016) | +0.001 (se 0.010) |
+
+  - m16a wins back the client galaxies and beats both parents head to head, but loses
+    citizens near m14c's rate; the food cap gives up most of what 1.6 saved
+  - Seed 0 is the weak client seed in both m15 and m16a (+0.721, +0.781 held out)
+  - m16b plays like m15: the stocks change neither the client galaxies nor citizens lost
+  - [ ] Pick the next run from m16a, the winner: a food list capped at 1.4, between
+        m16a's citizens lost and m15's; or citizens lost in the reward
