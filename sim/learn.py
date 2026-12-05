@@ -91,7 +91,7 @@ JUDGE_SEED = 1 << 30                # training draws seeds below this
 ASSESS_SEED = JUDGE_SEED + (1 << 20)    # assessment galaxies, which evaluation never plays
 # Modules a game's play does not depend on, left out of a model's code stamp.
 UNSTAMPED = {'assess.py', 'bench.py', 'checks.py', 'd_calibration.py', 'film.py', 'oracle.py', 'pool.py', 'probes.py',
-             'reward_parts.py', 'trait_check.py', 'viewer.py', 'watch.py'}
+             'reward_parts.py', 'trait_check.py', 'viewer.py', 'watch.py', 'duel.py'}
 YARDSTICK = 'expand/hulls > war@120'    # the best fixed strategy in M2
 OUT = os.path.join(sweep.ROOT, 'sim', 'corpus', 'models')
 GOAL_HEADS = ('posture', 'line', 'war', 'mission')
@@ -106,6 +106,7 @@ COLONY_FEATURE_CAP = 90                     # ALL_TARGETS reads as 90 ships
 SETTLE_REACH = (sg.SETTLE_REACH, 25, 100, 200)
 RECRUIT = (None, 0, 10, 20, 99)             # percent, under the planet's cap
 FOOD_MARGIN = (None, 0.4, 0.8, 1.0, 1.2, 1.4, 1.6)
+NARROW = {'colony': (None, 0, 3, 10, 30), 'food': (None, 0.4, 0.8, 1.2)}    # the lists before m15
 SCIENCE_SHARE = (None, 0.1, 0.25, 0.5)
 BUILDS = (None,) + sg.POSTURES              # another posture's build list
 # head: (choices, the Player attribute it sets, the sim/strategy.py table, feature scale)
@@ -234,21 +235,23 @@ def odds_row(g, pl, ships, planets):
     return {'target_known': len(known) / max(1, len(planets)), 'target_odds': best / sg.SURE}
 
 
-def options(g, pl, head, war_choice=None, posture=None):
+def options(g, pl, head, war_choice=None, posture=None, lists=None):
     """[{'value': ..., 'x': {feature: value}}] for one head; `posture` is the
-    one chosen this decision, for the colony ships the table keeps."""
+    one chosen this decision, for the colony ships the table keeps. `lists`
+    replaces a tool head's choices, {head: choices}, for a model trained on others."""
+    lists = lists or {}
     if head == 'colony':
         table = sg.COLONY_SHIPS[posture or pl.goals.posture]
         return [{'value': n, 'x': {'colony_table': float(n is None),
                                    'colony_ships': min(table if n is None else n, COLONY_FEATURE_CAP) / 30}}
-                for n in COLONY_SHIPS]
+                for n in lists.get('colony', COLONY_SHIPS)]
     if head == 'reach':
         return [{'value': r, 'x': {'settle_reach': r / 200}} for r in SETTLE_REACH]
     if head in TABLE_TOOLS:
         choices, _attr, table, scale = TABLE_TOOLS[head]
         now = table[posture or pl.goals.posture]
         return [{'value': v, 'x': {f'{head}_table': float(v is None), head: (now if v is None else v) / scale}}
-                for v in choices]
+                for v in lists.get(head, choices)]
     if head == 'builds':
         return [{'value': b, 'x': {'builds_table': 1.0} if b is None else {f'builds_{b}': 1.0}} for b in BUILDS]
     if head == 'posture':
@@ -307,8 +310,8 @@ def softmax(z):
 class Strategist:
     """A learned strategist steering one civ's scripted roles."""
 
-    def __init__(self, net, civ, rng=None, sample=False, record=False):
-        self.net, self.player = net, sg.Player(civ)
+    def __init__(self, net, civ, rng=None, sample=False, record=False, lists=None):
+        self.net, self.player, self.lists = net, sg.Player(civ), lists
         self.rng, self.sample, self.record = rng or np.random.default_rng(0), sample, record
         self.steps = []             # per decision: [(head, X, chosen, logp)], turn, the map or None
         self.decided = None         # the turn of the last decision
@@ -338,7 +341,7 @@ class Strategist:
                 # fleet is gone; the head is not asked meanwhile.
                 chosen[head] = pl.goals.mission
                 continue
-            opts = options(g, pl, head, chosen.get('war'), chosen.get('posture'))
+            opts = options(g, pl, head, chosen.get('war'), chosen.get('posture'), self.lists)
             x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts)])
             extra = None
             if cache is not None:
@@ -422,7 +425,10 @@ def random_plan(rng):
 
 
 def side(spec, civ, plans, rng=None, sample=False, record=False):
-    """A fixed strategy's name, a schedule (random_plan), or a net as a Strategist."""
+    """A fixed strategy's name, a schedule (random_plan), or a net as a Strategist,
+    bare or as {'net': net, 'lists': {head: choices}}."""
+    if isinstance(spec, dict) and 'net' in spec:
+        return Strategist(spec['net'], civ, rng, sample=sample, record=record, lists=spec['lists'])
     if isinstance(spec, dict):
         return Strategist(spec, civ, rng, sample=sample, record=record)
     if isinstance(spec, list):
