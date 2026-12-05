@@ -1825,5 +1825,29 @@ Head to head, best against best of the same seed, client galaxies and Single Pla
     citizens near m14c's rate; the food cap gives up most of what 1.6 saved
   - Seed 0 is the weak client seed in both m15 and m16a (+0.721, +0.781 held out)
   - m16b plays like m15: the stocks change neither the client galaxies nor citizens lost
-  - [ ] Pick the next run from m16a, the winner: a food list capped at 1.4, between
+  - [ ] Tune from m16a, the winner, in a later version: a food list capped at 1.4, between
         m16a's citizens lost and m15's; or citizens lost in the reward
+
+## m16a against Stranger in the sandbox (5 December 2026)
+
+Stranger is Elder Race's chosen civ name, the human leading the live sandbox. Its turns
+were read from the store and loaded with `sim/load.py`; m16a_s1 played Stranger's seat
+in the sim from the turns below to turn 291, the other civs played by
+`expand/hulls > war@120`, `farmer` or `expand/economy > war@140`. Planets and citizens:
+
+| Turn | 50 | 100 | 150 | 200 | 250 | 291 |
+|---|---|---|---|---|---|---|
+| Stranger | 3, 35 | 15, 169 | 17, 341 | 39, 660 | 42, 1004 | 53, 1198 |
+| m16a_s1 from turn 13 | 3, 26 | 5, 49 | 12 to 13, 120 | 22 to 23, 230 | 31 to 38, 400 | 32 to 45, 476 to 574 |
+| from Stranger's turn 100 | | | 24 to 26, 285 | 45 to 47, 525 | 64 to 70, 840 | 79 to 88, 1092 to 1169 |
+| from Stranger's turn 200 | | | | | 57, 848 | 61 to 62, 1000 |
+
+  - From Stranger's own start the model loses: 5 planets at turn 100 against 15. It takes the
+    defend posture from turn 25 to about 85 with nobody attacking, builds few colony ships, and
+    spends its radioactives, which no planet it holds produces, from 260 to 19
+  - From Stranger's later positions it outgrows Stranger in planets
+  - The sim grows fewer citizens a planet than the client did: from turn 200 the model ends with
+    more planets but fewer citizens, so planets are the fairer measure
+  - The rivals are scripted stand-ins for the real players
+  - m14c, m15 and the other m16a seeds from turn 13 end on 30 to 52 planets and 476 to 655 citizens
+  - [ ] Win the sandbox start: a late joiner among settled neighbours, a start training never plays
