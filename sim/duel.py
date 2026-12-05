@@ -3,9 +3,13 @@ Two models head to head, and games traced turn by turn.
 
     py -3.14 -m sim.duel duel A.npz B.npz[:narrow] --out FILE
     py -3.14 -m sim.duel trace A.npz[:narrow] --suite "held out, client" --games 3 17 --out FILE
+    py -3.14 -m sim.duel suite A.npz:narrow-food --suite "held out, client" --out FILE
 
 A model followed by `:narrow` plays with the colony and food lists from before
-m15 (learn.NARROW); a bare one with the current lists.
+m15 (learn.NARROW), `:narrow-colony` or `:narrow-food` with that one list from
+before m15; a bare one with the current lists.
+
+`suite` plays every game of an assessment suite and saves each game's result.
 
 `duel` plays A against B on the client galaxies and the Single Player galaxy,
 A from both seats, and saves A's margin in each game.
@@ -31,8 +35,11 @@ def spec(arg):
     net = learn.load(path)
     if lists == 'narrow':
         return {'net': net, 'lists': learn.NARROW}
+    if lists in ('narrow-colony', 'narrow-food'):
+        head = lists.split('-')[1]
+        return {'net': net, 'lists': {head: learn.NARROW[head]}}
     if lists:
-        raise SystemExit(f'unknown lists {lists!r}; use :narrow or nothing')
+        raise SystemExit(f'unknown lists {lists!r}; use :narrow, :narrow-colony, :narrow-food or nothing')
     return net
 
 
@@ -53,6 +60,20 @@ def duel(a, b, out, workers=None):
           f'won {sum(r["margin"] > 0 for r in rows)} of {len(rows)}', flush=True)
     with open(out, 'w') as f:
         json.dump({'a': a, 'b': b, 'stamp': learn.stamp(), 'games': rows}, f)
+
+
+def suite(model, name, out, workers=None):
+    jobs = assess.jobs_for(spec(model), name)
+    rows = []
+    with pools.pool(workers) as pool:
+        for r in pool.map(learn.play, jobs, chunksize=1):
+            rows.append({k: r[k] for k in ('galaxy', 'seat', 'margin', 'took', 'lost', 'pop_taken', 'pop_lost')})
+            progress(len(rows), len(jobs))
+    m = [r['margin'] for r in rows]
+    print(f'{model} on {name}: {np.mean(m):+.4f}, lost {sum(x < 0 for x in m)} of {len(m)}, '
+          f'citizens lost {sum(r["pop_lost"] for r in rows)}', flush=True)
+    with open(out, 'w') as f:
+        json.dump({'model': model, 'suite': name, 'stamp': learn.stamp(), 'games': rows}, f)
 
 
 def traced(job):
@@ -102,13 +123,18 @@ def main(argv=None):
     t.add_argument('model')
     t.add_argument('--suite', default='held out, client')
     t.add_argument('--games', type=int, nargs='+', required=True)
-    for p in (d, t):
+    u = sub.add_parser('suite')
+    u.add_argument('model')
+    u.add_argument('--suite', default='held out, client')
+    for p in (d, t, u):
         p.add_argument('--out', required=True)
         p.add_argument('--workers', type=int)
     args = ap.parse_args(argv)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     if args.cmd == 'duel':
         duel(args.a, args.b, args.out, args.workers)
+    elif args.cmd == 'suite':
+        suite(args.model, args.suite, args.out, args.workers)
     else:
         trace(args.model, args.suite, args.games, args.out, args.workers)
 
