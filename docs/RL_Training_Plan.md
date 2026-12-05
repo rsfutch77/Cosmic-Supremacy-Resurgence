@@ -1756,6 +1756,34 @@ build or extend:
         galaxies, s0 by 0.144, and s0 loses 11 of the 100 held out client games where
         `m14c`'s s0 loses 1. Hard scores run 0.568 to 0.610 against 0.593 to 0.605. The
         RTX machine trained s0 and s1 in 6.6 and 6.8 hours, LAPTOP2 s2 in 4.7
-  - [ ] Play `m15` and `m14c` head to head, each with its own colony and food lists: the
+  - [x] Play `m15` and `m14c` head to head, each with its own colony and food lists: the
         lists are module tables in `sim/learn.py`, so `m14c` loaded beside `m15` reads its
-        old choices as the new ones
+        old choices as the new ones. `sim/duel.py` plays them, `m14c` with `:narrow`, which
+        replays its assessment exactly. On the 50 client galaxies and the Single Player
+        galaxy from both seats, `m15`'s best scores -0.085 per galaxy against `m14c`'s
+        (standard error 0.013, three seeds) and wins 48 to 49 of 102 games a seed. s0 and
+        s1 pick their last iteration as best
+- **Why m15 loses client galaxies** (4 December 2026). Every held out client game either
+  model loses is from seat 1, and `m15` sits on 1 to 3 planets for all 600 turns where
+  `m14c` breaks out near turn 275 and ends on 130. `m15`'s first colony lands later, its
+  third resource runs out on scouts before a second colony ship, and no planet it holds
+  makes more. It loses no planets doing it: the rival outgrows it.
+  - **The food head does it.** `m15`'s best replayed with one list from before m15, paired
+    by galaxy over the three seeds against `m15` as trained:
+
+    | Lists | Held out client | Held out drawn |
+    |---|---|---|
+    | Food from before m15 | +0.054 (0.012) | -0.008 (0.003) |
+    | Colony from before m15 | -0.008 (0.002) | |
+    | Both from before m15 | +0.042 (0.015), s0 and s2 | |
+
+    The old food list wins back most of the client gap and gives up the drawn gain; the old
+    colony list loses a little on both. With the old food list `m15` loses 0 to 4 client
+    games a seed, as `m14c` loses 1, and loses 4 to 13 times the citizens: 1.6 is a trade
+    of growth for safety, taken on every decision whatever the galaxy
+  - Training plays only drawn galaxies (6 to 12 suns a civ), so the client galaxies' seat 1
+    start, short of the third resource, never teaches the head when 1.6 costs too much
+  - [ ] Pick the next run: the food list capped at 1.2 with the wide colony list; each
+        resource's stock in the state, where it reads only the log of their sum, so the
+        head can see the third resource run short; or client-built galaxies in training, which needs a set of
+        its own, since `client` is assessed and `judge` validates
