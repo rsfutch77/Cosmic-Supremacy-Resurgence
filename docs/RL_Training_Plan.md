@@ -1783,7 +1783,23 @@ build or extend:
     of growth for safety, taken on every decision whatever the galaxy
   - Training plays only drawn galaxies (6 to 12 suns a civ), so the client galaxies' seat 1
     start, short of the third resource, never teaches the head when 1.6 costs too much
-  - [ ] Pick the next run: the food list capped at 1.2 with the wide colony list; each
+  - [x] Pick the next run: the food list capped at 1.2 with the wide colony list; each
         resource's stock in the state, where it reads only the log of their sum, so the
         head can see the third resource run short; or client-built galaxies in training, which needs a set of
-        its own, since `client` is assessed and `judge` validates
+        its own, since `client` is assessed and `judge` validates. Both of the first two, as m16
+  - [ ] Client-built galaxies in training, with a set of their own, if neither m16 arm wins
+        back the client galaxies
+
+## m16: the food cap, or each resource's stock (5 December 2026)
+
+Two arms, each changing one thing from m15 and starting from that seed's m15 best,
+100 iterations, seeds 0 to 2, the farmer heuristic, as Crucible jobs:
+
+  - m16a: `--food-max 1.2`, food choices None, 0.4, 0.8, 1.0 and 1.2, the wide colony list.
+    The saved models keep the list, so assessment plays them as trained
+  - m16b: `--stocks`, the five resources in store as the row's last columns, all of
+    m15's lists. Without the flag those weights stay zero, so m16a and every older
+    model plays as before; m15 and m14c replay their assessed games exactly
+
+  - [ ] Assess both arms, and play each against m14c and m15 head to head
+        (`sim/duel.py duel`), the client and drawn galaxies apart, with citizens lost
