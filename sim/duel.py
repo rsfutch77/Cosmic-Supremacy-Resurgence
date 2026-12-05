@@ -7,7 +7,7 @@ Two models head to head, and games traced turn by turn.
 
 A model followed by `:narrow` plays with the colony and food lists from before
 m15 (learn.NARROW), `:narrow-colony` or `:narrow-food` with that one list from
-before m15; a bare one with the current lists.
+before m15; a bare one with the lists saved in it, or the current ones.
 
 `suite` plays every game of an assessment suite and saves each game's result.
 
@@ -32,15 +32,16 @@ import numpy as np
 
 def spec(arg):
     path, _, lists = arg.partition(':')
-    net = learn.load(path)
+    loaded = learn.load(path)
+    net, own = (loaded['net'], loaded['lists']) if 'net' in loaded else (loaded, {})
     if lists == 'narrow':
         return {'net': net, 'lists': learn.NARROW}
     if lists in ('narrow-colony', 'narrow-food'):
         head = lists.split('-')[1]
-        return {'net': net, 'lists': {head: learn.NARROW[head]}}
+        return {'net': net, 'lists': own | {head: learn.NARROW[head]}}
     if lists:
         raise SystemExit(f'unknown lists {lists!r}; use :narrow, :narrow-colony, :narrow-food or nothing')
-    return net
+    return loaded
 
 
 def progress(done, total):

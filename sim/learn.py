@@ -5,7 +5,7 @@ The learned strategist and its training (docs/RL_Training_Plan.md, M3).
                                     [--reward margin|aggressor|survival] [--turns N] [--suns LO HI]
                                     [--rival MODEL.npz ...] [--rival-share X]
                                     [--heuristic NAME ...] [--heuristic-share X]
-                                    [--init MODEL.npz] [--warmup N]
+                                    [--init MODEL.npz] [--warmup N] [--food-max X] [--stocks]
     py -3.14 -m sim.assess ...      judging, the hard score and replay checks
     py -3.14 -m sim.watch RUN ...   a live chart of runs' curves
 
@@ -17,7 +17,9 @@ in hand, settle reach, recruitment, food margin, science share, build mix),
 whose first choice is sim/strategy.py's table, so a
 net that predates a tool scores its choices alike and plays as it did. A run
 may start from a saved net (`--init`), the coach trained alone for its first
-`--warmup` iterations. One small network scores every
+`--warmup` iterations. `--food-max` caps the food head's choices, and the
+saved models keep the cap. `--stocks` lets the strategist read each resource
+in store; without it those weights stay zero. One small network scores every
 option of every head: score(x) = w2 . tanh(W1 x + b1), x the state's features,
 the head and the option's own features, and the option is drawn from the
 scores' softmax while training and taken greedily in play. Everything it reads
@@ -70,6 +72,7 @@ from . import galaxies
 from . import galmap
 from . import reward as rw
 from . import strategy as sg
+from . import tables
 from . import sweep
 from .env import Env
 
@@ -168,8 +171,10 @@ OPTION = tuple(f'posture_{p}' for p in sg.POSTURES) + tuple(f'line_{l}' for l in
     'target_known', 'target_odds') + tuple(f'head_{h}' for h in TIER1) + (
     'colony_table', 'colony_ships', 'settle_reach') + tuple(f'head_{h}' for h in TIER2) + (
     'recruit_table', 'recruit', 'food_table', 'food', 'science_table', 'science', 'builds_table') + tuple(
-    f'builds_{p}' for p in sg.POSTURES)     # newest last, so a narrower model is padded with zeros
-WIDTH = len(STATE) + len(OPTION)
+    f'builds_{p}' for p in sg.POSTURES)
+STOCKS = tuple(f'stock_{r}' for r in tables.RESOURCES)  # the row's last columns, zero weights in older models
+WIDTH = len(STATE) + len(OPTION) + len(STOCKS)
+STOCK_COLS = slice(len(STATE) + len(OPTION), WIDTH)
 CITIZENS_LOG = math.log1p(400)      # an empire of 400 citizens reads 1
 
 
@@ -207,6 +212,12 @@ def state_row(g, pl):
     for line in sg.LINES:
         rows[f'now_{line}'] = float(pl.goals.line == line)
     return np.array([rows[k] for k in STATE])
+
+
+def stock_row(g, pl):
+    """Each resource the civ holds, scaled like the state's sum of them."""
+    store = g.civs[pl.civ].resources or [0] * len(STOCKS)
+    return np.array([math.log1p(max(0, r)) / 10 for r in store])
 
 
 def option_rows(head, opts):
@@ -327,7 +338,7 @@ class Strategist:
         pl = self.player
         if not any(p.owner == pl.civ for p in g.planets.values()):
             return
-        s = state_row(g, pl)
+        s, st = state_row(g, pl), stock_row(g, pl)
         chosen, rows = {}, []
         mp = cache = None
         if galmap.has_map(self.net):
@@ -342,7 +353,7 @@ class Strategist:
                 chosen[head] = pl.goals.mission
                 continue
             opts = options(g, pl, head, chosen.get('war'), chosen.get('posture'), self.lists)
-            x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts)])
+            x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts), np.tile(st, (len(opts), 1))])
             extra = None
             if cache is not None:
                 cells = galmap.option_cells(g, pl, head, opts, self.corner)
@@ -657,15 +668,18 @@ def stamp():
     return h.hexdigest()[:16]
 
 
-def save(out, name, net, meta):
-    np.savez(os.path.join(out, name + '.npz'), **net)
+def save(out, name, net, meta, lists=None):
+    """`lists` are saved beside the net as list_HEAD, None as NaN."""
+    kept = {f'list_{h}': np.array([np.nan if v is None else v for v in c], float) for h, c in (lists or {}).items()}
+    np.savez(os.path.join(out, name + '.npz'), **net, **kept)
     with open(os.path.join(out, name + '.json'), 'w') as f:
         json.dump(meta, f, indent=1)
 
 
 def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
           reward='margin', turns=TURNS, suns=galaxies.SUNS_PER_CIV, rivals=(), rival_share=0.3,
-          heuristics=(), heuristic_share=0.25, init=None, warmup=WARMUP, use_map=False):
+          heuristics=(), heuristic_share=0.25, init=None, warmup=WARMUP, use_map=False,
+          lists=None, stocks=False):
     """Train RUN for `iterations`, appending a row a iteration to its
     curve.jsonl. `progress(done, total)` hears of each game finished. Games
     run `turns` on drawn galaxies of `suns` per civ, scored by `reward`,
@@ -674,7 +688,9 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
     strategist starts from that saved net and only the coach learns for the
     first `warmup` iterations. `use_map` gives the strategist a map of the
     galaxy (sim/galmap.py) if it has none, drawn from its own generator so a
-    run with a map plays the same games as one without."""
+    run with a map plays the same games as one without. `lists` replace tool
+    heads' choices, {head: choices}, in training and in the saved models;
+    `stocks` off holds the strategist's weights on STOCKS at zero."""
     met = [load(path) for path in rivals]
     from . import heuristic
     unknown = [h for h in heuristics if h not in HEURISTICS and h not in heuristic.PRESETS]
@@ -689,6 +705,12 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
     net = new_net(rng, WIDTH, HIDDEN)
     if init:
         net = load(init)
+        net = net.get('net', net)
+    if not stocks:
+        net['W1'][:, STOCK_COLS] = 0
+
+    def mine(n):
+        return {'net': n, 'lists': lists} if lists else n
     if use_map and not galmap.has_map(net):
         net.update(galmap.new_map(np.random.default_rng([seed, 14]), HIDDEN))
     warmup = warmup if init else 0
@@ -702,7 +724,7 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                 'rivals': [os.path.abspath(path) for path in rivals], 'rival_share': rival_share if rivals else 0.0,
                 'heuristics': list(heuristics), 'heuristic_share': heuristic_share if heuristics else 0.0,
                 'init': os.path.abspath(init) if init else None, 'warmup': warmup,
-                'map': galmap.has_map(net), 'stamp': code}
+                'map': galmap.has_map(net), 'lists': lists or {}, 'stocks': stocks, 'stamp': code}
     with open(os.path.join(out, 'settings.json'), 'w') as f:
         json.dump(settings, f, indent=1)
     curve = open(os.path.join(out, 'curve.jsonl'), 'a')
@@ -724,7 +746,7 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                         opps.append(random_plan(rng))
                     else:
                         opps.append(names[rng.integers(len(names))])
-                jobs.append(dict(learner=net, opponents=opps,
+                jobs.append(dict(learner=mine(net), opponents=opps,
                                  galaxy=int(rng.integers(JUDGE_SEED)), seat=int(rng.integers(4)),
                                  seed=int(rng.integers(1 << 30)), sample=True, record=True, **setup))
             games = []
@@ -775,6 +797,8 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                             kl_sum += kl
                             n_clipped += clipped
                             n_ent += 1
+                    if not stocks:
+                        g_sum['W1'][:, STOCK_COLS] = 0
                     if it >= warmup:
                         opt.step(net, {k: v / len(chunk) for k, v in g_sum.items()}, ascend=True)
                     copt.step(coach, {k: v / len(chunk) for k, v in c_sum.items()}, ascend=False)
@@ -789,24 +813,24 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                    'clipped': n_clipped / max(1, n_ent), 'coach_error': err_sum / max(1, n_err),
                    'decisions': len(batch), 'seconds': round(time.time() - t0, 1)}
             if it % LEAGUE_EVERY == LEAGUE_EVERY - 1:
-                league = (league + [{k: v.copy() for k, v in net.items()}])[-LEAGUE_SIZE:]
+                league = (league + [mine({k: v.copy() for k, v in net.items()})])[-LEAGUE_SIZE:]
             if it % EVAL_EVERY == EVAL_EVERY - 1 or it == iterations - 1:
-                row['judged_client'], _rows = judge(net, pool, list(VALIDATION), 'judge', game=setup)
-                row['judged_drawn'], _rows = judge(net, pool, list(VALIDATION), 'drawn', game=setup)
+                row['judged_client'], _rows = judge(mine(net), pool, list(VALIDATION), 'judge', game=setup)
+                row['judged_drawn'], _rows = judge(mine(net), pool, list(VALIDATION), 'drawn', game=setup)
                 parts = [row['judged_client'], row['judged_drawn']]
                 if met:
-                    row['judged_rivals'], _rows = judge(net, pool, met, 'drawn', game=setup)
+                    row['judged_rivals'], _rows = judge(mine(net), pool, met, 'drawn', game=setup)
                     parts.append(row['judged_rivals'])
                 if heuristics:
-                    row['judged_heuristics'], _rows = judge(net, pool, list(heuristics), 'drawn', game=setup)
+                    row['judged_heuristics'], _rows = judge(mine(net), pool, list(heuristics), 'drawn', game=setup)
                     parts.append(row['judged_heuristics'])
                 score = row['judged'] = float(np.mean(parts))
                 meta = dict(settings, iteration=it, judged=score)
-                save(out, f'it{it:03d}', net, meta)
-                save(out, 'last', net, meta)
+                save(out, f'it{it:03d}', net, meta, lists)
+                save(out, 'last', net, meta, lists)
                 if score > best:
                     best = score
-                    save(out, 'best', net, meta)
+                    save(out, 'best', net, meta, lists)
                 row['best'] = best
             curve.write(json.dumps(row) + '\n')
             curve.flush()
@@ -819,14 +843,17 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
 
 
 def load(path):
-    """A saved net, a model from before the newest option features padded
-    with zero weights for them, so it plays as it did."""
+    """A saved net, a model from before the newest features padded with zero
+    weights for them, so it plays as it did; with the lists it was trained
+    on, {'net': net, 'lists': {head: choices}}."""
     with np.load(path) as z:
         net = {k: z[k] for k in z.files}
     short = WIDTH - net['W1'].shape[1]
     if short > 0:
         net['W1'] = np.hstack([net['W1'], np.zeros((net['W1'].shape[0], short))])
-    return net
+    lists = {k[len('list_'):]: tuple(None if np.isnan(v) else int(v) if k == 'list_colony' else float(v)
+                                     for v in net.pop(k)) for k in [k for k in net if k.startswith('list_')]}
+    return {'net': net, 'lists': lists} if lists else net
 
 
 def main(argv=None):
@@ -855,13 +882,16 @@ def main(argv=None):
     t.add_argument('--warmup', type=int, default=WARMUP,
                    help='iterations from --init in which only the coach learns')
     t.add_argument('--map', action='store_true', help='give the strategist a map of the galaxy, sim/galmap.py')
+    t.add_argument('--food-max', type=float, help='the highest food margin the food head may pick')
+    t.add_argument('--stocks', action='store_true', help='let the strategist read each resource in store')
     args = ap.parse_args(argv)
+    lists = {'food': tuple(v for v in FOOD_MARGIN if v is None or v <= args.food_max)} if args.food_max else None
     bar = watch.Bar(args.run, args.iterations)
     train(args.run, args.iterations, args.seed, args.lr, args.workers, args.runs,
           progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns,
           rivals=args.rival, rival_share=args.rival_share,
           heuristics=args.heuristic, heuristic_share=args.heuristic_share,
-          init=args.init, warmup=args.warmup, use_map=args.map)
+          init=args.init, warmup=args.warmup, use_map=args.map, lists=lists, stocks=args.stocks)
     bar.close()
 
 
