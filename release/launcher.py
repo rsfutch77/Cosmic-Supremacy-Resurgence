@@ -2105,6 +2105,28 @@ def _whole(n) -> bool:
     return isinstance(n, int) and not isinstance(n, bool)
 
 
+def agree_with_played(rows, submitted, gid, turn, deadline=None,
+                      played=None):
+    """(rows, submitted) with galaxy `gid` at the turn its game is playing.
+
+    The listing and the game read a galaxy apart, and a listing can lag a new
+    turn by a couple of minutes. A row behind `turn` is moved up to it, with
+    `deadline` when known, and its readout becomes `played`, or unknown when
+    that is None, since the one listed was about the old turn. A row at or past
+    `turn` is left alone.
+    """
+    out, sub = [], dict(submitted or {})
+    for g in rows or []:
+        if g.id == gid and _whole(turn) and _whole(g.turn) and g.turn < turn:
+            g = g._replace(turn=turn, deadline=deadline or g.deadline)
+            if played is None:
+                sub.pop(gid, None)
+            else:
+                sub[gid] = played
+        out.append(g)
+    return out, sub
+
+
 def answer_for(rec, answer):
     """`answer` when it answers the request this record holds, else None.
 
@@ -4240,10 +4262,34 @@ class Launcher:
             self.games_listed = time.time()
             self.games_extra = extra or {}
             self.games_stale = False
+            playing = getattr(self, "mp_playing", None)
+            if playing:
+                self.games_rows, submitted = agree_with_played(
+                    self.games_rows, self.games_extra.get("submitted"),
+                    playing["id"], getattr(self, "mp_turn", None),
+                    getattr(self, "mp_deadline", None))
+                self.games_extra = dict(self.games_extra, submitted=submitted)
         self.games_err = err
         if err:
             self.say(f"games   {err}")
         self._draw_galaxies()
+
+    def _on_mp_serving(self, gid, turn, deadline):
+        """The followed galaxy's game is on a new turn. Runs on the UI thread.
+
+        Its row moves to that turn at once, as not yet played, and the rest of
+        the list is asked for again.
+        """
+        rows, submitted = agree_with_played(
+            self.games_rows, self.games_extra.get("submitted"), gid, turn,
+            deadline, played=False)
+        if rows == list(self.games_rows or []):
+            return
+        self.games_rows = rows
+        self.games_extra = dict(self.games_extra, submitted=submitted)
+        if self.page == "galaxies":
+            self._draw_galaxies()
+            self.refresh_games()
 
     def _on_mp_played(self, gid, turn):
         """The followed galaxy holds this player's turn. Runs on the UI thread.
@@ -5364,6 +5410,10 @@ class Launcher:
             # A new turn: nothing of it has been captured yet.
             self.mp_capture = None
             self.mp_turn_open = False
+            playing = getattr(self, "mp_playing", None)
+            if playing and turn is not None:
+                self.msgs.put(("__mp_serving__", playing["id"], turn,
+                               getattr(self, "mp_deadline", None)))
         if kind == "serve_failed":
             # The loop closes the game it could not load, so Play asks it to
             # try again (`_take_turn_loop`).
@@ -6451,6 +6501,9 @@ class Launcher:
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_warning__":
                     _tag, store, lines = msg
                     self._on_mp_warning(store, lines)
+                elif isinstance(msg, tuple) and msg and msg[0] == "__mp_serving__":
+                    _tag, gid, turn, deadline = msg
+                    self._on_mp_serving(gid, turn, deadline)
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_played__":
                     _tag, gid, turn = msg
                     self._on_mp_played(gid, turn)

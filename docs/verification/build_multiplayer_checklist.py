@@ -71,7 +71,7 @@ M = [
           '[x] A player who takes a reclaimed name, theirs or not, reads nothing from before their seat: the relay refuses earlier notes, submissions and archive lines as the replay already did (`turn_store.before_seat`, `test_relay_function.py`), and a different sign-in on that name takes the seat from the old one (`test_join_seat.py`). LIVE_V1']),
         ('M8', 'Every player can tell which turn they are looking at, and a stale turn is never presented as current.',
          'Pinelle heuristic 5',
-         ['The launcher and the client agree on the turn number.',
+         ['[x] The launcher and the client agree on the turn number. The game plays the store\'s current turn, and the Galaxies row follows it: when the game moves to a new turn the row moves with it, as not yet played, and a listing that lags behind is brought up to the game\'s turn, never set back (`agree_with_played`, `test_turn_played.py`, 6 December 2026). A game left open across a boundary is closed and reopened on the new turn, and orders sent into a closed turn are refused (`player_turn.follow`, `test_log_send.py`). LIVE_V1',
           '[x] A turn the launcher could not refresh is labelled with how old it is.']),
     ]),
     ('Connection and service loss', [
