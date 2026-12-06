@@ -237,7 +237,85 @@ def test_retried():
     check('and nothing is lost', [k for k in kinds(r) if k == 'lost'], [])
 
 
+def test_token_renewed_on_401():
+    print('\na token the relay calls expired is renewed once (M11)')
+
+    class Identity:
+        def __init__(self):
+            self.held, self.renewed = 'old', 0
+
+        def token(self):
+            return self.held
+
+        def renew(self):
+            self.renewed += 1
+            self.held = 'new'
+            return self.held
+
+    class Opener:
+        def __init__(self, accept):
+            self.accept, self.sent = accept, []
+
+        def open(self, req, timeout=None):
+            got = req.get_header('Authorization')
+            self.sent.append(got)
+            if got != f'Bearer {self.accept}':
+                raise urllib.error.HTTPError(req.full_url, 401,
+                                             'this token has expired', {}, None)
+            return FakeAnswer(b'{"turn": 7}')
+
+    who = Identity()
+    store = HttpTurnStore('https://relay.test/g', token=who.token)
+    store._opener = Opener('new')
+    check('the read lands after one renewal', store._get('/state'),
+          {'turn': 7})
+    check('the expired token went first, then the fresh one',
+          store._opener.sent, ['Bearer old', 'Bearer new'])
+    check('renewed once', who.renewed, 1)
+
+    who = Identity()
+    store = HttpTurnStore('https://relay.test/g', token=who.token)
+    store._opener = Opener('never')
+    try:
+        store._get('/state')
+        status = None
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+    check('a token still refused after renewal is a refusal, not a loop',
+          (status, who.renewed, len(store._opener.sent)), (401, 1, 2))
+
+    store = HttpTurnStore('https://relay.test/g', token=lambda: 'old')
+    store._opener = Opener('new')
+    try:
+        store._get('/state')
+        status = None
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+    check('a token with nothing to renew it is refused as before', status, 401)
+
+
+class FakeAnswer:
+    status = 200
+    headers = {}
+
+    def __init__(self, body):
+        self.body = body
+
+    def read(self):
+        return self.body
+
+    def getheader(self, _name, default=None):
+        return default
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
 if __name__ == '__main__':
+    test_token_renewed_on_401()
     test_names()
     test_real_connections()
     test_read_on_request()

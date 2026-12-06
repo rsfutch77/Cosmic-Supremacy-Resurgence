@@ -4,7 +4,7 @@ test_resubmission.py: the last submission before the boundary is the one taken
     server\\.venv\\Scripts\\python.exe server\\tests\\test_resubmission.py
 
 A player may hand a turn back early and again before the deadline (Multiplayer
-Checklist M5). Each submission replaces the one before it in the store, the
+Checklist M5), and after it while the referee is down (M10). Each submission replaces the one before it in the store, the
 referee reads the turn's submissions at the boundary, and the merge carries the
 last one's orders and none of the first's.
 
@@ -16,6 +16,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -88,6 +89,20 @@ def main():
         check('nothing is refused', notes.get(ME, []), [])
         check('the merged turn carries the last orders', mo.traits_of(out, CIV), LAST)
         check('    and none of the first', mo.traits_of(out, CIV) != FIRST, True)
+
+        print('a turn handed in while the referee is down past the deadline (M10)')
+        late = TurnStore(os.path.join(root, 'late'))
+        turn = late.start(served, [ME, 'BadGuy'], turn_seconds=14400)
+        late.update_state({'deadline': time.time() - 3600})
+        check('the turn is an hour overdue', late.seconds_left() < 0, True)
+        late.submit(ME, turn, confirmed(served, LAST))
+        check('the store still takes the orders', late.has_submitted(ME, turn),
+              True)
+        read = referee.read_submissions(late, turn, late.civs(), log=quiet)
+        check('the referee, back, reads them at the boundary it closes',
+              read.get(ME) == confirmed(served, LAST), True)
+        out = mo.merge(late.turn_blob(turn), list(read.items()), log=quiet)
+        check('and the merged turn carries them', mo.traits_of(out, CIV), LAST)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

@@ -1272,6 +1272,15 @@ class HttpTurnStore:
         return {'Authorization': f'Bearer {tok}'} if tok else {}
 
     def _open(self, req):
+        import urllib.error
+        try:
+            return self._open_once(req)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401 and self._renewed(req):
+                return self._open_once(req)
+            raise
+
+    def _open_once(self, req):
         import urllib.request
         if self._opener is None:
             self._opener = urllib.request.build_opener(
@@ -1283,6 +1292,25 @@ class HttpTurnStore:
             url = getattr(req, 'cs_last_url', None) or req.full_url
             exc.cs_host = urllib.parse.urlparse(url).hostname
             raise
+
+    def _renewed(self, req) -> bool:
+        """Whether `req` now carries a fresh token, after a 401.
+
+        A held token is renewed by its expiry on this machine's clock, so one
+        the relay calls expired (a clock set wrong, a token revoked) is renewed
+        here, once. Only a token whose identity has `renew` can be.
+        """
+        renew = getattr(getattr(self.token, '__self__', None), 'renew', None)
+        if renew is None or not _same_host(req.full_url, self.base):
+            return False
+        try:
+            tok = renew()
+        except Exception:                                   # noqa: BLE001
+            return False
+        if not tok:
+            return False
+        req.add_header('Authorization', f'Bearer {tok}')
+        return True
 
     def _get(self, path, want_json=True, headers=None, answer=None):
         """One GET, None for a 404.

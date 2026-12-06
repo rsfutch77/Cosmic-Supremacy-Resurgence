@@ -1222,6 +1222,26 @@ def listing_problem(exc) -> str:
             "internet connection; the list tries again by itself.")
 
 
+def join_unreachable(galaxy: str, exc) -> str:
+    """The box when Join could not read the galaxy: the outage in a player's
+    words when `turn_store.outage_of` can name it."""
+    try:
+        multiplayer_modules()
+        from turn_store import outage_of
+        outage = outage_of(exc)
+    except Exception:                                   # noqa: BLE001
+        outage = None
+    if outage == "network":
+        return (f"Could not reach {galaxy}: no internet connection.\n\n"
+                "Nothing has changed. Check your connection and press Join "
+                "again.")
+    if outage in OUTAGE_REASONS:
+        return (f"Could not reach {galaxy}: {OUTAGE_REASONS[outage]}.\n\n"
+                "Nothing has changed. Try again in a few minutes.")
+    return (f"Could not reach {galaxy}:\n\n{exc}\n\nCheck your internet "
+            "connection and try again.")
+
+
 def unreachable_note(since: float, now: float = None,
                      outage: str = None) -> str:
     """`outage_note` with how long ago the galaxy was last reached, which is
@@ -4753,8 +4773,7 @@ class Launcher:
             state = store.state() if store.exists() else None
         except Exception as exc:            # any store; unreachable is usual
             self.say(f"join: could not read {g.id} ({exc})")
-            self.warn(f"Could not reach {g.name or g.id}:\n\n{exc}\n\nCheck "
-                      "your internet connection and try again.")
+            self.warn(join_unreachable(g.name or g.id, exc))
             return
 
         # The build and closed checks come ahead of the seat check, since
@@ -5414,6 +5433,7 @@ class Launcher:
             if playing and turn is not None:
                 self.msgs.put(("__mp_serving__", playing["id"], turn,
                                getattr(self, "mp_deadline", None)))
+            self._mp_check_build(getattr(self, "mp_store", None))
         if kind == "serve_failed":
             # The loop closes the game it could not load, so Play asks it to
             # try again (`_take_turn_loop`).
@@ -5525,6 +5545,36 @@ class Launcher:
         problem = closed_problem(state)
         if problem:
             self.msgs.put(("__mp_closed__", store, problem))
+
+    def _mp_check_build(self, store) -> bool:
+        """Stop the loop if the galaxy now needs a newer build. Returns
+        whether it did.
+
+        Runs on the loop's thread as a turn is served, before any of it is
+        captured, since stopping there sends nothing. Catches a minimum raised
+        mid-game and one Play could not read. A failed read changes nothing.
+        """
+        if store is None:
+            return False
+        try:
+            state = store.state()
+        except Exception:                   # a readout is not worth an error path
+            return False
+        problem = version_problem(build_id(), state)
+        if not problem:
+            return False
+        self._stop_loop()
+        self.msgs.put(("__mp_too_old__", store, problem,
+                       (state or {}).get(MIN_BUILD_KEY)))
+        return True
+
+    def _on_mp_too_old(self, store, problem, minimum):
+        """The followed galaxy needs a newer build. Runs on the UI thread."""
+        if store is not self.mp_store:
+            return
+        self.say(f"multiplayer: build {build_id()} is below this galaxy's "
+                 f"minimum {minimum!r}; the turn loop stops here")
+        self._below_minimum(problem, minimum)
 
     def _on_mp_closed(self, store, problem):
         """The followed galaxy has closed. Stop following it and say why.
@@ -6501,6 +6551,9 @@ class Launcher:
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_warning__":
                     _tag, store, lines = msg
                     self._on_mp_warning(store, lines)
+                elif isinstance(msg, tuple) and msg and msg[0] == "__mp_too_old__":
+                    _tag, store, problem, minimum = msg
+                    self._on_mp_too_old(store, problem, minimum)
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_serving__":
                     _tag, gid, turn, deadline = msg
                     self._on_mp_serving(gid, turn, deadline)

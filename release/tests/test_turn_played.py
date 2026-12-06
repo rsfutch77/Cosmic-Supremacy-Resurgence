@@ -173,6 +173,40 @@ app._on_games([old], {}, None)
 check("with no game followed, the listing is taken whole",
       app.games_rows[0].turn, 13)
 
+print("\n6. a galaxy that now needs a newer build stops the loop (M12)")
+
+
+class State:
+    def __init__(self, state=None, fails=False):
+        self.got, self.fails = state, fails
+
+    def state(self):
+        if self.fails:
+            raise OSError("offline")
+        return self.got
+
+
+L.build_id = lambda: "0.9.1"
+app = bare()
+app.stopped = 0
+app._stop_loop = lambda: setattr(app, "stopped", app.stopped + 1)
+raised = State({"turn": 14, L.MIN_BUILD_KEY: "1.0.0"})
+check("a minimum above this build stops the loop", app._mp_check_build(raised),
+      True)
+check("once", app.stopped, 1)
+tag, store, problem, minimum = app.msgs.get_nowait()
+check("and tells the window which galaxy and minimum",
+      (tag, store is raised, minimum), ("__mp_too_old__", True, "1.0.0"))
+check("in the words Join and Play already use", problem,
+      L.version_problem("0.9.1", raised.got))
+check("a galaxy this build plays is left alone",
+      app._mp_check_build(State({"turn": 14, L.MIN_BUILD_KEY: "0.9.0"})),
+      False)
+check("a state that cannot be read changes nothing",
+      app._mp_check_build(State(fails=True)), False)
+check("and nothing more was stopped or said", (app.stopped, app.msgs.empty()),
+      (1, True))
+
 print()
 print("turn played checks failed: " + ", ".join(fails) if fails
       else "turn played checks passed")
