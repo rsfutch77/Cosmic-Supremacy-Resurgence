@@ -230,6 +230,22 @@ def main():
           tab.replace("id='active'><a ", "id='active'><a aria-current=\"true\" "))
     check('    once', patches.mark_current_tab(patches.mark_current_tab(tab)), patches.mark_current_tab(tab))
 
+    print('one active id, utf-8, dates and tables (Opquast 231 to 243)')
+    page = "<ul id='menu'><li class='' id='active'><a>M</a></li></ul><ul id='tab'><li class='first' id='active'><a>T</a></li></ul>"
+    check('the tab loses the id, the menu keeps it', patches.unique_active_ids(page),
+          "<ul id='menu'><li class='' id='active'><a>M</a></li></ul><ul id='tab'><li class='first current'><a>T</a></li></ul>")
+    check('a page declared ISO-8859-15 is declared UTF-8',
+          patches.declare_utf8("content='text/html; charset=iso-8859-15'"), "content='text/html; charset=utf-8'")
+    check('an archive news date is machine-readable',
+          patches.machine_news_dates("<span class='newsdate'>Posted on 05.04.2015</span>"),
+          "<span class='newsdate'>Posted on <time datetime='2015-04-05'>05.04.2015</time></span>")
+    data = '<h2 id="x">Ship <b>Rank</b></h2><table class="inline"><tr><th>A</th><th>B</th></tr></table>'
+    check('a data table is named after the heading above it', patches.label_wiki_tables(data),
+          '<h2 id="x">Ship <b>Rank</b></h2><table class="inline"><caption class="visually-hidden">Ship Rank</caption><tr><th>A</th><th>B</th></tr></table>')
+    box = '<table class="inline"><tr><th>Guide</th></tr><tr><td><a>x</a></td></tr></table>'
+    check('a box of links is layout', patches.label_wiki_tables(box),
+          box.replace('class="inline"', 'class="inline" role="presentation"'))
+
     print('outside pictures load over https (Opquast 200)')
     img = '<img width="200" src="http://i720.photobucket.com/albums/ww203/Nongolf/testtube_zpsa0e3f40d.jpg" alt="" />'
     check('a picture still online is fetched over https', patches.secure_outside_images(img), img.replace('http://', 'https://'))

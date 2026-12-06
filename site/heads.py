@@ -46,7 +46,8 @@ _DESC_RE = re.compile(
     r'<meta\b[^>]*\bname=["\']description["\'][^>]*>\s*', re.I)
 _DESC_CONTENT_RE = re.compile(r'\bcontent=["\']([^"\']*)["\']', re.I)
 _HEADING_RE = re.compile(r"class=['\"]content_heading['\"][^>]*>(.*?)</td>", re.I | re.S)
-_TAB_RE = re.compile(r"<ul id=['\"]tab['\"]>.*?id=['\"]active['\"][^>]*>\s*<a[^>]*>(.*?)</a>",
+# The current tab is id='active' as archived, or class 'current' once patched.
+_TAB_RE = re.compile(r"<ul id=['\"]tab['\"]>.*?(?:id=['\"]active['\"]|class=['\"][^'\"]*\bcurrent\b[^'\"]*['\"])[^>]*>\s*<a[^>]*>(.*?)</a>",
                      re.I | re.S)
 _MENU_RE = re.compile(r"<ul id=['\"]menu['\"]>.*?id=['\"]active['\"][^>]*>\s*<a[^>]*>(.*?)</a>",
                       re.I | re.S)

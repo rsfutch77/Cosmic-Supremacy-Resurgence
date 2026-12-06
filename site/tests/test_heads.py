@@ -55,6 +55,9 @@ def wiki(body, head_title='Cosmic Supremacy Wiki &raquo; manual:combat'):
 
 def main():
     print('archive pages')
+    patched = archive(heading='Water Team Galaxy', tab='News').replace("class='' id='active'", "class='current'")
+    check('a tab marked current by class still names the page',
+          heads.page_name(patched, 'game_news.php.html'), 'News')
     out = heads.retitle(archive(heading='Galaxy Beta 5'), 'galaxy@galid=10.php.html')
     check('a galaxy page is titled by its heading', title(out),
           'Galaxy Beta 5 - Cosmic Supremacy')

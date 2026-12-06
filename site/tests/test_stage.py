@@ -118,7 +118,7 @@ def main():
     page = stage.inject('<html><body>x</body></html>', datetime.date(2013, 1, 31))
     check('it says the revival\'s code may be reused', 'MIT License' in page)
     check('and names the day the archive captured the page',
-          'captured it on 31 January 2013' in page)
+          "captured it on <time datetime='2013-01-31'>31 January 2013</time>" in page)
     check('an override names no capture day',
           'captured it' in stage.inject('<html><body>x</body></html>'), False)
     check('a page that already has a notice gets a fresh one, once',
@@ -130,7 +130,7 @@ def main():
     here = os.path.join(os.path.dirname(HERE), 'overrides', 'support_terms.php.html')
     out = stage.stamp_updated('<p>' + stage.UPDATED_MARK + '</p>', here)
     check('the marker becomes a dated line',
-          out.startswith('<p>Last updated ') and out.endswith(' 2026.</p>'))
+          out.startswith("<p>Last updated <time datetime='2026-") and out.endswith(' 2026</time>.</p>'))
     check('a page without the marker is left alone', stage.stamp_updated('<p>x</p>', here), '<p>x</p>')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

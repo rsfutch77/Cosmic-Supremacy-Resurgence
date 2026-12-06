@@ -46,8 +46,10 @@ def main():
               [t for _d, t, _b in rows],
               ['Later the same day', 'Patch <b>day</b>', 'Welcome'])
         check('the date names its month, so it reads one way only',
-              rows[-1][0], '13 September 2026')
+              news.spelled(rows[-1][0]), '13 September 2026')
         html = news.render(rows)
+        check('the date is machine-readable too',
+              "<time datetime='2026-09-13'>13 September 2026</time>" in html, True)
         check('a title is text, so markup in it is escaped',
               'Patch &lt;b&gt;day&lt;/b&gt;' in html, True)
         check('a body is HTML, kept as written', '<p>second</p>' in html, True)

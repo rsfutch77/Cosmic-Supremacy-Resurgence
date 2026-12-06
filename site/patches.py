@@ -807,6 +807,53 @@ def mark_current_tab(html):
     return _ACTIVE_TAB_RE.sub(r'\1 aria-current="true"', html)
 
 
+# The page tabs mark their current tab with a class, so the menu's
+# id='active' is the page's only one (Opquast 236).
+_TAB_LIST_RE = re.compile(r"<ul id='tab'>.*?</ul>", re.S)
+_TAB_ACTIVE_RE = re.compile(r"class='([^']*)' id='active'")
+
+
+def unique_active_ids(html):
+    def tabs(m):
+        return _TAB_ACTIVE_RE.sub(lambda n: "class='%s'" % (n.group(1) + " current").strip(), m.group(0))
+    return _TAB_LIST_RE.sub(tabs, html)
+
+
+# The archive's pages are stored as UTF-8 but declared ISO-8859-15 (Opquast 233).
+_LATIN_CHARSET_RE = re.compile(r"charset=iso-8859-15", re.I)
+
+
+def declare_utf8(html):
+    return _LATIN_CHARSET_RE.sub("charset=utf-8", html)
+
+
+# Archive news dates are day first, 05.04.2015 (Opquast 231).
+_NEWS_DATE_RE = re.compile(r"(<span class='newsdate'>Posted on )(\d\d)\.(\d\d)\.(\d{4})(</span>)")
+
+
+def machine_news_dates(html):
+    return _NEWS_DATE_RE.sub(r"\1<time datetime='\4-\3-\2'>\2.\3.\4</time>\5", html)
+
+
+# A wiki table with column headings is named after the heading above it; one
+# with a single heading or none is a box of links (Opquast 242, 243).
+_WIKI_TABLE_RE = re.compile(r'<table class="inline">(.*?)</table>', re.S)
+_HEADING_RE = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.S)
+
+
+def label_wiki_tables(html):
+    def label(m):
+        body = m.group(1)
+        if body.count("<th") < 2:
+            return '<table class="inline" role="presentation">%s</table>' % body
+        heads = list(_HEADING_RE.finditer(html, 0, m.start()))
+        if not heads:
+            return m.group(0)
+        name = " ".join(re.sub(r"<[^>]+>", "", heads[-1].group(2)).split())
+        return '<table class="inline"><caption class="visually-hidden">%s</caption>%s</table>' % (name, body)
+    return _WIKI_TABLE_RE.sub(label, html)
+
+
 # Pictures players hosted elsewhere load over https (Opquast 200); the ones
 # their hosts no longer serve say so (checked 5 December 2026).
 LOST_OUTSIDE_IMAGES = {
@@ -910,6 +957,10 @@ PATCHES = [
     ("type the menu in words, capitalised by the stylesheet", menu_case),
     ("load outside pictures over https", secure_outside_images),
     ("point the feed link at this site", local_feed_link),
+    ("mark the current page tab with a class", unique_active_ids),
+    ("declare the archive pages UTF-8", declare_utf8),
+    ("give archive news dates a machine-readable form", machine_news_dates),
+    ("name the wiki's data tables and mark its link boxes as layout", label_wiki_tables),
 ]
 
 

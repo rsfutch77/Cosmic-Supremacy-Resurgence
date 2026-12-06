@@ -688,7 +688,7 @@ def inject(html, captured=None):
     html = analytics(html)
 
     html = _NOTICE_RE.sub("", html)
-    notice = NOTICE.replace("{captured}", CAPTURED.format(day=news.spelled(captured))
+    notice = NOTICE.replace("{captured}", CAPTURED.format(day=news.time_tag(captured))
                             if captured else "")
     m = re.search(r"</body>", html, re.I)
     return html[:m.start()] + notice + html[m.start():] if m else html + notice
@@ -740,7 +740,7 @@ def stamp_updated(text, path):
     if UPDATED_MARK not in text:
         return text
     return text.replace(UPDATED_MARK,
-                        "Last updated %s." % news.spelled(last_changed(path)))
+                        "Last updated %s." % news.time_tag(last_changed(path)))
 
 
 _CANONICAL_RE = re.compile(r"<link\b[^>]*\brel=['\"]canonical['\"][^>]*>\s*", re.I)

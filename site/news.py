@@ -50,6 +50,11 @@ def spelled(day):
     return "%d %s %d" % (day.day, MONTHS[day.month - 1], day.year)
 
 
+# Read by people as written, by machines from datetime (Opquast 231).
+def time_tag(day):
+    return "<time datetime='%s'>%s</time>" % (day.isoformat(), spelled(day))
+
+
 def dated(folder=NEWS_DIR):
     """(file name, date, title, body) for each item, newest first. Same-day
     items are ordered by file name, last first."""
@@ -69,8 +74,8 @@ def dated(folder=NEWS_DIR):
 
 
 def items(folder=NEWS_DIR):
-    """(date, title, body) for each item, newest first, the date spelled out."""
-    return [(spelled(day), title, body) for _fn, day, title, body in dated(folder)]
+    """(date, title, body) for each item, newest first."""
+    return [(day, title, body) for _fn, day, title, body in dated(folder)]
 
 
 def feed(folder=NEWS_DIR):
@@ -106,8 +111,8 @@ def write_feed(path, folder=NEWS_DIR):
 
 
 def render(rows):
-    return "\n".join(ITEM.format(title=html.escape(title), date=date, body=body)
-                     for date, title, body in rows)
+    return "\n".join(ITEM.format(title=html.escape(title), date=time_tag(day), body=body)
+                     for day, title, body in rows)
 
 
 def render_into(path, folder=NEWS_DIR):
