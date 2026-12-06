@@ -1851,3 +1851,22 @@ in the sim from the turns below to turn 291, the other civs played by
   - The rivals are scripted stand-ins for the real players
   - m14c, m15 and the other m16a seeds from turn 13 end on 30 to 52 planets and 476 to 655 citizens
   - [ ] Win the sandbox start: a late joiner among settled neighbours, a start training never plays
+
+Why the model is slow from Stranger's start:
+
+  - The sim's build rules match the client's: a planet's progress a turn is its workers times
+    the worker yield less corruption, and colony ships finish at `economy.ship_cost`
+  - No fixed strategy does better: by turn 100 `expand/hulls` holds 4 planets, `farmer` 6, with
+    ship resources charged or not
+  - Stranger stacks farms: 2 on the homeworld by turn 20, 5 by 60, 7 by 100, so a farmer feeds
+    9 to 11 citizens. Planets alternate all farmers, refilling the food store for a birth in 2 to 4
+    turns, with nearly all workers while a colony ship builds, done in 2 to 3 turns
+  - The model's homeworld has 1 farm at turn 100, farmer yield 40 against Stranger's 110, and
+    14 citizens against 28. `strategy.BUILDS` holds at most 4 farms, defend's list none, and the
+    steward keeps a steady food margin, so a 12-citizen planet has 3 workers and a colony ship
+    takes 10 turns or more
+  - The live referee charges no ship resources: the client takes them from a submission and
+    the next turn has them back (SpaceInvaders turn 281, Beta 282, Elder Race 284), so every
+    multiplayer ship is free. It does not explain the gap above
+  - [ ] Planet management as good as Stranger's: farms with population and staffing in bursts,
+        from a new build list, a better steward, or the governor
