@@ -30,6 +30,13 @@ a[style*="underline"]:visited {
   color: #c9a8ff !important;
 }
 
+/* The banner leads home (Opquast 155): its name is read, the banner shows. */
+div#page_header { position: relative; }
+div#page_header a.home-link {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  overflow: hidden; white-space: nowrap; text-indent: 110%;
+}
+
 /* Underline means a link (Opquast 139): the wiki's underlined words show bold. */
 div.dokuwiki em.u { text-decoration: none; font-style: normal; font-weight: bold; }
 

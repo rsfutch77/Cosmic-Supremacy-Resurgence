@@ -220,6 +220,16 @@ def main():
     check('and keeps its class', out.endswith(' class="resizeImage" />'), True)
     check('    and stays decorative after every patch',
           ('srcset=' in patches.apply_all(shrunk)[0], 'alt=""' in patches.apply_all(shrunk)[0]), (True, True))
+    print('the banner leads home (Opquast 155)')
+    check('the empty banner becomes a link', patches.link_banner_home("<div id='page_header'></div>"), patches.HOME_LINK)
+    check('    once', patches.link_banner_home(patches.HOME_LINK), patches.HOME_LINK)
+
+    print('the current tab is named to screen readers (Opquast 157)')
+    tab = "<li class='' style='width:141px;' id='active'><a href='/c.html' style='width:141px;'>COMMUNITY</a></li><li><a href='/d.html'>D</a></li>"
+    check('the active tab says it is current', patches.mark_current_tab(tab),
+          tab.replace("id='active'><a ", "id='active'><a aria-current=\"true\" "))
+    check('    once', patches.mark_current_tab(patches.mark_current_tab(tab)), patches.mark_current_tab(tab))
+
     print('links open in the same window (Opquast 146)')
     check('every kind of target is dropped',
           patches.same_window('<a href="x" target="_blank">a</a><a href=\'y\' target=\'_blank\'>b</a><a href=z target=_blank>c</a>'),

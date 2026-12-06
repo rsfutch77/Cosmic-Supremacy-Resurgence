@@ -148,7 +148,11 @@ NOTICE = """
   If you are the original owner and would like this taken down or handed over,
   contact us in the <a href="https://www.facebook.com/groups/145339627564"
   style="color:#a9c6e0;text-decoration:underline;">Facebook group</a>.
-  <br><a href="/support_terms.php.html#privacy"
+  <br><a href="/"
+  style="color:#a9c6e0;text-decoration:underline;">Home</a> &middot;
+  <a href="/search.html"
+  style="color:#a9c6e0;text-decoration:underline;">Search</a> &middot;
+  <a href="/support_terms.php.html#privacy"
   style="color:#a9c6e0;text-decoration:underline;">Privacy</a> &middot;
   <a href="/site_map.html"
   style="color:#a9c6e0;text-decoration:underline;">Site map</a>
@@ -796,6 +800,22 @@ _TITLE_RE = re.compile(r"<title>(.*?)</title>", re.I | re.S)
 _TITLE_DECOR_RE = re.compile(r"^Cosmic Supremacy Wiki\s*(&raquo;|»)\s*|\s*-\s*Cosmic Supremacy$")
 
 
+# Archived pages the menu left unmarked sit under the section that links them
+# (Opquast 157): galaxy history links the galaxies, getstarted the tutorial.
+SECTION_FOR = [("tutorialgalaxy", "/wiki/getstarted.html"),
+               (("galaxy", "premium", "voting"), "/community_halloffame.php.html")]
+
+
+def mark_section(html, rel):
+    if "id='menu'" not in html or re.search(r"\bid=['\"]active['\"]", html):
+        return html
+    for prefix, href in SECTION_FOR:
+        if rel.startswith(prefix):
+            return re.sub(r"(<li\b[^>]*?)(>\s*<a href=['\"]%s['\"])" % re.escape(href),
+                          r"\1 id='active'\2", html, count=1)
+    return html
+
+
 def page_title(rel):
     with open(os.path.join(DST, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as fh:
         m = _TITLE_RE.search(fh.read())
@@ -803,21 +823,51 @@ def page_title(rel):
     return _TITLE_DECOR_RE.sub("", title) or rel
 
 
-def write_site_map(path, pages, seed):
-    """Every staged page once, by title, grouped as the site is."""
+def site_pages(pages, seed):
+    """Each staged page once, as (title, href, site map group)."""
     paths = {}
     for r in pages:
         url = canonical_url(r, seed)
         paths.setdefault(url, url[len(SITE):] or "")
-    groups = {name: [] for name, _ in SITE_MAP_GROUPS}
+    out = []
     for rel in sorted(set(paths.values())):
         name = next(n for n, prefix in SITE_MAP_GROUPS if rel.startswith(prefix)
                     and (prefix or "/" not in rel))
         title = "Home" if rel == "" else page_title(urllib.parse.unquote(rel))
-        groups[name].append((title, "/" + rel))
+        out.append((title, "/" + rel, name))
+    return out
+
+
+def write_frame(path, title, description, heading, body, head=""):
+    """A page in the 404 page's frame, with the notice."""
     with open(os.path.join(HERE, "404.html"), encoding="utf-8") as fh:
         style = re.search(r"<style>.*?</style>", fh.read(), re.S).group(0)
-    body = []
+    page = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
+            '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
+            '<title>%s - Cosmic Supremacy</title>\n'
+            '<link rel="shortcut icon" href="/pageimages/favicon.ico" />\n'
+            '<meta name="description" content="%s" />\n%s\n%s'
+            '</head>\n<body>\n<div class="page" role="main">\n%s\n'
+            '<div class="card">\n<h1>%s</h1>\n%s\n</div>\n</div>\n</body>\n</html>\n'
+            % (title, description, style, head, HOME_HEADER, heading, FRAME_BODY))
+    # The body goes in after inject, which would disable a live form as archived.
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(inject(page).replace(FRAME_BODY, body))
+
+
+FRAME_BODY = "<!-- frame body -->"
+
+
+# The banner leads home (Opquast 155).
+HOME_HEADER = '<a class="header" href="/"><span class="sr">Cosmic Supremacy home page</span></a>'
+
+
+def write_site_map(path, pages, seed):
+    """Every staged page once, by title, grouped as the site is."""
+    groups = {name: [] for name, _ in SITE_MAP_GROUPS}
+    for title, href, name in site_pages(pages, seed):
+        groups[name].append((title, href))
+    body = ['<p><a href="/">Back to the home page</a> &middot; <a href="/search.html">Search the site</a></p>']
     for name, _ in SITE_MAP_GROUPS:
         if groups[name]:
             body.append('<h2>%s</h2>\n<ul>' % name)
@@ -826,23 +876,89 @@ def write_site_map(path, pages, seed):
                         ' hreflang="it"' if href.startswith("/wiki/it/") else "", t)
                      for t, href in sorted(groups[name], key=lambda x: x[0].lower())]
             body.append("</ul>")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
-                 '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
-                 '<title>Site map - Cosmic Supremacy</title>\n'
-                 '<link rel="shortcut icon" href="/pageimages/favicon.ico" />\n'
-                 '<meta name="description" content="Every page of the Cosmic Supremacy '
-                 'site, its manual and its archive, by section." />\n%s\n'
-                 '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
-                 'li { line-height: 24px; } a { text-decoration: underline; }</style>\n'
-                 '</head>\n<body>\n<div class="page" role="main">\n<div class="header"></div>\n'
-                 '<div class="card">\n<h1>Site map</h1>\n<p><a href="/">Back to the home page</a></p>\n'
-                 '%s\n</div>\n</div>\n</body>\n</html>\n' % (style, "\n".join(body)))
-    with open(path, encoding="utf-8") as fh:
-        text = inject(fh.read())
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(text)
+    write_frame(path, "Site map", "Every page of the Cosmic Supremacy site, its manual "
+                "and its archive, by section.", "Site map", "\n".join(body),
+                '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
+                'li { line-height: 24px; } a { text-decoration: underline; }</style>\n')
     return sum(len(v) for v in groups.values())
+
+
+# Site search (Opquast 168 to 170): the browser searches a text index of every
+# page; results have their own address and keep the box filled in.
+SEARCH = "search.html"
+SEARCH_INDEX = "search_index.json"
+SEARCH_TEXT_LIMIT = 6000  # characters of text kept per page
+_NOTICE_START = NOTICE.strip().split("\n")[0]
+_UNSEARCHED_RE = re.compile(
+    r"<(script|style|noscript|head)\b.*?</\1>|<ul id=['\"](?:menu|tab)['\"].*?</ul>"
+    r"|<div class=\"breadcrumbs\">.*?</div>|<div class=\"plugin_translation\">.*?</ul></div>"
+    r"|<div class=\"toc\">.*?(?=<h1\b)|<a class=['\"](?:home-link|header)['\"].*?</a>", re.I | re.S)
+_TAG_RE = re.compile(r"<[^>]+>")
+# The wiki's own page column, or else the main landmark.
+_WIKI_PAGE_RE = re.compile(r"<div class=\"page\"")
+_MAIN_START_RE = re.compile(r"<[a-z]+\b[^>]*\brole=['\"]main['\"]", re.I)
+# A manual page opens with a section of links to its neighbours ("Map Window
+# Links"); the search skips it, and the page's own first heading names it.
+_LINKS_SECTION_RE = re.compile(r"<h1\b[^>]*>(?:(?!</h1>).)*?\sLinks(?:</a>)?</h1>.*?(?=<h1\b|$)", re.I | re.S)
+_H1_RE = re.compile(r"<h1\b[^>]*>(.*?)</h1>", re.I | re.S)
+
+
+def plain(html):
+    return " ".join(htmllib.unescape(_TAG_RE.sub(" ", html)).split())
+
+
+def page_text(rel):
+    """The page's own heading and the text of its main column."""
+    with open(os.path.join(DST, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as fh:
+        html = fh.read()
+    html = html.split(_NOTICE_START)[0]
+    main = _WIKI_PAGE_RE.search(html) or _MAIN_START_RE.search(html)
+    if main:
+        html = html[main.start():]
+    html = _LINKS_SECTION_RE.sub(" ", _UNSEARCHED_RE.sub(" ", html))
+    h1 = _H1_RE.search(html)
+    return (plain(h1.group(1)) if h1 else ""), plain(html)[:SEARCH_TEXT_LIMIT]
+
+
+def write_search(dst, pages, seed):
+    entries = []
+    for title, href, name in site_pages(pages, seed):
+        rel = urllib.parse.unquote(href[1:]) or "index.html"
+        heading, text = page_text(rel)
+        entries.append([href, title, name, text, heading])
+    seen = {}
+    for e in entries:
+        seen[e[4]] = seen.get(e[4], 0) + 1
+    index = []
+    for href, title, name, text, heading in entries:
+        # A wiki page's title is its address ("manual:ship-commands", "faq"); its
+        # heading reads better, with its own name added where guide pages share one.
+        if ":" in title or (" " not in title and title == title.lower()):
+            own = title.split(":")[-1].replace("-", " ").capitalize()
+            title = (own if not heading else heading if seen[heading] == 1
+                     else "%s (%s)" % (heading, own.lower()))
+        index.append([href, title, name, text])
+    with open(os.path.join(dst, SEARCH_INDEX), "w", encoding="utf-8") as fh:
+        json.dump(index, fh, ensure_ascii=False, separators=(",", ":"))
+    body = ('<form action="/search.html" method="get" role="search">\n'
+            '<label for="q">Words to find</label>\n'
+            '<input type="search" id="q" name="q" />\n'
+            '<button type="submit">Search</button>\n</form>\n'
+            '<p id="status" role="status"></p>\n<ol id="results"></ol>\n'
+            '<noscript><p>Search needs JavaScript. The <a href="/site_map.html">site map</a> '
+            'lists every page.</p></noscript>\n'
+            '<p class="more">Every page is also listed by section on the '
+            '<a href="/site_map.html">site map</a>.</p>\n'
+            '<script src="/scripts/search.js"></script>')
+    write_frame(os.path.join(dst, SEARCH), "Search", "Search every page of the Cosmic "
+                "Supremacy site, its manual and its archive.", "Search the site", body,
+                '<style>form { margin: 18px 0; } input { font: inherit; padding: 4px 6px; width: 60%; } '
+                'button { font: inherit; padding: 4px 12px; } label { display: block; margin-bottom: 6px; } '
+                '#results li { margin: 0 0 14px; } #results a { text-decoration: underline; font-size: 14px; } '
+                '.section { color: #8a9fb8; font-size: 11px; margin-left: 6px; } '
+                '.snippet { margin: 2px 0 0; } mark { background: #4a3a10; color: #fff; } '
+                '.more { margin-top: 22px; }</style>\n')
+    return len(index)
 
 
 # --------------------------------------------------------------------------
@@ -1063,6 +1179,7 @@ def main():
         red_links += n
         # Patches run first: they strip the indexer beacon, which would
         # otherwise be counted and marked as a missing image on every page.
+        text = mark_section(text, rel)
         text, hit = patches.apply_all(text)
         # After the patches, which repoint some links that would otherwise go.
         text, gone = unlink_dead_links(text, rel, staged)
@@ -1100,6 +1217,7 @@ def main():
     sitemap_count = write_sitemap(os.path.join(DST, "sitemap.xml"), pages, args.seed)
     print("  sitemap.xml: %d pages" % sitemap_count)
     print("  %s: %d pages" % (SITE_MAP, write_site_map(os.path.join(DST, SITE_MAP), pages, args.seed)))
+    print("  %s: %d pages" % (SEARCH_INDEX, write_search(DST, pages, args.seed)))
     with open(os.path.join(DST, "robots.txt"), "w", encoding="utf-8") as fh:
         fh.write("User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n" % SITE)
     with open(os.path.join(HERE, "404.html"), encoding="utf-8") as fh:

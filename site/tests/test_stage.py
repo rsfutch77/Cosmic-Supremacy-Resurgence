@@ -34,6 +34,18 @@ def main():
     check('an in-page anchor is left alone',
           stage.rewrite_links('<a href="#top">', 'wiki/guides/x.html', staged), ('<a href="#top">', 0))
 
+    print('an unmarked archive page is put under its menu section (Opquast 157)')
+    menu = ("<ul id='menu'><li class='first'><a href='/game_news.php.html'>THE GAME</a></li>"
+            "<li class=''><a href='/community_halloffame.php.html'>COMMUNITY</a></li>"
+            "<li class=''><a href='/wiki/getstarted.html'>SUPPORT</a></li></ul>")
+    check('a galaxy page sits under COMMUNITY', stage.mark_section(menu, 'galaxy@galid=10.php.html'),
+          menu.replace("<li class=''><a href='/community", "<li class='' id='active'><a href='/community"))
+    check('the tutorial galaxy sits under SUPPORT', stage.mark_section(menu, 'tutorialgalaxy.php.html'),
+          menu.replace("<li class=''><a href='/wiki/getstarted", "<li class='' id='active'><a href='/wiki/getstarted"))
+    marked = menu.replace("<li class='first'>", "<li class='first' id='active'>")
+    check('a page already marked keeps its mark', stage.mark_section(marked, 'galaxy.php.html'), marked)
+    check('other pages are left alone', stage.mark_section(menu, 'screenshots.php.html'), menu)
+
     print('a link nothing on the site answers is unlinked (Opquast 152)')
     staged = {'wiki/guides/unsguide/attacktricks.html'}
     page = ('This guide has been created by <a href="../../../../cosmicsupremacy.com/forum/profile@userid=2999.php.html" '

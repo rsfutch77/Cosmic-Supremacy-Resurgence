@@ -788,6 +788,25 @@ def link_glossary(html):
     return html.replace(_MANUAL_WELCOME, _MANUAL_WELCOME + "\n\n" + GLOSSARY_LINK, 1)
 
 
+# The banner at the top of every page leads home (Opquast 155).
+_EMPTY_HEADER = "<div id='page_header'></div>"
+HOME_LINK = ("<div id='page_header'><a class='home-link' href='/'>"
+             "Cosmic Supremacy home page</a></div>")
+
+
+def link_banner_home(html):
+    return html.replace(_EMPTY_HEADER, HOME_LINK)
+
+
+# The menu tab and page tab for where the visitor is say so to screen readers
+# (Opquast 157); the archive's styles already show them.
+_ACTIVE_TAB_RE = re.compile(r"""(<li\b[^>]*\bid=['"]active['"][^>]*>\s*<a\b)(?![^>]*aria-current)""", re.I)
+
+
+def mark_current_tab(html):
+    return _ACTIVE_TAB_RE.sub(r'\1 aria-current="true"', html)
+
+
 # Links open in the same window (Opquast 146); the browser's own controls
 # open a new one when the visitor wants it.
 _NEW_WINDOW_RE = re.compile(r"""\s+target\s*=\s*(["']?)_blank\1""", re.I)
@@ -840,6 +859,8 @@ PATCHES = [
     ("render wiki headings left as text", render_raw_headings),
     ("link the glossary from the manual", link_glossary),
     ("open links in the same window", same_window),
+    ("link the banner home", link_banner_home),
+    ("tell screen readers the current tab", mark_current_tab),
 ]
 
 
