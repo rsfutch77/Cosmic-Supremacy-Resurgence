@@ -49,6 +49,27 @@ hyperspace pair, the per-planet limit), judged on the served planet and
 research. The planet's link to a production queue, `+2..+8`, is part of the
 copy and is judged with the queues below.
 
+A ship build the planet was not served building costs its design's ship
+resources, the sum of its parts' (`ship_parts`), and a build left returns its
+design's in full, banked progress or not. The client moves them when the
+build is set, and the stock in a submission is not carried, so the referee
+moves them itself once every planet is judged: builds left first, then each
+new build from the stock as merged so far. A build the civ cannot pay for is
+refused and the planet keeps what it was building. The engine charges a build
+a production queue starts at the tick.
+
+**Credits and resources** are judged across a civ's whole submission, as the
+referee cannot see the order the player clicked in: metal bought pays for a
+ship, a sale pays for a hurry, and a treaty's lump sum pays for a sale, in any
+order. Each order is taken on its own rules while the civ holds a float, and
+the lot is kept when the civ ends in no debt in credits or any resource: then
+the receipts taken first and the spending after never overdraw. Market spread
+makes a buy and sell of one resource lose credits, so no loop of trades
+creates funds. A civ that would end in debt, by a forged submission or a
+treaty another civ accepted earlier in the merge, is merged again one order at
+a time in the merge's order (production, people, diplomacy, the market), each
+paid from what the ones before it left.
+
 **Production queues** (`NWSQ`, `MDSQ`, `DLSQ`, `STSQ`), `OWNR > DATA > SPQS`: a
 `u32` count, then one `SPRQ` per queue holding its object id, a `u32` count of
 the planets using it, a byte, and a `PRQU` with the name and the entries in the
@@ -347,6 +368,7 @@ import save_parser as sp
 import inject_civ as icv
 import inject_design as idg
 import facility_rules
+import ship_parts
 import knpl
 import news
 import exsy
@@ -538,11 +560,6 @@ GVNR_FIXED = 9              # object id, planets governed and the one byte
 GVDT_AFTER_NAME = 2
 RULE_FLAG = 1
 GOVERNOR_LINK = 4           # the PLNT's trailing u32
-
-# Where a queued ship names its design, as an offset into a whole `PROD`
-# section: past PROD's own 8-byte header, then the nested `SHIP` section whose
-# header begins at +21 and whose payload is the design's object id.
-PROD_DESIGN_AT = 8 + 29
 
 # `OWPR` +49, +77, +78, +100 and +110 move in the same submission as a new
 # design and are not carried: they also move without a design, and differ
@@ -1815,7 +1832,7 @@ def with_design_id(record, oid):
 def with_prod_design(prod, oid):
     """A `PROD` section whose queued ship names a different design."""
     out = bytearray(prod)
-    struct.pack_into('<I', out, PROD_DESIGN_AT, int(oid))
+    struct.pack_into('<I', out, _prod_design_at(prod), int(oid))
     return bytes(out)
 
 
@@ -2264,6 +2281,20 @@ def facility_refusal(blob, completed, plpr, facility_type):
     return '' if ok else why
 
 
+def _prod_design_at(prod):
+    """Where a `PROD` section's nested `SHIP` holds its design id, or None.
+
+    The nested section follows the list at +9, so it moves with the list.
+    """
+    if prod_kind(prod) != b'SHIP':
+        return None
+    at = 8 + PROD_KIND_OFF + _prod_list_len(prod)
+    size = struct.unpack_from('<I', prod, at + 4)[0] & sp.SIZE_MASK
+    if size < 4 or len(prod) < at + 12:
+        return None
+    return at + 8
+
+
 def prod_builds(prod):
     """The design a queue entry names, or None if it names none.
 
@@ -2271,15 +2302,70 @@ def prod_builds(prod):
     with an empty payload for a facility, `WLTH` for nothing, and `SHIP` with a
     four-byte payload holding the design's object id.
     """
-    if prod is None or len(prod) < 8 + 33:
-        return None
-    body = prod[8:]
-    if body[21:25] != b'SHIP':
-        return None
-    size = struct.unpack_from('<I', body, 25)[0] & sp.SIZE_MASK
-    if size < 4 or len(body) < 33:
-        return None
-    return struct.unpack_from('<I', body, 29)[0]
+    at = _prod_design_at(prod)
+    return None if at is None else struct.unpack_from('<I', prod, at)[0]
+
+
+def design_cost(blob, design_oid):
+    """The ship resources a design costs, metal first, or None when the
+    design is not in the blob or a part is past the tables."""
+    for off, oid, _name in idg.design_records(blob):
+        if oid == design_oid:
+            try:
+                parts = idg.read_design(blob, off)[2]
+            except (ValueError, struct.error):
+                return None
+            return ship_parts.design_resources(parts)
+    return None
+
+
+def settle_ship_changes(blob, served, civ_oid, changes):
+    """(blob, lines, refusals) for production changes that start or leave a
+    ship build: `[(planet, prod, prod_served)]`, each judged acceptable on
+    everything but its resources.
+
+    Leaving a build returns its design's resources in full, banked progress
+    or not. A new build costs its design's, from the stock as merged with
+    every build left returned, and is refused when the civ cannot pay.
+    """
+    lines, refusals = [], []
+    stock = resources_of(blob, civ_oid)
+    left = sorted(changes, key=lambda c: prod_builds(c[1]) is not None)
+    for planet, prod, prod_served in left:
+        was, now = prod_builds(prod_served), prod_builds(prod)
+        back = design_cost(served, was) if was is not None else None
+        if now is not None:
+            cost = design_cost(blob, now)
+            have = (None if stock is None else
+                    [h + b for h, b in zip(stock, back or [0] * len(stock))])
+            if why := ship_charge_refusal(cost, have):
+                refusals.append(f'planet {planet}: production DROPPED, design '
+                                f'{now} {why}')
+                continue
+            stock = [h - n for h, n in zip(have, cost)]
+            line = f'planet {planet}: production taken, design {now} for {cost}'
+        else:
+            if back is not None and stock is not None:
+                stock = [h + b for h, b in zip(stock, back)]
+            line = f'planet {planet}: production taken'
+        if back is not None and stock is not None:
+            line += f', design {was} left for {back} back'
+        blob = replace_prod(blob, planet, prod)
+        lines.append(line)
+    if stock is not None and stock != resources_of(blob, civ_oid):
+        blob = set_resources(blob, civ_oid, stock)
+    return blob, lines, refusals
+
+
+def ship_charge_refusal(cost, stock):
+    """Why a civ holding `stock` may not start a ship costing `cost`, or ''."""
+    if cost is None:
+        return 'its resource cost cannot be worked out'
+    if stock is None:
+        return "the civ's resources cannot be read"
+    short = [f'{need} {RESOURCE_NAMES[k]} ({have} held)'
+             for k, (need, have) in enumerate(zip(cost, stock)) if need > have]
+    return f"it needs {', '.join(short)}" if short else ''
 
 
 def military_of(plpr):
@@ -5434,7 +5520,7 @@ def _ship_crew_index(blob):
 
 
 def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
-          served=None, blocks=None):
+          served=None, blocks=None, stepwise=False):
     """submissions: [(civ_name, submitted_blob)]. Returns the merged blob.
 
     `notes` is an optional `{civ: [reason]}` that every refusal is recorded in
@@ -5450,6 +5536,12 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
     not `blob`: an earlier copy of an opening turn that has since seated more
     civs. The submissions are judged against it and their orders land in
     `blob`.
+
+    A civ's credits and resources are judged as a whole: its orders are taken
+    on their own rules with a float of `WALLET_FLOAT` in hand, and kept when
+    the civ ends with no debt, as some order of the same steps then never
+    overdraws. Otherwise the civ is merged again `stepwise`, each order paid
+    from what the ones before it left, and refused when it cannot be.
     """
     served = blob if served is None else served
     served_ships = ship_index(served)
@@ -5471,8 +5563,12 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
     served_treaties = treaties(served) or {}
     served_market = market_of(served)
     accepted = dropped = 0
+    real_log, real_notes = log, notes
 
     for civ_name, sub in submissions:
+        log, notes = real_log, real_notes
+        submitted = sub
+
         def drop(reason, _civ=civ_name):
             """Refuse one change: log it and record it in `notes`."""
             nonlocal dropped
@@ -5486,10 +5582,15 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
         # submission cannot end the merge. `SystemExit` is not caught:
         # `civ_by_name` raises it for a civ the galaxy does not hold, a caller
         # error that `referee.screen_submission` refuses earlier.
-        before, kept = blob, accepted
+        before, accepted_before, dropped_before = blob, accepted, dropped
+        floated = False
         try:
             civ = civ_by_name(blob, civ_name)
             mine = civ['oid']
+            if not stepwise and wallet_of(blob, mine) is not None:
+                floated, held_log, held_notes = True, [], {}
+                log, notes = held_log.append, held_notes
+                blob = with_float(blob, mine, WALLET_FLOAT)
             log(f"{civ_name} (object {mine}):")
 
             # Scan reports first: a new one is taken out of the submission,
@@ -5678,6 +5779,7 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                 accepted += 1
 
             # production queues and job allocation
+            ship_changes = []
             for planet_oid, (_claimed, prod, plpr, name) in sorted(
                     planet_index(sub).items()):
                 if planet_oid not in served_planets:
@@ -5761,9 +5863,20 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                         # the served state and deducts the credits itself.
                         ok, why, cost, points = hurry_acceptable(
                             plpr_served, plpr, credits_of(blob, mine))
+                        lines, refusals = [], []
+                        if ok and prod_builds(prod) != prod_builds(prod_served):
+                            # A ship set and hurried at once, on banked points.
+                            blob, lines, refusals = settle_ship_changes(
+                                blob, served, mine,
+                                [(planet_oid, prod, prod_served)])
                         if not ok:
                             drop(f"planet {planet_oid}: hurry DROPPED, {why}")
+                        elif refusals:
+                            for why in refusals:
+                                drop(f"{why}; the hurry with it")
                         else:
+                            for line in lines:
+                                log(f"    {line}")
                             blob = replace_prod(blob, planet_oid, prod)
                             blob = set_progress(blob, planet_oid,
                                                 progress_of(plpr))
@@ -5773,6 +5886,9 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                                 f"hurried, {points} point(s) for {cost} "
                                 f"credits")
                             accepted += 1
+                    elif prod_builds(prod) != prod_builds(prod_served):
+                        # Paid for or refunded once every planet is judged.
+                        ship_changes.append((planet_oid, prod, prod_served))
                     else:
                         blob = replace_prod(blob, planet_oid, prod)
                         log(f"    planet {planet_oid}: production taken")
@@ -5793,6 +5909,18 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                         log(f"    planet {planet_oid}: recruitment rate "
                             f"{rate_served}% -> {rate}%")
                         accepted += 1
+
+            # Ship builds started or left. The client takes a design's ship
+            # resources when the build is set and gives them back when it is
+            # changed, and the stock in a submission is not carried. Builds
+            # left go first, so what they return can pay for a new one.
+            blob, lines, refusals = settle_ship_changes(
+                blob, served, mine, ship_changes)
+            for why in refusals:
+                drop(why)
+            for line in lines:
+                log(f"    {line}")
+                accepted += 1
 
             # Facilities sold, then the energy links, judged on what the
             # sales leave standing.
@@ -6184,13 +6312,63 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                 b = served_research.get(other['oid'])
                 if a is not None and b is not None and a != b:
                     drop(f"research: DROPPED, belongs to {other['name']}")
+
+            if floated:
+                log, notes = real_log, real_notes
+                credits, stock = wallet_of(blob, mine)
+                if credits >= WALLET_FLOAT and min(stock) >= WALLET_FLOAT:
+                    blob = with_float(blob, mine, -WALLET_FLOAT)
+                    _pass_on(held_log, held_notes, log, notes)
+                else:
+                    blob = before
+                    accepted, dropped = accepted_before, dropped_before
+                    log(f"{civ_name}: the orders together spend more than the "
+                        f"civ holds; each is paid in turn")
+                    blob, taken, refused = merge(
+                        blob, [(civ_name, submitted)], log=log, notes=notes,
+                        arms=arms, scans=scans, served=served, blocks=blocks,
+                        stepwise=True)
+                    accepted, dropped = accepted + taken, dropped + refused
         except Exception as exc:                                # noqa: BLE001
-            blob, accepted = before, kept
+            if floated:
+                log, notes = real_log, real_notes
+                _pass_on(held_log, held_notes, log, notes)
+            blob, accepted = before, accepted_before
             drop(f"submission DROPPED, it could not be read, "
                  f"{type(exc).__name__}: {exc}; nothing from it was taken")
 
+    log, notes = real_log, real_notes
+    if stepwise:
+        return blob, accepted, dropped
     log(f"{accepted} order(s) taken, {dropped} change(s) dropped")
     return blob
+
+
+# Credits and each resource a civ is lent while its own orders are judged, and
+# must hand back whole. Both are u32 fields; this leaves room above any stock.
+WALLET_FLOAT = 1_000_000_000
+
+
+def wallet_of(blob, civ_oid):
+    """(credits, [resources]) of a civ, or None when either cannot be read."""
+    credits, stock = credits_of(blob, civ_oid), resources_of(blob, civ_oid)
+    return None if credits is None or stock is None else (credits, stock)
+
+
+def with_float(blob, civ_oid, amount):
+    """`blob` with `amount` added to a civ's credits and every resource."""
+    credits, stock = wallet_of(blob, civ_oid)
+    blob = set_credits(blob, civ_oid, credits + amount)
+    return set_resources(blob, civ_oid, [n + amount for n in stock])
+
+
+def _pass_on(held_log, held_notes, log, notes):
+    """Send what a floated civ's merge logged and noted on to the caller."""
+    for line in held_log:
+        log(line)
+    if notes is not None:
+        for civ, reasons in held_notes.items():
+            notes.setdefault(civ, []).extend(reasons)
 
 
 def main():
