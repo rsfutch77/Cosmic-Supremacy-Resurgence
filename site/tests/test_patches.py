@@ -230,6 +230,16 @@ def main():
           tab.replace("id='active'><a ", "id='active'><a aria-current=\"true\" "))
     check('    once', patches.mark_current_tab(patches.mark_current_tab(tab)), patches.mark_current_tab(tab))
 
+    print('outside pictures load over https (Opquast 200)')
+    img = '<img width="200" src="http://i720.photobucket.com/albums/ww203/Nongolf/testtube_zpsa0e3f40d.jpg" alt="" />'
+    check('a picture still online is fetched over https', patches.secure_outside_images(img), img.replace('http://', 'https://'))
+    gone = '<img src="http://www.natlong.com/yah.jpg" alt="" />'
+    check('a picture gone from its host says so', patches.secure_outside_images(gone), patches.LOST_IMAGE_NOTE)
+    local = '<img src="/images/x.png" alt="x" />'
+    check('a picture on this site stays', patches.secure_outside_images(local), local)
+    check('the feed link points here', patches.local_feed_link("<link rel='alternate' href='http:///rssfeed.php' />"),
+          "<link rel='alternate' href='/rssfeed.php' />")
+
     print('the menu is typed in words (Opquast 192)')
     menu = "<ul id='menu'><li><a href='/g'>THE GAME</a></li><li><a href='/w'>WIKI / MANUAL</a></li></ul><p><a href='/x'>SUPPORT</a></p>"
     check('menu labels in words', patches.menu_case(menu),

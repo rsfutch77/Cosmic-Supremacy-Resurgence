@@ -807,6 +807,38 @@ def mark_current_tab(html):
     return _ACTIVE_TAB_RE.sub(r'\1 aria-current="true"', html)
 
 
+# Pictures players hosted elsewhere load over https (Opquast 200); the ones
+# their hosts no longer serve say so (checked 5 December 2026).
+LOST_OUTSIDE_IMAGES = {
+    "i922.photobucket.com/albums/ad67/raf7/Macadamia_zpsgt9o1vyp.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/PlainVanillaTG_zpscb686a16.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/Water_Element_Symbol_zpsoyqbvqqz.png",
+    "i922.photobucket.com/albums/ad67/raf7/Zebra1_zpsvknsymmd.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/aprilfoolsday_zpsf77d97ee.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/lucky_charm_pik_zpsb0lnfgdb.jpg",
+    "store.isons.com/content/220634/product_images/Nuts/Carpathian_English_Walnut.jpg",
+    "www.natlong.com/1ss.jpg",
+    "www.natlong.com/yah.jpg",
+}
+LOST_IMAGE_NOTE = ('<span style="display:inline-block;padding:4px 8px;margin:10px;'
+                   'border:1px dashed #888;color:#ccc;font:11px Verdana,sans-serif;">'
+                   'picture no longer online</span>')
+_HTTP_IMG_RE = re.compile(r"""<img\b[^>]*?\ssrc=(["'])http://([^"']+)\1[^>]*>""", re.I)
+
+
+def secure_outside_images(html):
+    def fix(m):
+        if m.group(2) in LOST_OUTSIDE_IMAGES:
+            return LOST_IMAGE_NOTE
+        return m.group(0).replace("http://" + m.group(2), "https://" + m.group(2), 1)
+    return _HTTP_IMG_RE.sub(fix, html)
+
+
+# The archive's feed link lost its host; the feed is on this site.
+def local_feed_link(html):
+    return html.replace("href='http:///rssfeed.php", "href='/rssfeed.php")
+
+
 # The menu's capitals come from the stylesheet (Opquast 192), so screen readers
 # read words, not letters.
 MENU_WORDS = {"THE GAME": "The game", "DOWNLOAD": "Download", "SCREENSHOTS": "Screenshots",
@@ -876,6 +908,8 @@ PATCHES = [
     ("link the banner home", link_banner_home),
     ("tell screen readers the current tab", mark_current_tab),
     ("type the menu in words, capitalised by the stylesheet", menu_case),
+    ("load outside pictures over https", secure_outside_images),
+    ("point the feed link at this site", local_feed_link),
 ]
 
 
