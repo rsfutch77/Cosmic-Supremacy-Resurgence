@@ -1318,8 +1318,19 @@ held its starting 630 metal from turn 13 to 120 while its planet 25 started ship
 turn 279, queue 520), so only builds set by hand were free. The merge now moves the resources
 itself once every planet is judged: builds left return their design's cost, then each new build is
 paid from the stock as merged so far, and one the civ cannot pay for is refused, the planet keeping
-what it was building. Market purchases settle after production, so they cannot pay for a build in
-the same turn, as market sales cannot pay for a hurry.
+what it was building.
+
+**A civ's credits and resources are judged across its whole submission.** A submission shows where
+the player ended, not the order they clicked in, and the merge runs production, people, diplomacy
+and the market in a fixed order, so paying each order from what the ones before it left refused
+metal bought for a ship, a sale paying for a hurry, and a treaty's lump sum paying for a build. The
+merge now takes each order on its own rules while the civ holds a float of 10^9 credits and of each
+resource, and keeps the lot when the civ ends with the float whole. That is exactly when some order
+of the same steps never overdraws: receipts first (lump sums, refunds, facility and market sales),
+spending after. Market spread makes buying and selling one resource lose credits, so no loop of
+trades creates funds. A civ that would end in debt, by a forged submission or by a treaty another
+civ accepted earlier in the merge, is merged again one order at a time in the fixed order, each
+refused when what came before cannot pay for it.
 
 **`PROD` reads its design past the list at `+9`.** `prod_builds` used to read the nested `SHIP` at a
 fixed offset, as if the list were empty. Elder Race's planet 83 carries nine pairs there, so its

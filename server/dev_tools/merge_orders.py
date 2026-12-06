@@ -55,10 +55,20 @@ design's in full, banked progress or not. The client moves them when the
 build is set, and the stock in a submission is not carried, so the referee
 moves them itself once every planet is judged: builds left first, then each
 new build from the stock as merged so far. A build the civ cannot pay for is
-refused and the planet keeps what it was building. Market purchases are
-settled after production, so they cannot pay for a build, as market sales
-cannot pay for a hurry. The engine charges a build a production queue starts
-at the tick.
+refused and the planet keeps what it was building. The engine charges a build
+a production queue starts at the tick.
+
+**Credits and resources** are judged across a civ's whole submission, as the
+referee cannot see the order the player clicked in: metal bought pays for a
+ship, a sale pays for a hurry, and a treaty's lump sum pays for a sale, in any
+order. Each order is taken on its own rules while the civ holds a float, and
+the lot is kept when the civ ends in no debt in credits or any resource: then
+the receipts taken first and the spending after never overdraw. Market spread
+makes a buy and sell of one resource lose credits, so no loop of trades
+creates funds. A civ that would end in debt, by a forged submission or a
+treaty another civ accepted earlier in the merge, is merged again one order at
+a time in the merge's order (production, people, diplomacy, the market), each
+paid from what the ones before it left.
 
 **Production queues** (`NWSQ`, `MDSQ`, `DLSQ`, `STSQ`), `OWNR > DATA > SPQS`: a
 `u32` count, then one `SPRQ` per queue holding its object id, a `u32` count of
@@ -5253,7 +5263,7 @@ def _ship_crew_index(blob):
 
 
 def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
-          served=None, blocks=None):
+          served=None, blocks=None, stepwise=False):
     """submissions: [(civ_name, submitted_blob)]. Returns the merged blob.
 
     `notes` is an optional `{civ: [reason]}` that every refusal is recorded in
@@ -5269,6 +5279,12 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
     not `blob`: an earlier copy of an opening turn that has since seated more
     civs. The submissions are judged against it and their orders land in
     `blob`.
+
+    A civ's credits and resources are judged as a whole: its orders are taken
+    on their own rules with a float of `WALLET_FLOAT` in hand, and kept when
+    the civ ends with no debt, as some order of the same steps then never
+    overdraws. Otherwise the civ is merged again `stepwise`, each order paid
+    from what the ones before it left, and refused when it cannot be.
     """
     served = blob if served is None else served
     served_ships = ship_index(served)
@@ -5290,8 +5306,12 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
     served_treaties = treaties(served) or {}
     served_market = market_of(served)
     accepted = dropped = 0
+    real_log, real_notes = log, notes
 
     for civ_name, sub in submissions:
+        log, notes = real_log, real_notes
+        submitted = sub
+
         def drop(reason, _civ=civ_name):
             """Refuse one change: log it and record it in `notes`."""
             nonlocal dropped
@@ -5305,10 +5325,15 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
         # submission cannot end the merge. `SystemExit` is not caught:
         # `civ_by_name` raises it for a civ the galaxy does not hold, a caller
         # error that `referee.screen_submission` refuses earlier.
-        before, kept = blob, accepted
+        before, accepted_before, dropped_before = blob, accepted, dropped
+        floated = False
         try:
             civ = civ_by_name(blob, civ_name)
             mine = civ['oid']
+            if not stepwise and wallet_of(blob, mine) is not None:
+                floated, held_log, held_notes = True, [], {}
+                log, notes = held_log.append, held_notes
+                blob = with_float(blob, mine, WALLET_FLOAT)
             log(f"{civ_name} (object {mine}):")
 
             # Scan reports first: a new one is taken out of the submission,
@@ -6029,13 +6054,63 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                 b = served_research.get(other['oid'])
                 if a is not None and b is not None and a != b:
                     drop(f"research: DROPPED, belongs to {other['name']}")
+
+            if floated:
+                log, notes = real_log, real_notes
+                credits, stock = wallet_of(blob, mine)
+                if credits >= WALLET_FLOAT and min(stock) >= WALLET_FLOAT:
+                    blob = with_float(blob, mine, -WALLET_FLOAT)
+                    _pass_on(held_log, held_notes, log, notes)
+                else:
+                    blob = before
+                    accepted, dropped = accepted_before, dropped_before
+                    log(f"{civ_name}: the orders together spend more than the "
+                        f"civ holds; each is paid in turn")
+                    blob, taken, refused = merge(
+                        blob, [(civ_name, submitted)], log=log, notes=notes,
+                        arms=arms, scans=scans, served=served, blocks=blocks,
+                        stepwise=True)
+                    accepted, dropped = accepted + taken, dropped + refused
         except Exception as exc:                                # noqa: BLE001
-            blob, accepted = before, kept
+            if floated:
+                log, notes = real_log, real_notes
+                _pass_on(held_log, held_notes, log, notes)
+            blob, accepted = before, accepted_before
             drop(f"submission DROPPED, it could not be read, "
                  f"{type(exc).__name__}: {exc}; nothing from it was taken")
 
+    log, notes = real_log, real_notes
+    if stepwise:
+        return blob, accepted, dropped
     log(f"{accepted} order(s) taken, {dropped} change(s) dropped")
     return blob
+
+
+# Credits and each resource a civ is lent while its own orders are judged, and
+# must hand back whole. Both are u32 fields; this leaves room above any stock.
+WALLET_FLOAT = 1_000_000_000
+
+
+def wallet_of(blob, civ_oid):
+    """(credits, [resources]) of a civ, or None when either cannot be read."""
+    credits, stock = credits_of(blob, civ_oid), resources_of(blob, civ_oid)
+    return None if credits is None or stock is None else (credits, stock)
+
+
+def with_float(blob, civ_oid, amount):
+    """`blob` with `amount` added to a civ's credits and every resource."""
+    credits, stock = wallet_of(blob, civ_oid)
+    blob = set_credits(blob, civ_oid, credits + amount)
+    return set_resources(blob, civ_oid, [n + amount for n in stock])
+
+
+def _pass_on(held_log, held_notes, log, notes):
+    """Send what a floated civ's merge logged and noted on to the caller."""
+    for line in held_log:
+        log(line)
+    if notes is not None:
+        for civ, reasons in held_notes.items():
+            notes.setdefault(civ, []).extend(reasons)
 
 
 def main():

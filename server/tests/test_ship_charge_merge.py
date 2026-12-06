@@ -8,10 +8,16 @@ is set to build it, and gives them back in full when the build is changed. The
 stock in a submission is not carried, so the referee charges a newly started
 build itself, refuses one the civ cannot pay for, and returns a build left.
 
+The referee cannot see the order a player clicked in, so a civ's credits and
+resources are judged across its whole submission: metal bought pays for a
+ship, a sale pays for a hurry, and a treaty's lump sum pays for a sale.
+
 The merges run on `client/SinglePlayerGalaxy.dat`: DemoPlayer holds planet 138
 with a shipyard, building wealth, the Colony Ship design 192 (a Shuttle, a
 Neutron Scanner, three Nuclear Drives and a Colony Module: 164 metal and 18
-radioactives) and 630 metal, 350 deuterium and 260 radioactives.
+radioactives), 200 credits and 630 metal, 350 deuterium and 260 radioactives.
+The treaty case uses `server/tests/fixtures/diplomacy`: in d5 BadGuy accepts
+GoodGuy's trade of 5 metal, served as d5b.
 """
 import os
 import struct
@@ -31,6 +37,8 @@ import ship_parts                                               # noqa: E402
 from sim import tables                                          # noqa: E402
 
 GALAXY = os.path.join(ROOT, 'client', 'SinglePlayerGalaxy.dat')
+DIPLOMACY = os.path.join(ROOT, 'server', 'tests', 'fixtures', 'diplomacy')
+METAL = 0
 PLANET, COLONY_SHIP = 138, 192
 COLONY_SHIP_COST = [164, 0, 18, 0, 0]
 PASS, FAIL = [], []
@@ -83,6 +91,22 @@ def owned_by(blob, planet, civ):
 
 def less(stock, cost):
     return [h - n for h, n in zip(stock, cost)]
+
+
+def traded(blob, moves):
+    """`blob` with the market's counts moved as a client's trades move them:
+    {resource: units}, positive sold."""
+    counts = mo.market_of(blob)
+    for kind, units in moves.items():
+        counts[kind] += units
+    return mo.set_market(blob, counts)
+
+
+def hurried(blob, planet, progress):
+    """`blob` with a planet's build paid off at `progress` points."""
+    prod = mo.planet_index(blob)[planet][1]
+    blob = mo.replace_prod(blob, planet, prod[:8] + b'' + prod[9:])
+    return mo.set_progress(blob, planet, progress)
 
 
 def client_charged(blob, civ, cost):
@@ -240,6 +264,72 @@ def main():
     check('the credits are untouched', mo.credits_of(out, me), 5000)
     check('the player is told',
           any('the hurry with it' in n for n in notes.get('DemoPlayer', [])))
+
+    print('the order the player clicked in does not matter')
+    trait = mo.market_trait(mo.completed_research(served, me))
+    short = mo.set_credits(mo.set_resources(served, me, [100, 350, 260, 0, 0]),
+                           me, 5000)
+    sub = traded(building(short, PLANET, COLONY_SHIP), {METAL: -100})
+    out, notes = merged(short, [('DemoPlayer', sub)])
+    price = mo.market_total(METAL, 100, 0, trait, buying=True)
+    check('metal bought pays for a ship started with too little',
+          mo.prod_builds(mo.planet_index(out)[PLANET][1]), COLONY_SHIP)
+    check('the metal and the credits both move',
+          (mo.resources_of(out, me), mo.credits_of(out, me)),
+          ([36, 350, 242, 0, 0], 5000 - price))
+    check('with no notes', notes, {})
+
+    paying = mo.set_progress(building(served, PLANET, COLONY_SHIP), PLANET, 700)
+    sub = traded(hurried(paying, PLANET, 835), {METAL: 400})
+    out, notes = merged(paying, [('DemoPlayer', sub)])
+    proceeds = mo.market_total(METAL, 400, 0, trait)
+    check('the fixture needs the sale: 200 credits do not pay 540',
+          (mo.credits_of(paying, me) < 4 * 135, mo.credits_of(paying, me)
+           + proceeds >= 4 * 135), (True, True))
+    check('a sale pays for a hurry',
+          mo.is_hurried(mo.planet_index(out)[PLANET][1]), True)
+    check('the sale and the hurry both move the credits',
+          (mo.credits_of(out, me), mo.resources_of(out, me)[METAL]),
+          (200 + proceeds - 4 * 135, 230))
+    check('with no notes', notes, {})
+
+    d5b = sp.load_any(os.path.join(DIPLOMACY, 'd5b.b64'))
+    d5 = sp.load_any(os.path.join(DIPLOMACY, 'd5.b64'))
+    good = mo.civ_by_name(d5b, 'GoodGuy')['oid']
+    bad = mo.civ_by_name(d5b, 'BadGuy')['oid']
+    broke = mo.set_resources(d5b, bad, [0, 350, 260, 0, 0])
+    sub = traded(mo.set_resources(d5, bad, [0, 350, 260, 0, 0]), {METAL: 5})
+    out, notes = merged(broke, [('BadGuy', sub)])
+    check("a treaty's lump sum pays for a sale",
+          ([mo.resources_of(out, c)[METAL] for c in (good, bad)],
+           mo.market_of(out)[METAL]), ([625, 0], 5))
+    check('the sale is paid', mo.credits_of(out, bad),
+          mo.credits_of(broke, bad) + mo.market_total(
+              METAL, 5, 0, mo.market_trait(mo.completed_research(d5b, bad))))
+    check('with no notes', notes, {})
+
+    tight = mo.set_resources(d5b, bad, [160, 350, 260, 0, 0])
+    sub = building(mo.set_resources(d5, bad, [1, 350, 242, 0, 0]), 384, 661)
+    out, notes = merged(tight, [('BadGuy', sub)])
+    check("a treaty's lump sum pays for a ship, though diplomacy is merged "
+          "after production",
+          (mo.prod_builds(mo.planet_index(out)[384][1]),
+           mo.resources_of(out, bad)), (661, [1, 350, 242, 0, 0]))
+    check('with no notes', notes, {})
+
+    print('a submission that spends more than the civ holds')
+    sub = traded(building(short, PLANET, COLONY_SHIP), {METAL: -100})
+    poor = mo.set_credits(short, me, 0)
+    out, notes = merged(poor, [('DemoPlayer', sub)])
+    check('is paid one order at a time: the ship is refused',
+          mo.prod_builds(mo.planet_index(out)[PLANET][1]), None)
+    check('and the purchase too', (mo.resources_of(out, me),
+                                   mo.credits_of(out, me), mo.market_of(out)),
+          ([100, 350, 260, 0, 0], 0, mo.market_of(poor)))
+    check('and the player is told about both',
+          [any(w in n for n in notes.get('DemoPlayer', []))
+           for w in ('164 metal (100 held)', 'purchase of 100 metal')],
+          [True, True])
 
     print('each civ pays for its own')
     theirs = next(p for p, v in mo.planet_index(served).items()
