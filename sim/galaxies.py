@@ -123,7 +123,7 @@ def make(seed, civs=2, suns=32, path=SOURCE):
 
     g = st.Galaxy(turn=0, content_version=src.content_version, market=list(src.market),
                   high_water=0, suns={}, radius={}, civs={}, planets={}, ships={},
-                  fleets={}, designs={}, treaties={})
+                  fleets={}, designs={}, treaties={}, homeworld_changes=src.homeworld_changes)
     ids = iter(range(1, 10 ** 6))
     positions = _layout(rng, suns, src)
     for pos in positions:

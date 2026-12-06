@@ -607,12 +607,33 @@ def score_checks():
     check('a civ whose Owner:4 is 0 is not rebuilt', g.civs[DEMO].score, score)
 
 
+def homeworld_checks():
+    print('the homeworld dialog')
+    from sim import strategy as sg
+    g = galaxy()
+    check('the galaxy spends 30 changes and no homeworld is customised',
+          (g.homeworld_changes, g.civs[DEMO].homeworld_set), (30, False))
+    order = sg.home_order(g, DEMO)
+    check("the default pick is Stranger's: science to 25, food 37, production 50, space 450",
+          order, [('homeworld', HOME, (37, 50, 25), 450)])
+    check('spending 29 changes is refused', od.apply(g, DEMO, ('homeworld', HOME, (37, 49, 25), 450))[0], False)
+    check('a rate past 80 is refused', od.apply(g, DEMO, ('homeworld', HOME, (32, 81, 25), 300))[0], False)
+    check('another planet is refused', od.apply(g, DEMO, ('homeworld', HOME - 1, (37, 50, 25), 450))[0], False)
+    check('the pick is taken', od.apply(g, DEMO, order[0]), (True, ''))
+    p = g.planets[HOME]
+    check('and sets the rates, the space and the flag', (p.rates, p.base_space, g.civs[DEMO].homeworld_set),
+          ((37, 50, 25), 450, True))
+    check('a second confirm is refused', od.apply(g, DEMO, ('homeworld', HOME, (37, 50, 25), 450))[0], False)
+    check('a Player customises on its first turn', [a for a in sg.Player(BAD).act(galaxy()) if a[0] == 'homeworld'],
+          sg.home_order(galaxy(), BAD))
+
+
 def main():
     global BASE
     BASE = sl.load_path(GALAXY)
     for part in (research_checks, colonise_checks, build_checks, loyalty_checks,
                  combat_checks, conquest_checks, bio_checks, trait_checks, doctrine_checks, debt_checks, unrest_checks, fog_checks,
-                 order_checks, reputation_checks, env_checks, score_checks):
+                 order_checks, homeworld_checks, reputation_checks, env_checks, score_checks):
         part()
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0

@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from . import combat
 from . import economy as ec
 from . import fog
+from . import load as sl
 from . import movement as mv
 from . import orders as od
 from . import research as rs
@@ -50,7 +51,13 @@ BUILDS = {
     'balanced': ((FACTORY, 2), (FARM, 1), (UNIVERSITY, 1), (MINE, 1), (SHIPYARD, 1),
                  (FACTORY, 4), (UNIVERSITY, 2), (LIGHT_TURRET, 2), (FARM, 3)),
 }
+# Farms first, as Stranger built them in the sandbox: 2 by turn 20, 5 by 60, 7 by 100.
+# Not a posture's; a Player that takes it staffs in bursts (`burst`).
+FARM_FIRST = ((FARM, 2), (SHIPYARD, 1), (FARM, 5), (FACTORY, 2), (FARM, 8), (FACTORY, 4), (FARM, 12))
+BURST_STORE = 0.5               # share of the food store's capacity a build may run on, fed but not growing
+FARM_CITIZENS = 4               # citizens a farm, ahead of ships when bursting; Stranger's homeworld had 7 at 28
 SHIPYARD_POP = 8                # citizens before a colony gets a shipyard
+HOME_SHARES = (5, 20, 20)       # food, production, space; Stranger's homeworld in the sandbox
 PLANETS_PER_SHIPYARD = 4        # one shipyard more for every this many planets
 FOOD_MARGIN = {'expand': 0.8, 'grow': 1.0, 'arm': 0.8, 'defend': 0.8, 'balanced': 0.6}  # births and soldiers come from surplus
 SCIENCE_SHARE = {'expand': 0.25, 'grow': 0.5, 'arm': 0.15, 'defend': 0.15, 'balanced': 0.35}
@@ -179,6 +186,8 @@ class Player:
         self.recruit = {}           # posture -> recruitment over RECRUIT
         self.food_margin = {}       # posture -> food margin over FOOD_MARGIN
         self.science_share = {}     # posture -> science share over SCIENCE_SHARE
+        self.burst = False          # idle planets farm; a building planet with food stored only feeds itself
+        self.home_shares = HOME_SHARES  # how the homeworld's changes are spent; None leaves it as loaded
 
     # -- what the civ can see --------------------------------------------
 
@@ -398,6 +407,8 @@ class Player:
         if not mine:
             return []
         out = []
+        if not c.homeworld_set and g.homeworld_changes and self.home_shares:
+            out += home_order(g, civ, self.home_shares)
         self.reports(g)
         out += self.scientist(g, c)
         designs = self.shipwright(g, c, mine, out)
@@ -548,7 +559,14 @@ class Player:
             return out
         eat = ec.FOOD_PER_CITIZEN + traits.value(c, 0)
         y = max(1, ec.farmer_yield(p, c))
-        farmers = min(pop, math.ceil(pop * eat * (1 + self.food_margin.get(posture, FOOD_MARGIN[posture])) / y))
+        margin = self.food_margin.get(posture, FOOD_MARGIN[posture])
+        prod = p.production
+        idle = self.burst and (prod is None or prod.kind == 'WLTH')
+        settling = prod is not None and (prod.kind == 'FCLT' or prod.kind == 'SHIP' and prod.item in g.designs
+                                         and kind_of(g.designs[prod.item]) == 'colony')
+        if self.burst and settling and p.food and p.food[0] >= BURST_STORE * p.food[1]:
+            margin = 0.0
+        farmers = min(pop, math.ceil(pop * eat * (1 + margin) / y))
         free = pop - farmers
         miners = min(free, MINERS.get(posture, 1)) if p.ore_rate and pop >= 6 else 0
         free -= miners
@@ -556,12 +574,27 @@ class Player:
         free -= bankers
         share = self.science_share.get(posture, SCIENCE_SHARE[posture])
         scientists = max(1, round(free * share)) if p.rates[2] and free >= 2 else 0
+        workers = free - scientists
+        if idle:
+            farmers, workers = farmers + workers, 0
         jobs = {ec.FARMER: farmers, ec.MINER: miners, ec.BANKER: bankers,
-                ec.SCIENTIST: scientists, ec.WORKER: free - scientists}
+                ec.SCIENTIST: scientists, ec.WORKER: workers}
         jobs = {j: n for j, n in jobs.items() if n}
         if jobs != p.jobs():
             out.append(('jobs', p.oid, jobs))
         return out
+
+    def farm_due(self, g, c, p, spare=None):
+        """A farm, when the planet has fewer than one for FARM_CITIZENS citizens and room for it."""
+        if p.facilities.get(FARM, 0) >= max(2, math.ceil(len(p.citizens) / FARM_CITIZENS)):
+            return None
+        unlocked = {oid for t in c.completed or ()
+                    for k, oid, _v in traits.GRANTS.get(t, ()) if k == traits.FACILITY}
+        if FARM not in unlocked or od.free_space(g, p) < tb.FACILITIES[FARM].space:
+            return None
+        if spare is not None and tb.FACILITIES[FARM].upkeep > spare:
+            return None
+        return ('facility', p.oid, FARM)
 
     def facility(self, g, c, p, spare=None):
         unlocked = {oid for t in c.completed or ()
@@ -640,8 +673,10 @@ class Player:
                 continue
             if prod is not None and prod.kind not in ('WLTH',) and prod.item is not None:
                 continue
-            choice = None
-            if p.facilities.get(SHIPYARD):
+            choice = self.farm_due(g, c, p, spare) if self.burst else None
+            if choice is not None and spare is not None:
+                spare -= tb.FACILITIES[FARM].upkeep
+            if choice is None and p.facilities.get(SHIPYARD):
                 for k in ('scout', 'colony', 'bomber', 'trooper', 'warship'):
                     if k not in designs:
                         continue
@@ -1072,6 +1107,34 @@ def most_recruits(scan):
 def bound_for(s, pos):
     """The ship is flying to `pos`."""
     return s.order is not None and s.order.target is not None and math.dist(s.order.target, pos) < 1.0
+
+
+def home_order(g, civ, shares=HOME_SHARES):
+    """The homeworld confirm, as [order] or []: science down to the dialog's
+    floor, and the changes that frees and the galaxy's spread over food,
+    production and space in `shares`, one at a time to the slot furthest
+    below its share. What the caps leave goes back to science."""
+    mo = sl.mo
+    home = od.homeworld(g, civ)
+    if home is None or home.rates is None or home.base_space is None:
+        return []
+    lo, hi = mo.HOMEWORLD_RATES
+    food, prod, sci = home.rates
+    left = g.homeworld_changes + max(0, sci - lo)
+    caps = (hi - food, hi - prod, mo.HOMEWORLD_SPACE_CLICKS)
+    spent = [0, 0, 0]
+    while left:
+        open_ = [i for i in range(3) if shares[i] > 0 and spent[i] < caps[i]]
+        if not open_:
+            break
+        i = min(open_, key=lambda i: ((spent[i] + 1) / shares[i], -shares[i], i))
+        spent[i] += 1
+        left -= 1
+    science = min(sci, lo) + left
+    if science > hi:
+        return []
+    space = max(home.base_space, mo.HOMEWORLD_SPACE_FLOOR) + spent[2] * mo.HOMEWORLD_SPACE_STEP
+    return [('homeworld', home.oid, (food + spent[0], prod + spent[1], science), space)]
 
 
 def rally(mine):

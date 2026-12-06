@@ -92,16 +92,16 @@ def main():
           all(p[0][0] == 0 and not p[0][3] and [t for t, *_ in p] == sorted({t for t, *_ in p}) for p in drawn))
 
     print('features')
-    check('the state and option rows are as wide as the net reads', len(learn.STATE) + len(learn.OPTION),
-          learn.WIDTH)
+    check('the state, option, stock and tail columns are as wide as the net reads',
+          len(learn.STATE) + len(learn.OPTION) + len(learn.STOCKS) + len(learn.TAIL), learn.WIDTH)
     check('400 citizens read 1', round(math.log1p(400) / learn.CITIZENS_LOG, 9), 1.0)
 
     print('tools')
     env = learn.Env(learn.galaxies.of(learn.JUDGE_SEED - 3), horizon=20, observe=False, reward=False)
     env.reset()
     civ = sorted(env.g.civs)[0]
-    tools = len(learn.OPTION) - learn.OPTION.index('head_colony')   # the tool heads and their option features
-    old = learn.new_net(np.random.default_rng(0), learn.WIDTH - tools, learn.HIDDEN)
+    old = learn.new_net(np.random.default_rng(0), len(learn.STATE) + learn.OPTION.index('head_colony'),
+                        learn.HIDDEN)                               # the columns before the tool heads
     path = os.path.join(tempfile.mkdtemp(), 'old.npz')
     np.savez(path, **old)
     s = learn.Strategist(learn.load(path), civ)

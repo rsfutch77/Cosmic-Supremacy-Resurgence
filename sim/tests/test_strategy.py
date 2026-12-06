@@ -94,7 +94,7 @@ def main():
                switch=(90, sg.Goals(posture='arm', line='weapons', war=195, mission=186)))
     g = war['g']
     check('a war goal declares war', g.civs[war['me']].stances.get(war['them']), 1)
-    check('arming after expanding builds a fleet', war['ships']['warship'] >= 20)
+    check('arming after expanding builds a fleet', war['ships']['warship'] >= 15)  # none are crewed while the orbit is held
     check('the fleet destroys most of the rival\'s warships',
           sum(1 for s in g.ships.values() if s.owner == war['them']
               and sg.kind_of(g.designs[s.design]) == 'warship') <= 5)

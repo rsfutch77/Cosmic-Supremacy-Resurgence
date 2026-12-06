@@ -57,7 +57,7 @@ def feature_rows(games=48, seed=0):
 
 def features(games=48):
     groups = feature_rows(games)
-    cols = learn.STATE + learn.OPTION
+    cols = learn.COLUMNS
     p95 = {k: np.percentile(v, 95, axis=0) for k, v in groups.items()}
     order = sorted(p95)
     print('feature'.ljust(20) + ''.join(k.rjust(10) for k in order))

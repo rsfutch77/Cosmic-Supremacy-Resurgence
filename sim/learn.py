@@ -5,7 +5,7 @@ The learned strategist and its training (docs/RL_Training_Plan.md, M3).
                                     [--reward margin|aggressor|survival] [--turns N] [--suns LO HI]
                                     [--rival MODEL.npz ...] [--rival-share X]
                                     [--heuristic NAME ...] [--heuristic-share X]
-                                    [--init MODEL.npz] [--warmup N] [--food-max X] [--stocks]
+                                    [--init MODEL.npz] [--warmup N] [--food-max X] [--stocks] [--farm]
     py -3.14 -m sim.assess ...      judging, the hard score and replay checks
     py -3.14 -m sim.watch RUN ...   a live chart of runs' curves
 
@@ -19,7 +19,8 @@ net that predates a tool scores its choices alike and plays as it did. A run
 may start from a saved net (`--init`), the coach trained alone for its first
 `--warmup` iterations. `--food-max` caps the food head's choices, and the
 saved models keep the cap. `--stocks` lets the strategist read each resource
-in store; without it those weights stay zero. One small network scores every
+in store; without it those weights stay zero. `--farm` adds strategy.FARM_FIRST
+to the builds head's choices, with staffing in bursts. One small network scores every
 option of every head: score(x) = w2 . tanh(W1 x + b1), x the state's features,
 the head and the option's own features, and the option is drawn from the
 scores' softmax while training and taken greedily in play. Everything it reads
@@ -112,6 +113,7 @@ FOOD_MARGIN = (None, 0.4, 0.8, 1.0, 1.2, 1.4, 1.6)
 NARROW = {'colony': (None, 0, 3, 10, 30), 'food': (None, 0.4, 0.8, 1.2)}    # the lists before m15
 SCIENCE_SHARE = (None, 0.1, 0.25, 0.5)
 BUILDS = (None,) + sg.POSTURES              # another posture's build list
+FARM_BUILDS = BUILDS + ('farm',)            # with strategy.FARM_FIRST, for a run with --farm
 # head: (choices, the Player attribute it sets, the sim/strategy.py table, feature scale)
 TABLE_TOOLS = {'recruit': (RECRUIT, 'recruit', sg.RECRUIT, 100),
                'food': (FOOD_MARGIN, 'food_margin', sg.FOOD_MARGIN, 1),
@@ -172,9 +174,11 @@ OPTION = tuple(f'posture_{p}' for p in sg.POSTURES) + tuple(f'line_{l}' for l in
     'colony_table', 'colony_ships', 'settle_reach') + tuple(f'head_{h}' for h in TIER2) + (
     'recruit_table', 'recruit', 'food_table', 'food', 'science_table', 'science', 'builds_table') + tuple(
     f'builds_{p}' for p in sg.POSTURES)
-STOCKS = tuple(f'stock_{r}' for r in tables.RESOURCES)  # the row's last columns, zero weights in older models
-WIDTH = len(STATE) + len(OPTION) + len(STOCKS)
-STOCK_COLS = slice(len(STATE) + len(OPTION), WIDTH)
+STOCKS = tuple(f'stock_{r}' for r in tables.RESOURCES)  # after OPTION, zero weights in older models
+TAIL = ('builds_farm',)                     # option features newer than STOCKS, last
+COLUMNS = STATE + OPTION + STOCKS + TAIL
+WIDTH = len(COLUMNS)
+STOCK_COLS = slice(len(STATE) + len(OPTION), len(STATE) + len(OPTION) + len(STOCKS))
 CITIZENS_LOG = math.log1p(400)      # an empire of 400 citizens reads 1
 
 
@@ -221,8 +225,9 @@ def stock_row(g, pl):
 
 
 def option_rows(head, opts):
-    out = np.zeros((len(opts), len(OPTION)))
-    idx = {k: i for i, k in enumerate(OPTION)}
+    """OPTION's columns, then TAIL's."""
+    out = np.zeros((len(opts), len(OPTION) + len(TAIL)))
+    idx = {k: i for i, k in enumerate(OPTION + TAIL)}
     for r, o in enumerate(opts):
         out[r, idx[f'head_{head}']] = 1.0
         for k, v in o['x'].items():
@@ -264,7 +269,8 @@ def options(g, pl, head, war_choice=None, posture=None, lists=None):
         return [{'value': v, 'x': {f'{head}_table': float(v is None), head: (now if v is None else v) / scale}}
                 for v in lists.get(head, choices)]
     if head == 'builds':
-        return [{'value': b, 'x': {'builds_table': 1.0} if b is None else {f'builds_{b}': 1.0}} for b in BUILDS]
+        return [{'value': b, 'x': {'builds_table': 1.0} if b is None else {f'builds_{b}': 1.0}}
+                for b in lists.get('builds', BUILDS)]
     if head == 'posture':
         return [{'value': p, 'x': {f'posture_{p}': 1.0}} for p in sg.POSTURES]
     if head == 'line':
@@ -353,7 +359,9 @@ class Strategist:
                 chosen[head] = pl.goals.mission
                 continue
             opts = options(g, pl, head, chosen.get('war'), chosen.get('posture'), self.lists)
-            x = np.hstack([np.tile(s, (len(opts), 1)), option_rows(head, opts), np.tile(st, (len(opts), 1))])
+            o = option_rows(head, opts)
+            x = np.hstack([np.tile(s, (len(opts), 1)), o[:, :len(OPTION)], np.tile(st, (len(opts), 1)),
+                           o[:, len(OPTION):]])
             extra = None
             if cache is not None:
                 cells = galmap.option_cells(g, pl, head, opts, self.corner)
@@ -377,7 +385,8 @@ class Strategist:
         for head, (_choices, attr, _table, _scale) in TABLE_TOOLS.items():
             setattr(pl, attr, {} if chosen[head] is None else dict.fromkeys(sg.POSTURES, chosen[head]))
         b = chosen['builds']
-        pl.builds = {} if b is None else dict.fromkeys(sg.POSTURES, sg.BUILDS[b])
+        pl.builds = {} if b is None else dict.fromkeys(sg.POSTURES, sg.FARM_FIRST if b == 'farm' else sg.BUILDS[b])
+        pl.burst = b == 'farm'
         if self.record:
             self.steps.append((rows, g.turn, mp))
 
@@ -669,8 +678,9 @@ def stamp():
 
 
 def save(out, name, net, meta, lists=None):
-    """`lists` are saved beside the net as list_HEAD, None as NaN."""
-    kept = {f'list_{h}': np.array([np.nan if v is None else v for v in c], float) for h, c in (lists or {}).items()}
+    """`lists` are saved beside the net as list_HEAD, None as NaN, or as '' in a list of names."""
+    kept = {f'list_{h}': np.array(['' if v is None else v for v in c]) if any(isinstance(v, str) for v in c)
+            else np.array([np.nan if v is None else v for v in c], float) for h, c in (lists or {}).items()}
     np.savez(os.path.join(out, name + '.npz'), **net, **kept)
     with open(os.path.join(out, name + '.json'), 'w') as f:
         json.dump(meta, f, indent=1)
@@ -842,6 +852,13 @@ def train(run, iterations, seed=0, lr=LR, workers=None, runs=1, progress=None,
                       flush=True)
 
 
+def listed(key, a):
+    """A saved list's choices: names, ship counts or numbers, None restored."""
+    if a.dtype.kind == 'U':
+        return tuple(None if v == '' else str(v) for v in a)
+    return tuple(None if np.isnan(v) else int(v) if key == 'list_colony' else float(v) for v in a)
+
+
 def load(path):
     """A saved net, a model from before the newest features padded with zero
     weights for them, so it plays as it did; with the lists it was trained
@@ -851,8 +868,7 @@ def load(path):
     short = WIDTH - net['W1'].shape[1]
     if short > 0:
         net['W1'] = np.hstack([net['W1'], np.zeros((net['W1'].shape[0], short))])
-    lists = {k[len('list_'):]: tuple(None if np.isnan(v) else int(v) if k == 'list_colony' else float(v)
-                                     for v in net.pop(k)) for k in [k for k in net if k.startswith('list_')]}
+    lists = {k[len('list_'):]: listed(k, net.pop(k)) for k in [k for k in net if k.startswith('list_')]}
     return {'net': net, 'lists': lists} if lists else net
 
 
@@ -884,8 +900,14 @@ def main(argv=None):
     t.add_argument('--map', action='store_true', help='give the strategist a map of the galaxy, sim/galmap.py')
     t.add_argument('--food-max', type=float, help='the highest food margin the food head may pick')
     t.add_argument('--stocks', action='store_true', help='let the strategist read each resource in store')
+    t.add_argument('--farm', action='store_true', help='add the farms-first build list to the builds head')
     args = ap.parse_args(argv)
-    lists = {'food': tuple(v for v in FOOD_MARGIN if v is None or v <= args.food_max)} if args.food_max else None
+    lists = {}
+    if args.food_max:
+        lists['food'] = tuple(v for v in FOOD_MARGIN if v is None or v <= args.food_max)
+    if args.farm:
+        lists['builds'] = FARM_BUILDS
+    lists = lists or None
     bar = watch.Bar(args.run, args.iterations)
     train(args.run, args.iterations, args.seed, args.lr, args.workers, args.runs,
           progress=bar.games if bar.on else None, reward=args.reward, turns=args.turns, suns=args.suns,

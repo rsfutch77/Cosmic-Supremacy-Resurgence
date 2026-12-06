@@ -210,6 +210,7 @@ class Civ:
     completed: list = None          # technology ids
     topic: int = None               # technology being researched, -1 none
     traits: tuple = None
+    homeworld_set: bool = False     # OWPR setup flag: the homeworld dialog is confirmed
     active_turn: int = None         # SERV baseline, the turn last seen active
     active: bool = False            # SERV flag, set while active this turn
     explored: set = field(default_factory=set)      # EXSY, system ids entered
@@ -257,6 +258,7 @@ class Galaxy:
     homes: dict = field(default_factory=dict)  # civ -> homeworld, for scoring; filled by sim/galaxies.py
     score_terms: dict = field(default_factory=dict)  # civ -> score's state terms as the tick began
     biobombed: dict = field(default_factory=dict)  # (bomber, victim) -> standing bomb sets, KNPL +26
+    homeworld_changes: int = 0      # GSET: what the homeworld dialog spends, exactly
 
     def civ_planets(self, civ):
         return [p for p in self.planets.values() if p.owner == civ]

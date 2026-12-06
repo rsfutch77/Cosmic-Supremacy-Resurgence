@@ -502,6 +502,42 @@ def draft(g, civ, planet, n, jobs=None):
     return True, ''
 
 
+def homeworld(g, civ):
+    """The civ's homeworld as 0x00508C60 takes it: its planet founded earliest,
+    the lowest id on a tie, which the referee also accepts."""
+    mine = [p for p in g.planets.values() if p.owner == civ]
+    return min(mine, key=lambda p: (p.founded or 0, p.oid)) if mine else None
+
+
+def customise_home(g, civ, planet, rates, space):
+    """The "Customize Your Home World" confirm, once: food, production and
+    science rates and space for the homeworld, spending the galaxy's changes
+    exactly, as merge_orders.homeworld_acceptable checks it."""
+    mo = sl.mo
+    c = g.civs[civ]
+    if c.homeworld_set:
+        return False, 'the homeworld is already customised'
+    home = homeworld(g, civ)
+    if home is None or home.oid != planet:
+        return False, f'planet {planet} is not the homeworld'
+    lo, hi = mo.HOMEWORLD_RATES
+    clicks = 0
+    for kind, before, after in zip(('food', 'production', 'science'), home.rates, rates):
+        if after != before and not lo <= after <= hi:
+            return False, f'{kind} rate {after} is outside {lo}..{hi}'
+        clicks += after - before
+    added = space - max(home.base_space, mo.HOMEWORLD_SPACE_FLOOR)
+    step = mo.HOMEWORLD_SPACE_STEP
+    if added % step or not 0 <= added // step <= mo.HOMEWORLD_SPACE_CLICKS:
+        return False, f'space {home.base_space} -> {space} is not a click count'
+    clicks += added // step
+    if clicks != g.homeworld_changes:
+        return False, f'{clicks} changes, and the galaxy allows exactly {g.homeworld_changes}'
+    home.rates, home.base_space = tuple(rates), space
+    c.homeworld_set = True
+    return True, ''
+
+
 def retire(g, civ, planet, n):
     """Send home some of a planet's soldiers, to save their upkeep. Which go
     is not documented: the least experienced here."""
@@ -522,6 +558,7 @@ ACTIONS = {
     'trade': trade, 'war': declare_war, 'design': design, 'propose': propose,
     'accept': accept, 'decline': decline, 'retire': retire, 'draft': draft,
     'build_scan': build_scan, 'scan': scan, 'bio_bomb': bio_bomb, 'attack': attack, 'conquer': conquer,
+    'homeworld': customise_home,
 }
 
 

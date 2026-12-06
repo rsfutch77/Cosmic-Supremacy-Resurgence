@@ -1870,3 +1870,58 @@ Why the model is slow from Stranger's start:
     multiplayer ship is free. It does not explain the gap above
   - [ ] Planet management as good as Stranger's: farms with population and staffing in bursts,
         from a new build list, a better steward, or the governor
+
+## The farm list and the homeworld dialog (5 December 2026)
+
+`learn.py --farm` adds `strategy.FARM_FIRST` to the builds head: farms first, one for every
+4 citizens and ahead of ships, workers off the farms while a colony or facility builds on a
+half-full food store, and idle planets all farmers. Older models replay exactly. m16a_s1 forced
+onto it from Stranger's start, with Stranger's customised homeworld rates, planets and citizens
+at turn 291:
+
+| Rival | m16a_s1's lists | the farm list |
+|---|---|---|
+| `expand/hulls > war@120` | 58, 722 | 52, 534 |
+| `farmer` | 41, 629 | 40, 503 |
+| `expand/economy > war@140` | 48, 675 | 50, 529 |
+
+  - Farms cost production and space early and hold food flat, so citizens grow slower. The
+    list stays behind `--farm`, off by default
+
+Stranger confirmed "Customize Your Home World" on turn 46: food 32 to 37, production 30 to 50,
+science 40 to 25 and space 300 to 450, the galaxy's 30 changes. The sim loaded every homeworld
+as it was generated, so no model ever customised. It now does:
+
+  - `orders.customise_home` is the `homeworld` order, checked as
+    `merge_orders.homeworld_acceptable` checks it: once, the homeworld only, rates within
+    25..80, 5 space a change, the galaxy's changes spent exactly
+  - `strategy.home_order` takes science to 25 and spends what that frees and the galaxy's
+    changes on food, production and space as 5, 20 and 20, Stranger's split. Every `Player`
+    confirms it on its first turn; `Player.home_shares = None` keeps the homeworld as loaded
+  - The loader reads the dialog's flag and `GSET.homeworld_changes`; drawn galaxies copy them
+
+From turn 13 with every civ customising, planets and citizens:
+
+| Turn | 50 | 100 | 150 | 200 | 250 | 291 |
+|---|---|---|---|---|---|---|
+| Stranger | 3, 35 | 15, 169 | 17, 341 | 39, 660 | 42, 1004 | 53, 1198 |
+| m16a_s1 | 3, 26 | 10, 76 | 17, 162 | 32 to 34, 320 | 42 to 43, 528 | 42 to 60, 649 to 747 |
+
+| At turn 291 | `expand/hulls` | `farmer` | `expand/economy` |
+|---|---|---|---|
+| m16a_s1 | 59, 730 | 42, 649 | 60, 747 |
+| m16a_s0 | 52, 705 | 46, 670 | 51, 699 |
+| m15_s0 | 55, 806 | 46, 746 | 57, 805 |
+| `farmer` | 43, 522 | 33, 461 | 43, 522 |
+
+  - With the dialog the model matches Stranger's planets against the expand rivals and falls
+    short against `farmer`; citizens stay below Stranger's, as the sim grows fewer a planet
+  - Every assessment before this was without the dialog
+  - In `test_strategy`'s war game the customised fleet holds the rival's orbit on turn 170
+    against 241, and ends with 16 warships against 45, so that check now asks for 15
+  - [ ] Reassess m14c, m15 and m16a with the homeworld dialog before picking a model for the game
+  - [ ] The homeworld split as a head the strategist chooses, or the best fixed split from a sweep
+  - [ ] The civilization dialog too: Stranger spent the 5 trait changes on turn 46 on food
+        output 8, production output 8 and ship speed 13; the sim's civs keep the traits they load
+  - [ ] The admiral stops crewing warships once a mission's orbit is held, and troopers fill only
+        from soldiers on the rally or muster planet, so a held orbit can wait 100 turns to land

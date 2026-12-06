@@ -261,6 +261,8 @@ def _civs(blob, galaxy):
         civ.topic = struct.unpack('<i', research[0])[0] if research else None
         civ.goal = struct.unpack('<i', research[1])[0] if research else None
         civ.traits = mo.traits_of(blob, oid)
+        flags = mo.setup_flags(blob, oid)
+        civ.homeworld_set = bool(flags and flags[0])
         owpr = mo._owpr(blob, oid)
         offs = mo.research_offsets(blob, owpr) if owpr is not None else None
         if offs and offs[1] + REPUTATION_AFTER_RESEARCH + 4 <= owpr.size:
@@ -400,6 +402,7 @@ def _load(blob):
         galaxy.player = sbp.get_player(blob)
     except SystemExit:
         galaxy.gaps.append('the local player does not read')
+    galaxy.homeworld_changes = mo.gset_value(blob, 'homeworld_changes') or 0
     _civs(blob, galaxy)
     _designs(blob, galaxy)
     _planets(blob, tree, galaxy)
