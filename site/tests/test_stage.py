@@ -46,6 +46,10 @@ def main():
     check('a page already marked keeps its mark', stage.mark_section(marked, 'galaxy.php.html'), marked)
     check('other pages are left alone', stage.mark_section(menu, 'screenshots.php.html'), menu)
 
+    print('the 404 page carries the site menu (Opquast 225)')
+    with open(os.path.join(os.path.dirname(stage.__file__), '404.html'), encoding='utf-8') as fh:
+        check('404.html has the menu stage.py writes', stage.SITE_MENU in fh.read(), True)
+
     print('every font stack ends in a generic family (Opquast 190)')
     check('a stack without one gets sans-serif', stage.end_font_stack('td { font-family: Tahoma, Helvetica; }'),
           'td { font-family: Tahoma, Helvetica, sans-serif; }')

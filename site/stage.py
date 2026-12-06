@@ -882,7 +882,7 @@ def write_frame(path, title, description, heading, body, head=""):
             '<meta name="description" content="%s" />\n%s\n%s'
             '</head>\n<body>\n<div class="page" role="main">\n%s\n'
             '<div class="card">\n<h1>%s</h1>\n%s\n</div>\n</div>\n</body>\n</html>\n'
-            % (title, description, style, head, HOME_HEADER, heading, FRAME_BODY))
+            % (title, description, style, head, HOME_HEADER + "\n" + SITE_MENU, heading, FRAME_BODY))
     # The body goes in after inject, which would disable a live form as archived.
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(inject(page).replace(FRAME_BODY, body))
@@ -893,6 +893,9 @@ FRAME_BODY = "<!-- frame body -->"
 
 # The banner leads home (Opquast 155).
 HOME_HEADER = '<a class="header" href="/"><span class="sr">Cosmic Supremacy home page</span></a>'
+
+# The archive's menu, under the banner of the 404 page and its frame (Opquast 225).
+SITE_MENU = ('<nav class="menu" aria-label="Site menu"><ul><li><a href="/game_news.php.html">The game</a></li><li><a href="/download_client.php.html">Download</a></li><li><a href="/screenshots.php.html">Screenshots</a></li><li><a href="/community_halloffame.php.html">Community</a></li><li><a href="/wiki/getstarted.html">Support</a></li><li><a href="/wiki/manual.html">Wiki / manual</a></li><li><a href="https://www.facebook.com/groups/145339627564">Facebook</a></li></ul></nav>')
 
 
 def write_site_map(path, pages, seed):

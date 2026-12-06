@@ -30,6 +30,15 @@
         ]
       },
       {
+        "source": "**/*.@(png|jpg|jpeg|gif|ico|svg|webp|mp4|swf|ttf|TTF)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=604800"
+          }
+        ]
+      },
+      {
         "source": "/rssfeed.php",
         "headers": [
           {

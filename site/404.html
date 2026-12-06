@@ -49,12 +49,17 @@
     color: #8a9fb8; font-size: 11px; line-height: 1.6;
   }
   .notice a { text-decoration: underline; }
+  .menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap;
+    border-bottom: 1px solid rgba(255,255,255,0.12); }
+  .menu a { display: block; padding: 10px 14px; text-transform: uppercase;
+    font-size: 11px; letter-spacing: 1px; }
   .nav { margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); }
 </style>
 </head>
 <body>
   <div class="page" role="main">
     <a class="header" href="/"><span class="sr">Cosmic Supremacy home page</span></a>
+    <nav class="menu" aria-label="Site menu"><ul><li><a href="/game_news.php.html">The game</a></li><li><a href="/download_client.php.html">Download</a></li><li><a href="/screenshots.php.html">Screenshots</a></li><li><a href="/community_halloffame.php.html">Community</a></li><li><a href="/wiki/getstarted.html">Support</a></li><li><a href="/wiki/manual.html">Wiki / manual</a></li><li><a href="https://www.facebook.com/groups/145339627564">Facebook</a></li></ul></nav>
     <div class="card">
       <h1>This page is not in the archive</h1>
       <p class="sub">HTTP 404 &middot; cosmicsupremacy.com archive</p>
