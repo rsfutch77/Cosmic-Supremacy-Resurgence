@@ -7,6 +7,7 @@ Plays the Single Player galaxy with one civ on fixed goals (sim/strategy.py)
 and the other on the scripted baseline, and checks the outcome each goal
 should push toward. These are the M1 checks of docs/RL_Training_Plan.md.
 """
+import copy
 import collections
 import os
 import sys
@@ -112,6 +113,13 @@ def main():
     mine = [s for s in g.ships.values() if s.owner == war['me']]
     guns = [s for s in mine if sg.kind_of(g.designs[s.design]) == 'warship'][:10]
     bombs = [s for s in mine if sg.kind_of(g.designs[s.design]) == 'bomber']
+    if not bombs:
+        # the war can be won without building any, so field two from a warship's frame
+        kind = next(i for i, d in g.designs.items()
+                    if d.owner == war['me'] and sg.kind_of(d) == 'bomber')
+        bombs = [copy.copy(guns[0]) for _ in range(2)]
+        for b in bombs:
+            b.design = kind
     pl.intel[186] = {'turn': g.turn, 'fire_most': 500.0, 'hp_most': 0.0, 'planet_most': 1000.0}
     check('warships alone cannot clear a turret', pl.odds_against(g, guns, 186), 0.0)
     check('with bombers they can', pl.odds_against(g, guns + bombs, 186) > 0)

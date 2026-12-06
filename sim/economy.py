@@ -462,6 +462,8 @@ def planets(g):
             settle(g, p, civ)
             if p.blight:
                 p.blight -= BLIGHT_RECOVERY
+        civ.income = income
+        civ.income_bankers = sum(1 for p in civ_planets for c in p.citizens if c[0] == BANKER)
         if civ.credits is not None:
             civ.credits += income
             if civ.credits < 0:
