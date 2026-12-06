@@ -313,6 +313,21 @@ def serve(store, state, civ: str, turn: int) -> bytes:
     return blob
 
 
+def before_seat(state, civ: str, turn: int) -> str:
+    """Why `turn` is not `civ`'s to read, or ''.
+
+    A civ that joined holds nothing from before the turn it was seated, so a
+    player who takes a reclaimed name never reads the earlier holder's turns,
+    orders or notes. A civ with no joined record was on the roster from the
+    start.
+    """
+    joined = (((state or {}).get(JOINED_KEY) or {}).get(civ) or {}).get('turn')
+    if isinstance(joined, int) and not isinstance(joined, bool) \
+            and int(turn) < joined:
+        return f'{civ} was seated at turn {joined}'
+    return ''
+
+
 def replay_problem(state, civ: str, turn: int) -> str:
     """Why `civ` may not replay `turn`, or ''.
 
@@ -331,10 +346,7 @@ def replay_problem(state, civ: str, turn: int) -> str:
     if turn < 1 or turn > int(state.get('turn') or 0):
         return f'turn {turn} has not been played; the current turn is ' \
                f'{state.get("turn")}'
-    joined = ((state.get(JOINED_KEY) or {}).get(civ) or {}).get('turn')
-    if joined is not None and turn < int(joined):
-        return f'{civ} was seated at turn {joined}'
-    return ''
+    return before_seat(state, civ, turn)
 
 
 def _error_of(exc) -> str:

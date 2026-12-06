@@ -559,7 +559,7 @@ check("Review says the seat was taken back after the missed turns",
       True)
 check("and not that there is no seat", "no seat for" in told, False)
 check("it names nobody else who was reclaimed", "Erin" in told, False)
-check("and says what to do", "Confirm" in told and "join again" in told, True)
+check("and says what to do", "Confirm" in told and "join it again" in told, True)
 rows, extra = counted_refresh(page)
 check("a known reclaim is not read again", path in asked, False)
 
@@ -593,7 +593,7 @@ print("\n   Play on a reclaimed seat still explains itself")
 check("roster_problem says it was taken back and what to do",
       L.roster_problem("Ada", ["Bob"], {"turn": 20, "missed": 12}),
       lambda t: "took the seat 'Ada' back at turn 20" in t
-      and "12 missed turns" in t and "new seat" in t)
+      and "12 missed turns" in t and "fresh empire" in t)
 
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)

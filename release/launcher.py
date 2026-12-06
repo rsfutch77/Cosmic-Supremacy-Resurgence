@@ -962,8 +962,9 @@ def roster_problem(name: str, civs, reclaimed=None):
                  f" after {missed} missed turns in a row")
         return (f"This galaxy took the seat {name!r} back{when}{after}.\n\n"
                 "An empire that stops playing is removed so its "
-                "planets are freed up for others. To play again, ask for a "
-                "new seat from the Galaxies list.")
+                "planets are freed up for others. To play again, join it "
+                "again from the Galaxies list. You start with a fresh empire "
+                "and can keep the same name.")
     near = next((c for c in seats if str(c).lower() == name.lower()), None)
     if near is not None:
         return (f"This galaxy spells your seat {near!r} and you are calling "
@@ -2335,8 +2336,7 @@ def reclaimed_text(g, rec) -> str:
     """What a player whose seat was taken back reads from the row's Review."""
     name = (rec or {}).get("name") or "you"
     said = roster_problem(name, (), (rec or {}).get(RECLAIMED_REC_KEY))
-    return (f"{said}\n\nPress Confirm to continue. You can join again as a "
-            "new player.")
+    return f"{said}\n\nPress Confirm to continue."
 
 
 def in_galaxy(g, recs=None, own=None) -> bool:

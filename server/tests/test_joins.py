@@ -620,6 +620,17 @@ def test_reclaimed_player_rejoining(blob):
     check('while a seat that was reclaimed and not rejoined still says so',
           bool(problem) and 'took the seat' in problem)
 
+    # Somebody else taking the name reads nothing of the earlier holder's.
+    state = store.state()
+    check('the name\'s new holder is refused the turns before its seat',
+          turn_store.before_seat(state, 'BadGuy', new_turn - 1),
+          f'BadGuy was seated at turn {new_turn}')
+    check('and reads its own from the turn it was seated',
+          turn_store.before_seat(state, 'BadGuy', new_turn), '')
+    check('the reclaim note says the way back',
+          any('keep the same name' in line
+              for line in abandonment.reclaim_note('BadGuy', 48, 9)))
+
 
 def test_closed_galaxy(blob):
     print('\na closed galaxy seats nobody and throws nothing away')

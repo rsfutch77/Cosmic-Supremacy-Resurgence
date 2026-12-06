@@ -1447,11 +1447,14 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             if seat_of(doc, uid) is None:
                 raise Refused(404, f'no submission of yours for {turn}')
             seat_or_refuse(store, doc, uid, civ)
+            if turn_store.before_seat(doc, civ, turn):
+                raise Refused(404, f'no submission of yours for {turn}')
             return _serve_submission(store, doc, turn, civ, headers)
         if len(parts) == 2 and parts[0] == 'archive':
             # A seatless caller has no record, as for notes.
             civ = seat_of(doc, uid)
-            if civ is None:
+            if civ is None or turn_store.before_seat(
+                    doc, civ, _turn_number(parts[1])):
                 raise Refused(404, f'no archive for you on turn {parts[1]}')
             record = store.archive_record(_turn_number(parts[1]))
             if record is None:
@@ -1463,6 +1466,8 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             if seat_of(doc, uid) is None:
                 raise Refused(404, f'no note for you on turn {turn}')
             seat_or_refuse(store, doc, uid, civ)
+            if turn_store.before_seat(doc, civ, turn):
+                raise Refused(404, f'no note for you on turn {turn}')
             lines = store.note(civ, turn)
             if not lines:
                 raise Refused(404, f'no note for {civ} on turn {turn}')

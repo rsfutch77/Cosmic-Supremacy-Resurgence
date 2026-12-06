@@ -105,6 +105,13 @@ def run_rule():
           replay_problem(state, 'B', 5), 'B was seated at turn 6')
     check('and served from that turn on', replay_problem(state, 'B', 6), '')
 
+    from turn_store import before_seat
+    check('before_seat holds a joined civ to its own turns',
+          (before_seat(state, 'B', 5), before_seat(state, 'B', 6)),
+          ('B was seated at turn 6', ''))
+    check('and holds nothing back from a civ seated from the start',
+          before_seat(state, 'A', 1), '')
+
 
 def run_folder(tmp, held, published):
     print('\na folder store')

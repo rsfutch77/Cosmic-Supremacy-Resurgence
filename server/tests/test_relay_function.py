@@ -655,6 +655,23 @@ def run(referee, galaxy, base, player_a, player_b, player_c, anonymous, ids):
     check('asked with another tag, it sends the bytes',
           (code, sp.decode_save(body) if code == 200 else None),
           (200, MINE8))
+
+    print('a name taken over after a reclaim reads nothing from before its seat')
+    referee.put_note('DemoPlayer', 8, ['an earlier holder\'s note'])
+    code, _h, _b = call('GET', '/note/8/DemoPlayer', token_a)
+    check('a seat reads its own note', code, 200)
+    referee.update_state({turn_store.JOINED_KEY: {'DemoPlayer': {'turn': 9}}})
+    check('seated at turn 9, its turn 8 note is not served',
+          call('GET', '/note/8/DemoPlayer', token_a)[0], 404)
+    check('nor its turn 8 submission',
+          call('GET', '/submission/8/DemoPlayer', token_a)[0], 404)
+    check('nor its turn 8 archive lines',
+          call('GET', '/archive/8', token_a)[0], 404)
+    from google.cloud import firestore
+    referee.update_state({turn_store.JOINED_KEY: firestore.DELETE_FIELD})
+    check('and a seat from the start reads it again',
+          call('GET', '/note/8/DemoPlayer', token_a)[0], 200)
+
     # The turn blob grows with the galaxy, so it is served from Storage by
     # redirect.
     code, headers, body = call('GET', '/turn/8', token_a)

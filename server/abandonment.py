@@ -181,7 +181,8 @@ def reclaim_note(civ: str, missed: int, turn: int) -> list:
         f'row.',
         'Its planets are uncolonised and its ships are gone, and the seat is '
         'no longer on this galaxy\'s roster.',
-        'Ask whoever runs the galaxy for a new seat if you want to play again.',
+        'To play again, join this galaxy again from the launcher. You start '
+        'with a fresh empire and can keep the same name.',
     ]
 
 
