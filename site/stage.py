@@ -816,6 +816,39 @@ def mark_section(html, rel):
     return html
 
 
+# Every font stack ends in a generic family (Opquast 190), so a reader without
+# the named fonts still gets the kind of type the site asked for.
+GENERIC_FAMILIES = {"serif", "sans-serif", "monospace", "cursive", "fantasy",
+                    "system-ui", "inherit", "initial", "unset"}
+_FONT_STACK_RE = re.compile(r"(font-family\s*:\s*|font\s*:[^;}]*?)([^;}:]*,[^;}]*?)(\s*(?:!important)?\s*)(?=[;}])", re.I)
+_STYLESHEET_RE = re.compile(r"(\.css|/css[^/]*\.php)$", re.I)
+
+
+def end_font_stack(css):
+    def fix(m):
+        last = m.group(2).rsplit(",", 1)[-1].strip().strip("'\"").lower()
+        if last in GENERIC_FAMILIES:
+            return m.group(0)
+        return m.group(1) + m.group(2).rstrip() + ", sans-serif" + m.group(3)
+    return _FONT_STACK_RE.sub(fix, css)
+
+
+def end_font_stacks(copied):
+    changed = 0
+    for rel in copied:
+        if not _STYLESHEET_RE.search(rel):
+            continue
+        full = os.path.join(DST, rel.replace("/", os.sep))
+        with open(full, encoding="utf-8", errors="replace") as fh:
+            css = fh.read()
+        new = end_font_stack(css)
+        if new != css:
+            with open(full, "w", encoding="utf-8") as fh:
+                fh.write(new)
+            changed += 1
+    return changed
+
+
 def page_title(rel):
     with open(os.path.join(DST, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as fh:
         m = _TITLE_RE.search(fh.read())
@@ -1225,6 +1258,7 @@ def main():
     scripts.update(files)
     with open(os.path.join(DST, "404.html"), "w", encoding="utf-8") as fh:
         fh.write(text)
+    print("  stylesheets given a generic font family: %d" % end_font_stacks(copied))
     if GA_MEASUREMENT_ID:
         scripts[ANALYTICS_JS] = analytics_js()
     for path, body in sorted(scripts.items()):

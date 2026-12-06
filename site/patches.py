@@ -807,6 +807,20 @@ def mark_current_tab(html):
     return _ACTIVE_TAB_RE.sub(r'\1 aria-current="true"', html)
 
 
+# The menu's capitals come from the stylesheet (Opquast 192), so screen readers
+# read words, not letters.
+MENU_WORDS = {"THE GAME": "The game", "DOWNLOAD": "Download", "SCREENSHOTS": "Screenshots",
+              "COMMUNITY": "Community", "SUPPORT": "Support", "WIKI / MANUAL": "Wiki / manual",
+              "FACEBOOK": "Facebook"}
+_MENU_LIST_RE = re.compile(r"<ul id=['\"]menu['\"].*?</ul>", re.S)
+_MENU_LABEL_RE = re.compile(r"(>)(%s)(</a>)" % "|".join(re.escape(k) for k in MENU_WORDS))
+
+
+def menu_case(html):
+    return _MENU_LIST_RE.sub(lambda m: _MENU_LABEL_RE.sub(
+        lambda n: n.group(1) + MENU_WORDS[n.group(2)] + n.group(3), m.group(0)), html)
+
+
 # Links open in the same window (Opquast 146); the browser's own controls
 # open a new one when the visitor wants it.
 _NEW_WINDOW_RE = re.compile(r"""\s+target\s*=\s*(["']?)_blank\1""", re.I)
@@ -861,6 +875,7 @@ PATCHES = [
     ("open links in the same window", same_window),
     ("link the banner home", link_banner_home),
     ("tell screen readers the current tab", mark_current_tab),
+    ("type the menu in words, capitalised by the stylesheet", menu_case),
 ]
 
 

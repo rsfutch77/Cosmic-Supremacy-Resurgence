@@ -230,6 +230,11 @@ def main():
           tab.replace("id='active'><a ", "id='active'><a aria-current=\"true\" "))
     check('    once', patches.mark_current_tab(patches.mark_current_tab(tab)), patches.mark_current_tab(tab))
 
+    print('the menu is typed in words (Opquast 192)')
+    menu = "<ul id='menu'><li><a href='/g'>THE GAME</a></li><li><a href='/w'>WIKI / MANUAL</a></li></ul><p><a href='/x'>SUPPORT</a></p>"
+    check('menu labels in words', patches.menu_case(menu),
+          "<ul id='menu'><li><a href='/g'>The game</a></li><li><a href='/w'>Wiki / manual</a></li></ul><p><a href='/x'>SUPPORT</a></p>")
+
     print('links open in the same window (Opquast 146)')
     check('every kind of target is dropped',
           patches.same_window('<a href="x" target="_blank">a</a><a href=\'y\' target=\'_blank\'>b</a><a href=z target=_blank>c</a>'),

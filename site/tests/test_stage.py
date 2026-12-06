@@ -46,6 +46,16 @@ def main():
     check('a page already marked keeps its mark', stage.mark_section(marked, 'galaxy.php.html'), marked)
     check('other pages are left alone', stage.mark_section(menu, 'screenshots.php.html'), menu)
 
+    print('every font stack ends in a generic family (Opquast 190)')
+    check('a stack without one gets sans-serif', stage.end_font_stack('td { font-family: Tahoma, Helvetica; }'),
+          'td { font-family: Tahoma, Helvetica, sans-serif; }')
+    check('    in the font shorthand too', stage.end_font_stack('body{font:11px Verdena,Arial,Helvetica}'),
+          'body{font:11px Verdena,Arial,Helvetica, sans-serif}')
+    check('    and before !important', stage.end_font_stack('p { font-family: Arial, Helvetica !important; }'),
+          'p { font-family: Arial, Helvetica, sans-serif !important; }')
+    kept = 'p { font-family: Verdana, Arial, sans-serif; } q { font-family: Arial; }'
+    check('a stack that ends well, or one font, stays', stage.end_font_stack(kept), kept)
+
     print('a link nothing on the site answers is unlinked (Opquast 152)')
     staged = {'wiki/guides/unsguide/attacktricks.html'}
     page = ('This guide has been created by <a href="../../../../cosmicsupremacy.com/forum/profile@userid=2999.php.html" '
