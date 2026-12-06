@@ -1804,6 +1804,8 @@ Two arms, each changing one thing from m15 and starting from that seed's m15 bes
   - [x] Assess both arms, and play each against m14c and m15 head to head
         (`sim/duel.py duel`), the client and drawn galaxies apart, with citizens lost.
         Five runs; m16b_s2 lost its first attempt to the 06:00 stop and trains again
+  - [ ] Collect m16b_s2 from Crucible (`crucible collect m16b_s2`) and fold it into m16b's
+        means; its retry was due about 17:10 on 5 December
 
 Assessment, best models, the mean over seeds (m16b over s0 and s1), margin and citizens lost:
 
