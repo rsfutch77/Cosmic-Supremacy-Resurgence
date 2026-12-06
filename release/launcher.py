@@ -2152,7 +2152,7 @@ def read_join_answers(rows, recs, ask):
     """
     out = {}
     for g in rows:
-        if not awaiting_answer(g, recs):
+        if not (awaiting_answer(g, recs) or awaiting_welcome(g, recs)):
             continue
         rec = recs[g.id]
         try:
@@ -2184,6 +2184,54 @@ def record_join_answers(data_dir: str, answers) -> None:
         changed = True
     if changed:
         write_joined(data_dir, records)
+
+
+def refused_hint(g, recs) -> str:
+    """A refusal on screen without a click: the reason, then what to press."""
+    got = join_refusal(g, recs) or {}
+    reason = str(got.get("reason") or "").strip()
+    reason = f" {reason}" if reason else ""
+    return (f"Your request to join {g.name or g.id} was refused.{reason} "
+            "Press Review on its row to ask again or clear it.")
+
+
+def awaiting_welcome(g, recs) -> bool:
+    """Whether a seat just granted in `g` has a welcome still to read.
+
+    A granted player shows up on the roster, which can come before their
+    answer is read; the answer holds where their homeworld is. Asked for only
+    within two turns of the request, so an old seat is never asked about.
+    """
+    rec = (recs or {}).get(g.id)
+    if not g.joined or not isinstance(rec, dict):
+        return False
+    if isinstance(rec.get("answer"), dict):
+        return False
+    asked = rec.get("requested_turn")
+    return _whole(asked) and _whole(g.turn) and g.turn <= asked + 2
+
+
+def first_turn_welcome(g, recs):
+    """The granted answer for `g` during the player's first turn, or None."""
+    rec = (recs or {}).get(g.id)
+    got = rec.get("answer") if isinstance(rec, dict) else None
+    if not g.joined or not isinstance(got, dict):
+        return None
+    if got.get("outcome") != JOIN_GRANTED or got.get("turn") != g.turn:
+        return None
+    return got
+
+
+def welcome_hint(g, got) -> str:
+    """Where a new empire starts, shown through its first turn (M4)."""
+    name = got.get("name") or "you"
+    planet, system = got.get("planet"), str(got.get("system") or "").strip()
+    where = ""
+    if _whole(planet):
+        where = f" Your homeworld is {name}'s HQ, planet #{planet}"
+        where += f", in {system}." if system else "."
+    return (f"Welcome to {g.name or g.id}.{where} Press Play to take your "
+            "first turn.")
 
 
 def refusal_text(g, rec) -> str:
@@ -4326,6 +4374,10 @@ class Launcher:
         held = [(g, self.row_busy(g, view, busy))
                 for g, a in zip(rows, actions) if a == PLAY]
         processing = [g for g, why in held if why == TURN_PROCESSING]
+        played = view.submitted or {}
+        welcomes = [(g, got) for g in rows
+                    for got in [first_turn_welcome(g, view.recs)]
+                    if got and played.get(g.id) is not True]
         if busy == TURN_SENDING and self._mp_retrying():
             text = unsent_hint(self._mp_retry_outage())
         elif busy == TURN_SENDING:
@@ -4337,10 +4389,14 @@ class Launcher:
                                   or "A galaxy")
         elif stalled:
             text = stall_hint(stalled)
+        elif welcomes:
+            text = welcome_hint(*welcomes[0])
+        elif len(refused) == 1:
+            text = refused_hint(refused[0], view.recs)
         elif refused:
             names = ", ".join(g.name or g.id for g in refused)
-            text = (f"Your request to join {names} was refused. Press Review "
-                    "on its row to read why, then ask again or clear it.")
+            text = (f"Your requests to join {names} were refused. Press Review "
+                    "on a row to read why, then ask again or clear it.")
         elif reclaimed:
             names = ", ".join(g.name or g.id for g in reclaimed)
             text = (f"Your seat in {names} was taken back after missed turns. "
@@ -4600,6 +4656,9 @@ class Launcher:
                     "minutes and you can set up your first turn before it "
                     "starts.")
         else:
+            deadline = getattr(g, "deadline", None)
+            if isinstance(deadline, (int, float)) and deadline > time.time():
+                when += f", when this turn ends at {fmt_due(deadline)}"
             lead = (f"You are about to join {g.name or g.id}{who}.{each} New "
                     "players arrive at a turn boundary, your empire appears "
                     f"at {when}.")
@@ -4617,6 +4676,14 @@ class Launcher:
             "are.")
         if not civ:
             self.say("join: no player name entered, not joining")
+            return
+        # A name kept from before a rule changed is checked again here.
+        _ok, why = validate_player_name(civ)
+        if why:
+            self.say(f"join: the player name breaks a naming rule ({why})")
+            if self.view.ask_yes_no(f"Your player name cannot be used to join: "
+                                    f"{why}\n\nChange your name now?"):
+                self.on_change_name()
             return
 
         # A seat in another galaxy does not block this join.
@@ -4689,6 +4756,13 @@ class Launcher:
                                                           turn=g.turn))
         except (JoinNotAccepted, OSError, ValueError) as exc:
             self.say(f"join: {g.id} took no join request ({exc})")
+            refused = relay_refusal(exc)
+            if refused and 400 <= refused[0] < 500:
+                said = refused[1].strip().rstrip(".")
+                self.warn(f"{g.name or g.id} turned down the request: {said}."
+                          "\n\nNothing has changed. Fix that and press Join "
+                          "again.")
+                return
             self.warn("This galaxy is not taking join requests from the "
                       "launcher yet. Nothing was sent and nothing has "
                       "changed.")

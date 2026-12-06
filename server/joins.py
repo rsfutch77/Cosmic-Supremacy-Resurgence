@@ -292,6 +292,14 @@ def home_system(blob, planet_id: int):
     return None, ''
 
 
+# Refusals for a galaxy that cannot place a new empire. `add_civ` raises
+# SystemExit when no free planet is far enough from the others; its text is
+# operator advice, so it goes to the log only.
+NO_ROOM = ('This galaxy has no free planet far enough from the other empires '
+           'to place a new one. Try another galaxy.')
+NOT_PLACED = 'This galaxy could not place a new empire this turn. Try again later.'
+
+
 def welcome_note(name: str, turn: int, system: str, planet_id: int) -> list:
     """What a player who has just been seated is told, including their system."""
     return [
@@ -405,9 +413,7 @@ def _grant(store, blob, req: dict, roster, turn: int, log=print,
             rng=random.Random(f'{int(turn)}:{name}'), log=lambda *a: None)
     except (SystemExit, Exception) as exc:                  # noqa: BLE001
         out.update(outcome=REFUSED,
-                   reason=(f'This galaxy had no room to put a new empire in: '
-                           f'{exc}. Nothing was changed. Try another galaxy, '
-                           f'or ask whoever runs this one.'))
+                   reason=NO_ROOM if isinstance(exc, SystemExit) else NOT_PLACED)
         log(f'  joins: {name} could not be added, {type(exc).__name__}: {exc}')
         return blob, out
 

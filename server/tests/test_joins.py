@@ -380,8 +380,10 @@ def test_no_room(blob):
     check('the civ count is unchanged', civ_count(after), civ_count(before))
     note = store.note('Ada', TURN)
     check('the player is told, through the note path', bool(note))
-    check('and told it was about room',
-          any('room' in line for line in note))
+    check('and told there is no free planet',
+          any('no free planet' in line for line in note))
+    check('with no advice meant for whoever runs the galaxy',
+          any('--margin' in line or 'furthest' in line for line in note), False)
     check('the request is consumed rather than retried every turn',
           joins.pending(store, log=lambda *a: None), [])
     check('the answer says refused',

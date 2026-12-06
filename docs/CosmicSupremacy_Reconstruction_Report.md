@@ -3892,6 +3892,16 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   it (the launcher, the website or the client), and that a player sees only what their own civ
   saw on each turn. Done when a player in the sandbox opens its history and steps through it.
 
+- [ ] **A newcomer cannot have war declared on them for 50 turns.** A player who joins a
+  galaxy in progress is protected only by placement, as far from the other empires as the map
+  allows (Robert, 6 December 2026). The client already has a build-up protection: with the
+  `GSET` `sandbox` option on, its declare-war validator (`0x004BDE50`) refuses war on a civ for
+  300 turns from its join turn (`0x52AC40`, `0x0076F378`), but only in its UI, and the option
+  turns on other Sandbox rules too (planet caps, the term warning). Decide whether the referee
+  enforces 50 turns on its own, refusing a war declared through the merge with a note, and how a
+  player learns a civ is protected. Done when a war declared on a civ seated fewer than 50 turns
+  ago is refused in a local test, and the newcomer and the attacker are both told.
+
 - [ ] **Players can play from a phone.** The mobile screens are designed and approved in the
   Claude Design canvas "CS Mobile Interface" (https://claude.ai/artifact/Kg5qZ1kk8v2ZQajjynfxwL),
   built from a player's Google Doc of map ideas
