@@ -1293,6 +1293,42 @@ and the current production must be at least half finished. 110 of 200 is 55%.
 progress field moved between two states, and the price per point is fixed, so a hurry can be priced
 from the two ends without knowing what the item costs.
 
+### Ship resources, taken when a build is set (December 2026)
+
+**The client takes a design's ship resources from the civ's stock the moment a planet is set to
+build it, and gives them back in full when the build is changed.** The amount is the sum of the
+design's parts' resources in the released stat tables (Stat Tables section 3, `ship_parts.py`).
+Read off The Sandbox's live turns, comparing each served turn with the same turn's submission, so no
+tick, mining or trade sits between them:
+
+    SpaceInvaders t281   two CC1 (Shuttle, Neutron, Fusion + Nuclear Drive, Colony Module)
+                         630/350/260 -> 308/320/248, 2 x 161/15/6
+    Beta t282            a Colony Ship and design 201: 875/350/284 -> 635/310/260, 164/0/18 + 76/40/6
+    tmog66 t274          two Colony Ships started, one left for a facility with 3021 points banked:
+                         6487 metal -> 6323, 1361 radioactives -> 1343, net one Colony Ship
+
+Fourteen starts across four civs match the table exactly. None of these submissions trades on the
+market, and SpaceInvaders, Beta and Elder Race (turns 13 to 120) have no miners at all.
+
+**The referee lost every one of those charges.** The merge copied a planet's `PROD` whole but never
+carries the submission's resource stock, so the served stock won and each manual ship build was
+free: SpaceInvaders was served 630/350/260 every turn from 277 to 290 while it built, and Elder Race
+held its starting 630 metal from turn 13 to 120 while its planet 25 started ship builds by hand
+(turns 52, 57 and 59 among them). The engine does charge a build a production queue starts at the tick (Elder Race,
+turn 279, queue 520), so only builds set by hand were free. The merge now moves the resources
+itself once every planet is judged: builds left return their design's cost, then each new build is
+paid from the stock as merged so far, and one the civ cannot pay for is refused, the planet keeping
+what it was building. Market purchases settle after production, so they cannot pay for a build in
+the same turn, as market sales cannot pay for a hurry.
+
+**`PROD` reads its design past the list at `+9`.** `prod_builds` used to read the nested `SHIP` at a
+fixed offset, as if the list were empty. Elder Race's planet 83 carries nine pairs there, so its
+builds read as no design: the merge renumbered nothing on such a planet and did not count its design
+as in use. Both now follow the list's length, as `prod_kind` did already.
+
+A build set before the fix was never charged, so leaving it after the fix returns resources that
+were never taken, once per build in flight at the deploy.
+
 ### Filtering a galaxy, and what the engine hides on its own
 
 **Object ids tile the galaxy contiguously, and a system's id is the first id of its block.** System
