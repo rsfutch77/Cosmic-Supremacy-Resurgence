@@ -130,6 +130,14 @@ check("which still change the count",
 check("and the units come from the planet's defence virtual",
       struct.unpack_from("<I", data, P.offset(P.PD_STUB) + 0x21)[0], P.UNITS_SLOT)
 
+print("\n4e. the developers' Next Turn key command does nothing")
+at = P.offset(P.NEXT_TURN_KEY)
+check("it returns at its entry", bytes(data[at:at + 1]), b"\xC3")
+check("and only its first byte changes", len(P.space_next_turn()[0][2]), 1)
+routine = P.offset(0x0056DE20)
+check("the routine it jumps into is as it was, since the turn timer calls it",
+      bytes(data[routine:routine + 3]), b"\x83\xEC\x18")
+
 print("\n5. the main window opens at Robert's size")
 check("on a large screen", W.size_for(3440, 1440), (W.WANT_W, W.WANT_H))
 check("shrunk to fit a small one", W.size_for(1366, 768), (1266, 668))
