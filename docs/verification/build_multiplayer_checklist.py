@@ -109,15 +109,15 @@ M = [
     ('Talking to other players', [
         ('M16', 'Players can send each other messages, and the game gives them the tools to coordinate diplomacy.',
          'Pinelle heuristic 3 (appropriate communication tools) and 4 (support coordination); heuristic 8 (support social interaction)',
-         ['Messages between players are delivered at the next turn boundary; test one each way.',
-          'The launcher or the site tells players how messages work in a turn-based galaxy (they arrive with the turn).']),
+         ['[x] Messages between players are delivered at the next turn boundary; test one each way: GoodGuy to BadGuy and BadGuy\'s reply, captured from the real client, both reach the other civ through the merge with its new-news flag set, and each civ is served only its own news (`test_messages_merge.py`).',
+          '[x] The launcher or the site tells players how messages work in a turn-based galaxy: the site\'s turns page says messages to other players arrive with the next turn, linked from the join notice (`support_turns.php.html`). Live, checked 6 December 2026.']),
         ('M17', 'A player can stop receiving messages from another player.',
          'Xbox XR-015, test cases 015-02 (muting) and 015-03 (blocked users)',
          ['[x] The operator blocks on a player\'s request, since the client has no block control (Robert, 26 November 2026): `server/dev_tools/block_tool.py add <civ> <sender>` writes the galaxy\'s `blocks`, which no player is served, and the merge leaves the sender\'s messages out of that civ\'s news. The sender keeps its sent copy and is not told; a reclaim clears the civ from the list (`test_message_blocks.py`).',
           '[x] The guidelines page says a player can ask an admin to block another player\'s messages (`site/overrides/support_guidelines.php.html`, under Reporting a problem). Live, checked 1 December 2026.']),
         ('M18', 'Message text cannot harm the receiver: it is limited in length and characters, and a message that would crash a client is not delivered.',
          'Xbox XR-018 (text-string verification); Security_Checklist ASVS V1.3.10 and V2.2.1',
-         ['As the security checklist items.']),
+         ['[x] As the security checklist items: the referee holds a message to the send dialog\'s 18 rows of 64 characters and an 80-character subject, refuses control characters and gives markup characters stand-ins, so `%s%s%s%n%n` arrives as plain text and a 2,000-character body is not delivered (`test_messages_merge.py`, 6 December 2026).']),
     ]),
     ('Reporting and enforcement', [
         ('M19', 'Published community guidelines say what is not allowed (harassment, hate, cheating through modified clients, abuse of the operator) and what happens when it occurs.',
