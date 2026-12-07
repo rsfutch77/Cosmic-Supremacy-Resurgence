@@ -205,8 +205,8 @@ COPPA = {
 OPS = [
     ('OPS-1', 'An incident process: what counts as an incident, how severe it is, who acts, how players are told, and that each serious one gets a written review.',
      'PagerDuty Incident Response documentation (severity levels, roles, external communication, postmortem template)',
-     ['Define three severities: a galaxy stalled or data at risk; a feature broken for everyone; a problem for one player.',
-      'Where players are told: the operator page is the operator\'s; players need a status line in the launcher or a page on the site.',
+     ['[x] Define three severities: a galaxy stalled or data at risk; a feature broken for everyone; a problem for one player. Each with who acts and how fast (`docs/Runbook.md`, Incidents; Robert approved, 7 December 2026).',
+      '[x] Where players are told: the launcher\'s news panel and the Facebook group, and a paused galaxy\'s close reason on its row (`docs/Runbook.md`, Incidents).',
       '[x] Postmortems: the 29 September turn-23 stall, the 5 October Smart App Control block and the 26 November sandbox stall (a wipe left a governor that crashed the tick) each get a short written review. All three are in `docs/verification/private/Postmortems.md`, which is not tracked; the turn-23 one holds only what the record has, since its cause and fix were never written down.']),
     ('OPS-2', 'Every live galaxy can be restored from what Firebase holds, and the restore has been tried.',
      'Google Cloud Well-Architected Framework, Reliability pillar, principle 8 (test data-loss recovery)',
