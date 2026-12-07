@@ -6,11 +6,15 @@ R-XPN-02  score colony targets and dispatch every available colony ship
 R-XPN-03  bootstrap a colony the turn it is founded
 
 Runs one pass on its own, or every turn from ai.py, through the same `run_*`
-functions. Targets score space - TURN_WEIGHT * eta + SAME_SYSTEM_BONUS.
+functions. Targets rank in the Human Governor's phases (ORDER = "phased"): the
+home system, then one planet in each of the four nearest systems, then the rest
+of those four. Within a phase a planet ranks by ore, food, then science and
+production. ORDER = "score" ranks by space - TURN_WEIGHT * eta + SAME_SYSTEM_BONUS.
 
     python expand.py --civ GoodGuy                 # dry run, prints the ranking
     python expand.py --civ GoodGuy --apply
     python expand.py --civ GoodGuy --top 20
+    python expand.py --civ GoodGuy --order score           # the older ranking
     python expand.py --civ GoodGuy --target 232 --apply    # override one pick
 """
 import math
@@ -25,6 +29,9 @@ import sensors
 
 TURN_WEIGHT       = 10.0   # score points charged per turn of travel
 SAME_SYSTEM_BONUS = 30.0   # shared defence, no exposed transit
+
+ORDER             = "phased"   # or "score"
+NEAR_SYSTEMS      = 4          # systems the phased order settles beyond home
 
 # Colony ships that may be retargeted: idle (0), moving (1) or colonising (3).
 # Scout (2) is never cleared on arrival; see scout_finished().
@@ -51,13 +58,50 @@ def eta_turns(ship, target, speed):
     return math.ceil(gs.dist(ship.pos, target.pos) / speed)
 
 
-def score_targets(snap, civ, ship, candidates, speed):
+def phase_of(snap, civ, planet, hist=None):
+    """The phased order's rank for a planet: 3 home system, 2 a near system we
+    hold nothing in, 1 the rest of a near system, 0 not to settle.
+
+    Planets beyond the near systems never rank. The rest of a near system waits
+    until every near system has been discovered."""
+    mine = sorted(snap.owned_planets(civ), key=lambda p: p.id)
+    home = snap.nearest_sun(mine[0])[0] if mine else None
+    if home is None:
+        return 0
+    suns = [x for x in snap.suns if None not in x.pos and x is not home]
+    near = sorted(suns, key=lambda x: gs.dist(home.pos, x.pos))[:NEAR_SYSTEMS]
+    sun = snap.nearest_sun(planet)[0]
+    if sun is home:
+        return 3
+    if sun not in near:
+        return 0
+    held = {snap.nearest_sun(p)[0] for p in mine}
+    if sun not in held:
+        return 2
+    if hist is not None and any(x.id not in hist.discovered for x in near):
+        return 0
+    return 1
+
+
+def phase_value(planet):
+    ore = max(planet.resource[1] or 0, 0)
+    food, work, science = planet.rates
+    return ore * 1_000_000 + food * 1_000 + science + work
+
+
+def score_targets(snap, civ, ship, candidates, speed, hist=None):
     """Rank colony targets. Returns [(score, planet, eta, same_system)]."""
     home_suns = {snap.nearest_sun(p)[0] for p in snap.owned_planets(civ)}
     out = []
     for t in candidates:
         eta  = eta_turns(ship, t, speed)
         same = snap.nearest_sun(t)[0] in home_suns
+        if ORDER == "phased":
+            phase = phase_of(snap, civ, t, hist)
+            if not phase:
+                continue
+            out.append((phase * 1_000_000_000 + phase_value(t), t, eta, same))
+            continue
         s = t.space - TURN_WEIGHT * eta + (SAME_SYSTEM_BONUS if same else 0.0)
         out.append((s, t, eta, same))
     out.sort(key=lambda r: -r[0])
@@ -219,16 +263,16 @@ def run_xpn02(snap, civ, act, vision="known", top=10, forced=None,
                 f"handle is available to warm it, so every ETA would be junk")
             continue
         pool = [p for p in candidates if p.id not in claimed]
-        ranked = score_targets(snap, civ, ship, pool, speed)
+        ranked = score_targets(snap, civ, ship, pool, speed, hist)
         if not ranked:
             log(f"  SKIP {ship}: no unclaimed target left")
             continue
 
         if top:
             log(f"  --- top {top} for {ship} (speed {speed:.2f}/turn) ---")
-            log(f"    {'score':>8}  {'planet':>7}  {'space':>5}  {'eta':>4}  sys")
+            log(f"    {'score':>14}  {'planet':>7}  {'space':>5}  {'eta':>4}  sys")
             for sc, t, eta, same in ranked[:top]:
-                log(f"    {sc:8.1f}  #{t.id:<6}  {t.space:5}  {eta:4}  "
+                log(f"    {sc:14.1f}  #{t.id:<6}  {t.space:5}  {eta:4}  "
                     f"{'home' if same else '--'}")
 
         best_score, best, best_eta, best_same = ranked[0]
@@ -311,6 +355,8 @@ def main():
     vision   = opt("--vision", "known")
     forced   = opt("--target")
     dry_run  = "--apply" not in args
+    global ORDER
+    ORDER    = opt("--order", ORDER)
 
     snap = gs.Snapshot()
     civ = gs.resolve_civ(snap, civ_name)
