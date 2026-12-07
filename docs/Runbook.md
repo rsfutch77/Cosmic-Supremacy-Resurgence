@@ -57,6 +57,19 @@ The standby runs the bundle that `standby_vm.py prepare` uploaded last, so run `
 3. Check the copy: the operator page against the folder, and a launcher pointed at it.
 4. Putting the copy's turn back over the live galaxy is not scripted yet. Until it is, tell players the galaxy is paused, close it with a reason, and ask the developer.
 
+## Backups
+
+What protects the galaxies:
+
+- A lien stops `cs-resurgence` being deleted, and Firestore has delete protection on.
+- Firestore keeps any minute of the last seven days (point-in-time recovery), a daily backup for 14 days and a weekly one for 98.
+- Storage keeps a deleted or overwritten file for seven days.
+- Every night at 04:30 the PC copies Firestore and Storage to `C:\CSBackup\<date>` (task "CS Offsite Backup", `server/dev_tools/offsite_backup.py`), keeping 14 days. This is the copy that survives losing the project. It leaves out the relay's diagnostic logs and the standby bundle.
+
+Check it now and then: `C:\CSBackup\backup.log` ends each night with `exit 0`, and `python offsite_backup.py list C:\CSBackup` shows a snapshot per day. After changing `offsite_backup.py`, run `python offsite_backup.py stage C:\CSBackup` so the task runs the new copy.
+
+To restore from the PC copy, into a new project or the emulators: `python offsite_backup.py restore C:\CSBackup\<date> --project <project> --bucket <bucket>`. Restoring over `cs-resurgence` itself needs `--into-live`; stop the referee first, and tell players.
+
 ## Deploying the relay
 
 From a clean checkout of the release tag, with the server venv:
