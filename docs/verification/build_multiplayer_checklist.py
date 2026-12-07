@@ -143,7 +143,7 @@ M = [
           '[x] Stated in the join notice and on the terms and guidelines pages, live (checked 26 November 2026).']),
         ('M24', 'If the game ever carries advertising or sponsorship, it is identified as such.',
          'PEGI Online Safety Code provision 6 (advertising policy)',
-         ['None today; record that.']),
+         ['[x] None: the project is non-commercial, with no advertising, sponsorship or donation links on the site, in the launcher or in the game, and the terms page says there is no advertising or sponsorship (`support_terms.php.html`, 6 December 2026).']),
     ]),
     ('Scans', [
         ('M25', 'A scan is answered by the referee within seconds, shows what the original showed, and costs one scan only when its report reaches the player.',
@@ -203,7 +203,7 @@ G = {
     'Indicate / allow reminder of controls during gameplay': LIMIT_PLUS('The manual\'s controls page is linked from the launcher.'),
     'Include a means of practicing without failure, such as a practice level or sandbox mode': ('done', 'The launcher offers Tutorial, Demo and Single Player alongside Multiplayer (Singleplayer_UI_Checklist A1).', []),
     'Employ a simple, clear narrative structure': NA('No narrative.'),
-    'If using a long overarching narrative, provide summaries of progress': ('apply', 'No narrative, but a long galaxy is a long story.', ['A turn summary for a returning player (what changed since they last played) is worth considering.']),
+    'If using a long overarching narrative, provide summaries of progress': ('apply', 'No narrative, but a long galaxy is a long story.', ['[x] The game\'s news list keeps every event with the turn it happened in, from the galaxy\'s start, so a returning player reads what changed since they last played; a captured galaxy at turn 180 still holds items from turn 0 (Robert, 6 December 2026: the news list is enough).']),
     'Ensure no essential information (especially instructions) is conveyed by text alone, reinforce with visuals and/or speech': LIMIT,
     'Give a clear indication that interactive elements are interactive': ('done', None, ['[x] Launcher buttons look like buttons and change on hover (Singleplayer_UI_Checklist A3), and show a focus ring. Ships with the v0.9 launcher.']),
     'Provide an option to turn off / hide background movement': LIMIT,
