@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.join(HERE, "dev_tools"))
 
 import save_parser as sp
 import set_blob_player
-from turn_store import TurnStore, open_store, outage_of
+from turn_store import TurnStore, open_store, outage_of, turn_of
 
 HOLD_SECONDS = 86400          # a day; long enough that no boundary arrives
 PLAYER_BUILD = "player"       # see game_cycle.resolve_exe for why
@@ -540,13 +540,36 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
         sent = None                     # the last blob this turn actually stored
         held = None                     # the last blob taken out of the client
 
+        ahead = None                    # the turn the client last reported past ours
+
         def take(final=False):
-            """Capture the player's state to local disk."""
-            nonlocal held
+            """Capture the player's state to local disk.
+
+            A client that has run past the served turn is not a submission of
+            it, and the relay refuses the lot. Its capture is left out, so the
+            last capture of the served turn is the one sent."""
+            nonlocal held, ahead
             emit("capturing", turn=turn, civ=civ)
             capture = collect(f"{civ[:8]}t{turn}", save_dir=save_dir, log=log,
                               announce=final)
-            held = sp.load_any(capture)
+            got = sp.load_any(capture)
+            try:
+                carried = turn_of(got)
+            except Exception:                               # noqa: BLE001
+                carried = None          # not ours to judge; `send` will say
+            if carried is not None and carried != turn:
+                if ahead != carried:
+                    ahead = carried
+                    log(f"[{civ}] turn {turn}: the game is at turn {carried}, "
+                        f"not {turn}; keeping the last capture of turn {turn}"
+                        + (f" ({len(held):,} bytes)" if held is not None
+                           else ", of which there is none"))
+                    emit("ahead", turn=turn, civ=civ, game_turn=carried,
+                         kept=held is not None)
+                emit("captured", turn=turn, civ=civ, pending=held != sent)
+                return held
+            ahead = None
+            held = got
             emit("captured", turn=turn, civ=civ, pending=held != sent)
             return held
 
