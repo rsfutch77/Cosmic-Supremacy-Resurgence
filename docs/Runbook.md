@@ -2,7 +2,80 @@
 
 What the operator does by hand, written so someone else can do it. Commands run from `server\dev_tools` with the server venv and the operator's Firebase credentials.
 
-Still to write (Operations Checklist OPS-6): starting, closing and restoring a galaxy, and deploying the relay.
+Every tool below takes `--help`, and its docstring says more than this page does. A tool that writes reads the value back and prints it; check that it says what you meant.
+
+## Incidents
+
+An incident is anything that stops players playing or puts a galaxy's data at risk. The operator acts on it; there is no one else on call.
+
+| Severity | What | Act |
+|----------|------|-----|
+| 1 | A galaxy stalled, a turn lost or wrong, or data at risk | At once. Players told within the hour. |
+| 2 | A feature broken for everyone, with turns still closing | The same day. Players told if it lasts past a turn. |
+| 3 | A problem for one player | Answered through the report channel. |
+
+Players are told in the launcher's news panel (`site/overrides/launcher_news.json`, live once the site is deployed, `site/README.md`) and in the Facebook group: what is wrong, which galaxies, and when the next update comes. A galaxy that must stop for a while is closed with a reason, which the launcher shows on its row; `reopen` resumes it.
+
+Every severity 1, and any severity 2 that lasted past a turn, gets a short written review in `docs/verification/private/Postmortems.md`: what happened, when, why, what fixed it, and what changes so it does not happen again.
+
+### How the operator hears of one
+
+- An email when a galaxy's turn is overdue by more than a turn length, or the relay is down (the `/_health` uptime check).
+- An email when the referee fails the same way three times in a row on a turn (the `referee-repeat` log alert).
+- The operator page marks itself stale.
+
+### When the referee's PC is down
+
+The relay and the galaxies are in Firebase, so players keep sending turns while the referee is off; nothing is lost. A turn whose deadline passes is closed when the referee comes back, at once and only that one turn, and the clock restarts from then.
+
+| Case | What happens | Do |
+|------|--------------|----|
+| Windows Update or another reboot | The sandbox starts again when the operator logs on (its logon task) and closes any overdue turn. A PC left at the sign-in screen runs no referee. | Check `C:\CSReferee\out\bootstrap.log` after the reboot. |
+| Power or internet lost for less than a turn | Turns close late, when it is back. | Nothing; tell players if a turn closes more than an hour late. |
+| Down longer, or the operator away | Every galaxy waits. | Start the standby VM (`server/standby/standby_vm.py up --home-is-down`, from any computer or Cloud Shell), and tell players. `down` when home is back, between turns. |
+
+The standby runs the bundle that `standby_vm.py prepare` uploaded last, so run `prepare` after every restage, and before travelling.
+
+## Starting a galaxy
+
+1. Start a new Single Player game on the Resurgence client and save it at once. The save is a `.b64` file in the data directory's `saves\` folder (`docs/DEVELOPMENT.md`, What it keeps); copy the newest one as `fresh.b64`.
+2. Check the start without writing it:
+   `python galaxy_tool.py firebase://cs-resurgence start <id> --name "<Name>" --generate fresh.b64 --type sandbox --dry-run`.
+   Add `--player <name>` for each player seated from the start, or `--seat-claim first-use` for a galaxy that players join from the launcher. `--replaces <old id>` closes the old galaxy once the new one is published.
+3. Run it without `--dry-run`.
+4. The live referee watches `firebase://cs-resurgence/*`, so it picks the galaxy up at its next listing. Check the operator page shows it, and the launcher's Galaxies list.
+
+## Closing a galaxy
+
+1. `python galaxy_tool.py firebase://cs-resurgence close <id> --reason "<what players are told>"`. The reason is shown to players in the launcher, so write it as a sentence to them.
+2. Nothing is deleted: turns, the archive and the replay still read, and submissions are refused. `reopen <id>` undoes it.
+
+## Restoring a galaxy to an earlier turn
+
+1. Pick the turn from the archive (the operator page lists each turn's hash).
+2. Restore into an empty folder: `python restore_galaxy.py firebase://cs-resurgence/<id> ..\..\restore\<id> --turn <N>`. It reads the live galaxy and writes nothing to it.
+3. Check the copy: the operator page against the folder, and a launcher pointed at it.
+4. Putting the copy's turn back over the live galaxy is not scripted yet. Until it is, tell players the galaxy is paused, close it with a reason, and ask the developer.
+
+## Deploying the relay
+
+From a clean checkout of the release tag, with the server venv:
+
+1. `python functions\deploy.py --check` shows the command and refuses a config that could replace the website.
+2. `python functions\deploy.py` starts the emulators, runs every relay and store suite against them (`functions/predeploy_tests.py`, a few minutes), and deploys only if all pass.
+3. Done when `gcloud run revisions list --service relay --region us-west1 --project cs-resurgence` shows a new revision serving all traffic and the relay log shows signed-in requests answered 200.
+
+`--skip-tests` deploys without the suites. Use it only when the relay is already down and the fix cannot wait, and say so in the incident review. The release steps in `docs/DEVELOPMENT.md` (step 11) cover building `functions\venv` when Firebase reports "An unexpected error".
+
+## Moderation and penalties
+
+A report goes to an admin of the Facebook group (the community guidelines page). An admin decides the penalty and tells the player which and why.
+
+- Remove a message: `python moderation_tool.py firebase://cs-resurgence/<id> messages <civ>` lists the civ's messages with a key each; `drop <key>` removes it from every copy at the next turn.
+- Reset a civilization name: `rename <civ>`. At the next turn it becomes `Empire <number>`, and the player is told in their turn note.
+- Mute a player for a number of turns: `python block_tool.py firebase://cs-resurgence/<id> mute <civ> <turns>`. It ends by itself; `unmute <civ>` ends it early. The game does not tell the muted player, so the admin does.
+- Close an account: `python penalty_tool.py firebase://cs-resurgence/<id> close <civ> "<reason>"`; `reopen` undoes it. A token already issued keeps working at the relay for up to an hour.
+- Record every penalty: `penalty_tool.py ... add <civ> <kind> "<reason>"`. `history <civ>` shows the player's record in every galaxy.
 
 ## Moving a seat to another sign-in
 

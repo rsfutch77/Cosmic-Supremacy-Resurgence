@@ -47,7 +47,7 @@ NO_MOBILE = NA('No mobile or Apple app; the launcher is a Windows desktop progra
 
 # Firebase launch checklist
 FB = {
-    'FB-GBPF-1': ('apply', None, ['[x] The relay and the stores run against the Local Emulator Suite in their tests (`functions/emulators.py`).', 'Every relay deploy is preceded by the relay and store test suites (`functions/deploy.py` could refuse to deploy when they fail).']),
+    'FB-GBPF-1': ('apply', None, ['[x] The relay and the stores run against the Local Emulator Suite in their tests (`functions/emulators.py`).', '[x] Every relay deploy is preceded by the relay and store test suites: `functions/deploy.py` starts the emulators, runs the 19 suites in `functions/predeploy_tests.py`, and refuses to deploy when one fails; `--skip-tests` is for a relay already down (7 December 2026). Its first run caught two broken tests in `test_log_upload.py`, both fixed.']),
     'FB-GBPF-2': ('apply', None, ['Evaluate App Check for the relay. A desktop app has no platform attestation provider; the custom-provider route needs a secret in the launcher, which a player can extract. Record the decision either way.']),
     'FB-GBPF-3': ('done', 'Reviewed in `docs/verification/private/Security_Checklist.md` (ASVS and GSF, with the Firebase security checklist as a supplement).', []),
     'FB-GBPF-4': NA('No Remote Config. Feature rollout is per galaxy and per build (the `min_build` gate).'),
@@ -216,7 +216,8 @@ OPS = [
     ('OPS-3', 'Recovery is tested, not assumed: the referee is stopped, killed and restarted on purpose and the galaxy carries on.',
      'Google Cloud Well-Architected Framework, Reliability pillar, principle 7 (test recovery)',
      ['[x] Turn 23 stall (29 September 2026): the worker retried, and the turn published once the cause was fixed.',
-      'A failure that repeats identically N times alerts the operator instead of retrying for hours (Security_Checklist ASVS V16.5.3).']),
+      '[x] A failure that repeats identically three times in a row on a turn writes a WARNING to the project\'s `referee-repeat` log, once per error, and the worker keeps retrying (`referee_worker.alert_repeat`, `test_referee_worker.py`, 7 December 2026; Security_Checklist ASVS V16.5.3).',
+      'A log-based alert policy on `referee-repeat` that emails the operator, as the `arms` and `end-vote` ones do.']),
     ('OPS-4', 'The operator learns of a stalled galaxy without having to look.',
      'This project; no source covers a home PC acting as the referee',
      ['[x] The operator page marks itself stale.',
@@ -233,7 +234,8 @@ OPS = [
       'Restage so the bootstrap.ps1 in the live sandbox reads the standby marker, then run `standby_vm.py prepare` after every restage.']),
     ('OPS-6', 'The project does not depend on one person\'s memory: the runbook is written and someone else could follow it.',
      'Firebase launch checklist FB-MSYF-6 (more than one owner), extended to knowledge',
-     ['Write the runbook: starting, closing and restoring a galaxy, rebinding a seat, and deploying the relay.',
+     ['[x] Write the runbook: starting, closing and restoring a galaxy, rebinding a seat, deploying the relay, moderation, and incidents (`docs/Runbook.md`, 7 December 2026).',
+      'Putting a restored turn back over a live galaxy is not scripted; the runbook says to pause the galaxy and ask the developer.',
       '[x] Rebinding a seat, with the evidence a player must show (`docs/Runbook.md`, 6 December 2026).']),
     ('OPS-7', 'Cost stays inside the budget at the target scale, with headroom.',
      'Firebase launch checklist FB-KYPP',

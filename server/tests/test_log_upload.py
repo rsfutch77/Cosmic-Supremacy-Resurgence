@@ -20,7 +20,7 @@ on the Firestore and Auth emulators and real anonymous sign-ins:
   * an upload deletes a bounded batch of logs past the keep period
   * `log_tool.py` lists, filters by player code, prints and prunes
   * end to end: the real `player_turn.follow` plays a turn against the relay
-    with a client that ticked past its turn, every upload is refused, the
+    with a client whose saves do not read, every upload is refused, the
     launcher's own methods log it and offer to send, the player presses Send,
     and the operator's tool reads the stored copy back and diagnoses it
 """
@@ -431,6 +431,9 @@ def launcher_app(L, data_dir, store, spec, galaxy, token):
                  'offer_log', '_on_log_sent', '_on_mp_closed'):
         setattr(app, name, getattr(L.Launcher, name).__get__(app))
     app.refresh_games = lambda: None
+    # The build check on a new turn reads the relay; `test_turn_played.py`
+    # covers it.
+    app._mp_check_build = lambda store: None
 
     def drain(wait=0.0, until=None):
         """What the Tk thread's queue would hand on, handed on. Waits up to
@@ -501,8 +504,10 @@ def test_done_when(relay, L, root, ids):
     app.say("  body: userid=1&gamename='DemoPlayt7'&turn=7&version=1&data="
             + 'Q' * 300)
 
-    # The client ticked past its turn: every capture is a save of turn 8.
-    ticked = make_blob(TURN + 1, b't')
+    # Every capture is a save the relay cannot read. A client that ticked past
+    # its turn no longer loses it (`test_turn_cadence.py`), so this is the
+    # refusal that still does.
+    ticked = b'SAVE' + bytes(4) + b'not a save'
     clock = FakeClock()
     saved = (player_turn.serve, player_turn.collect, player_turn.close,
              player_turn.sp, game_cycle.client_pids)
@@ -565,7 +570,7 @@ def test_done_when(relay, L, root, ids):
                                                found.get('turn')),
           ('DemoPlayer', TURN))
     # `player_turn.failure_text` puts the relay's reason in the log.
-    check('and why: the save was of another turn',
+    check('and why: the save did not read',
           found.get('why') or '',
           lambda w: f'is not a save of turn {TURN}' in w)
     check('the interim upload says the same',

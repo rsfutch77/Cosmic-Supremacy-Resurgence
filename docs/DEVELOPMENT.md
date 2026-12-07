@@ -279,7 +279,8 @@ and merge `main` in first if it is not.
 11. Deploy the relay from the clean checkout of the tag when `functions/`, or
     a file `functions/bundle.py` copies from `server/`, changed since the last
     deploy: `server\.venv\Scripts\python.exe functions\deploy.py --check`,
-    then without `--check`. Firebase needs `functions\venv`; when it is
+    then without `--check`, which runs the relay and store suites against
+    the emulators first and deploys only if they pass. Firebase needs `functions\venv`; when it is
     missing or empty the deploy fails with "An unexpected error", and
     `py -3.12 -m venv functions\venv` with
     `functions\venv\Scripts\python.exe -m pip install -r functions\requirements.txt`

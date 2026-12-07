@@ -5,6 +5,7 @@ emulators.py: start the emulator suite on ports that are actually free.
     python functions/emulators.py --print-env      : just resolve and print
     python functions/emulators.py --only firestore,storage
     python functions/emulators.py --project demo-other
+    python functions/emulators.py --exec "python tests.py" : run, then stop
 
 Each port is the configured one when free, otherwise the next free one above
 it. The resolved config is written to `.firebase.emulators.json` beside
@@ -137,6 +138,9 @@ def main(argv=None) -> int:
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--print-env', action='store_true',
                     help='resolve and print, start nothing')
+    ap.add_argument('--exec', dest='script',
+                    help='run this command once the emulators are up, then '
+                         'stop them and answer its exit code')
     # A `demo-` project keeps an emulator run off real resources and makes the
     # Auth emulator mint tokens whose `aud` matches the tests. Without --project
     # the CLI uses the live project from .firebaserc.
@@ -160,8 +164,9 @@ def main(argv=None) -> int:
 
     for var, val in env:
         os.environ[var] = val
-    cmd = ['firebase', 'emulators:start', '--only', args.only,
-           '--config', path, '--project', args.project]
+    cmd = (['firebase', 'emulators:exec', args.script] if args.script
+           else ['firebase', 'emulators:start'])
+    cmd += ['--only', args.only, '--config', path, '--project', args.project]
     print('  ' + ' '.join(cmd), file=sys.stderr)
     try:
         return subprocess.call(cmd, cwd=HERE, shell=(os.name == 'nt'))

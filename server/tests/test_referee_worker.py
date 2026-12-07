@@ -206,6 +206,58 @@ def test_loop():
         undo()
 
 
+def test_repeat_alert():
+    print('a failure that repeats tells the operator (OPS-3)')
+    sent = []
+    real = rw.REPEAT_SEND
+    rw.REPEAT_SEND = sent.append
+    s = fresh_store(seconds_left=-60)
+    s.project = 'demo-project'
+    calls = Calls(raises=OSError('the tick crashed'))
+    undo = stub_referee(calls)
+    try:
+        said, log = lines()
+        g = rw.Watched('spec', s)
+        for _ in range(rw.REPEAT_ALERT - 1):
+            g.retry_in = 0
+            rw.tend(g, log=log)
+        check('fewer than REPEAT_ALERT identical failures say nothing', sent, [])
+        g.retry_in = 0
+        rw.tend(g, log=log)
+        check('the third one sends one alert naming the error and the turn',
+              [(x['failures'], x['error'], x['turn']) for x in sent],
+              [(rw.REPEAT_ALERT, 'OSError: the tick crashed', 12)])
+        for _ in range(3):
+            g.retry_in = 0
+            rw.tend(g, log=log)
+        check('and no more while it keeps failing the same way', len(sent), 1)
+        undo(); undo = stub_referee(Calls(raises=OSError('a new problem')))
+        for _ in range(rw.REPEAT_ALERT):
+            g.retry_in = 0
+            rw.tend(g, log=log)
+        check('a different error that repeats alerts again',
+              [x['error'] for x in sent],
+              ['OSError: the tick crashed', 'OSError: a new problem'])
+
+        def broken(_payload):
+            raise OSError('no network')
+        rw.REPEAT_SEND = broken
+        undo(); undo = stub_referee(Calls(raises=OSError('third problem')))
+        for _ in range(rw.REPEAT_ALERT):
+            g.retry_in = 0
+            rw.tend(g, log=log)
+        check('a send that fails is tried at the next failure',
+              (g.alerted, any('the operator was not told' in x for x in said)),
+              (False, True))
+        rw.REPEAT_SEND = sent.append
+        g.retry_in = 0
+        rw.tend(g, log=log)
+        check('and goes out then', sent[-1]['error'], 'OSError: third problem')
+    finally:
+        undo()
+        rw.REPEAT_SEND = real
+
+
 def test_poll():
     print('the clock reads')
     check('near the deadline the gap is the floor', rw.poll_gap(30.0), rw.POLL)
@@ -928,6 +980,7 @@ def test_many():
 if __name__ == '__main__':
     test_overdue()
     test_loop()
+    test_repeat_alert()
     test_poll()
     test_second_copy()
     test_stub_server()
