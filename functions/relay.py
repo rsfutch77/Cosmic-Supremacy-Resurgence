@@ -91,6 +91,7 @@ if bundle.LIB not in sys.path:
 
 import firebase_store                                           # noqa: E402
 import turn_store                                               # noqa: E402
+import turn_analytics                                           # noqa: E402
 
 # Lifetime of a signed URL, in seconds.
 URL_SECONDS = int(os.environ.get('CS_RELAY_URL_SECONDS', '600'))
@@ -761,6 +762,7 @@ def _take_submission(store, doc, uid, turn, civ, body, extra=None):
     except turn_store.SubmissionTooLarge as exc:
         raise Refused(413, str(exc))
     forget_doc(store)
+    turn_analytics.turn_submitted(uid, turn)
     return _json({'turn': turn, 'civ': civ, 'bytes': len(blob), 'tag': tag})
 
 
@@ -821,6 +823,7 @@ def _commit_submission(store, doc, uid, turn, civ, extra=None):
         raise Refused(413, str(exc))
     blob.delete()
     forget_doc(store)
+    turn_analytics.turn_submitted(uid, turn)
     return _json({'turn': turn, 'civ': civ, 'bytes': len(decoded),
                   'tag': tag})
 

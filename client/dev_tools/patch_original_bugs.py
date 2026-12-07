@@ -46,6 +46,12 @@ it replaces, and stubs go in `.text` int3 padding clear of the other patches.
   left over its total (virtual `+0x80`), so a damaged defence went negative as
   turrets were removed and recovered as they were added. Adding or removing a
   facility now scales the damage with the total, so the condition stays put.
+- space_next_turn: the developers' Next Turn key command (`0x0056E6D0`) runs
+  the turn's processing in the player's own client, so Space on the galaxy map
+  ran turns locally and a civ could build ships ahead of the galaxy. It now
+  returns at once. The routine it jumps into (`0x0056DE20`) is also what the
+  Resurgence build's own turn timer calls, so that stays as it is: the
+  launcher's Next Turn button and the referee's ticks go through the timer.
 """
 import argparse
 import os
@@ -569,6 +575,13 @@ def pd_condition():
             + [stub_site(at, code) for at, code in stubs])
 
 
+NEXT_TURN_KEY = 0x0056E6D0            # cdecl, no arguments; cmp byte [86F4F8h], 0
+
+
+def space_next_turn():
+    return [(NEXT_TURN_KEY, h('80'), h('C3'))]             # the cmp's opcode -> ret
+
+
 FIXES = {
     'part_cost': part_cost,
     'columns': columns,
@@ -578,6 +591,7 @@ FIXES = {
     'renamed_planet': renamed_planet,
     'governor_target': governor_target,
     'pd_condition': pd_condition,
+    'space_next_turn': space_next_turn,
 }
 
 

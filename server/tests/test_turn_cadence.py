@@ -144,8 +144,12 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
              seconds=600.0, edits_at=(), close_at=None, ask_at=None,
              prior=None, orders=True, poll=2.0, poll_max=None, rounds=1,
              reopen_at=None, next_turn_at=None, loses_orders=False,
-             stop_after=None, check_at=None, asleep=None):
+             stop_after=None, check_at=None, asleep=None,
+             ahead_at=None):
     """One whole turn against a fake clock. Returns what it did.
+
+    `ahead_at` is when the game runs past the served turn (a turn the player
+    advanced locally), after which every capture carries a later turn number.
 
     `edits_at` is when the player changes something, in seconds from the start
     of the turn, so that captures taken after one differ from captures before
@@ -183,7 +187,10 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
 
     def player_state(now):
         done = sum(1 for e in edits_at if loaded['at'] <= e <= now - start)
-        return loaded['blob'] + b'ORDER' * done
+        out = loaded['blob'] + b'ORDER' * done
+        if ahead_at is not None and now - start >= ahead_at:
+            out += b'AHEAD'
+        return out
 
     attempts = []
     # The game window closes at `close_at` and the next serve opens it again.
@@ -214,7 +221,9 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
 
     saved = (player_turn.serve, player_turn.collect, player_turn.close,
              player_turn.carries_orders, player_turn.describe_orders,
-             player_turn.sp)
+             player_turn.sp, player_turn.turn_of)
+    # The fake blobs are not saves, so the turn they carry is read from a mark.
+    player_turn.turn_of = lambda b: store.turn + (5 if b'AHEAD' in b else 0)
     player_turn.serve = fake_serve
     player_turn.collect = fake_collect
     player_turn.close = lambda: None
@@ -246,7 +255,7 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
     finally:
         (player_turn.serve, player_turn.collect, player_turn.close,
          player_turn.carries_orders, player_turn.describe_orders,
-         player_turn.sp) = saved
+         player_turn.sp, player_turn.turn_of) = saved
         game_cycle.client_pids = saved_pids
     return types.SimpleNamespace(store=store, captures=captures,
                                  attempts=attempts, reads=store.reads,
@@ -643,6 +652,36 @@ def test_guards_survive():
           lambda ks: len(ks) >= 1)
 
 
+def test_a_game_run_past_the_turn_keeps_the_last_good_capture():
+    """A client that advanced itself past the served turn is not a submission
+    of it. Its captures are left out, so the orders given before it ran ahead
+    are what the relay gets, not a save it refuses."""
+    print('a game that ran past the served turn')
+    r = run_turn(seconds=600.0, uploads_per_turn=2,
+                 edits_at=(30.0, 60.0), ahead_at=200.0)
+    sent = [b for _t, b in r.uploads]
+    check('nothing from after it ran ahead is sent',
+          [b for b in sent if b'AHEAD' in b], [])
+    check('the orders given before it are what is sent last',
+          sent[-1].endswith(b'ORDER' * 2) if sent else None, True)
+    check('the loop says so once, with the turn the game reached',
+          [(f['turn'], f['game_turn']) for _t, k, f in r.states if k == 'ahead'],
+          [(7, 12)])
+    check('and the turn does not end as lost',
+          [k for _t, k, _f in r.states if k == 'lost'], [])
+
+    r = run_turn(seconds=600.0, uploads_per_turn=2, edits_at=(), ahead_at=0.0)
+    check('a game that is ahead from the first capture sends nothing',
+          len(r.uploads), 0)
+    check('and still says so, with nothing kept',
+          [f['kept'] for _t, k, f in r.states if k == 'ahead'], [False])
+
+    r = run_turn(seconds=600.0, uploads_per_turn=2, edits_at=(30.0,))
+    check('a game that stays on the served turn is untouched by the check',
+          ([k for _t, k, _f in r.states if k == 'ahead'], len(r.uploads) >= 1),
+          ([], True))
+
+
 if __name__ == '__main__':
     test_two_cadences()
     test_cadences_are_parameters()
@@ -661,6 +700,7 @@ if __name__ == '__main__':
     test_the_wide_gap_does_not_stretch_the_capture_cadence()
     test_stop_and_send_survive_the_long_sleep()
     test_guards_survive()
+    test_a_game_run_past_the_turn_keeps_the_last_good_capture()
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     for n in FAIL:
         print('  FAILED:', n)

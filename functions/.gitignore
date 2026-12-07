@@ -9,3 +9,6 @@ venv/
 .firebase.emulators.json
 .firebase.emulators.env
 .storage.emulator.rules
+# Per-project environment for the live deploy; holds the GA secret.
+.env
+.env.cs-resurgence
