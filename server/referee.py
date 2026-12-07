@@ -47,6 +47,7 @@ import end_vote
 import activity
 import fog
 import joins
+import moderation
 import turn_store
 from turn_store import TurnStore, open_store
 
@@ -653,7 +654,7 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     log(f"  referee: closing turn {turn} with {len(taken)} submission(s)"
         + (f", {len(refused)} dropped" if refused else ""))
     arms = arms_of(store, [civ for civ, _sub in taken], log=log)
-    blocks = turn_store.blocks_of(store.state())
+    blocks = turn_store.message_blocks(store.state(), turn)
     scans = delivered_scans(store, turn)
     if scans:
         log(f"  referee: {len(scans)} scan(s) delivered this turn")
@@ -691,6 +692,10 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     # abandonment runs first so a join can use the planets a reclaim frees.
     nxt = abandonment.enforce(store, turn, nxt, log=log, new_turn=new_turn)
 
+    # What an admin removed since the last boundary.
+    removals = moderation.pending(store.state())
+    nxt, removed = moderation.apply(removals, nxt, log=log)
+
     # `joins.apply` changes only bytes; `joins.commit` must follow the publish.
     if early is None:
         nxt, joined = joins.apply(store, turn, new_turn, nxt, log=log)
@@ -701,6 +706,7 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     held = views(nxt, [o['name'] for o in icv.owner_records(nxt)], log=log)
     store.publish(new_turn, nxt, views=published_views(nxt, held))
     joins.commit(store, turn, new_turn, joined, log=log)
+    moderation.commit(store, removals, removed, new_turn, blob=nxt, log=log)
     store.archive(turn, {
         "turn": turn,
         "published": new_turn,

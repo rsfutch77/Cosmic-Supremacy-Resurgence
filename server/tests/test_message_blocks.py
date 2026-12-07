@@ -135,6 +135,50 @@ def test_tool(tmp):
           turn_store.blocks_of(store.state()), {'Third': {'GoodGuy'}})
 
 
+def test_mute(tmp):
+    print('\na mute, the penalty: nobody receives the civ\'s messages')
+    state = {'civs': ['A', 'B', 'C'], 'blocks': {'B': ['C']},
+             'muted': {'A': 12}}
+    check('a mute through turn 12 holds at turn 12',
+          turn_store.message_blocks(state, 12),
+          {'B': {'A', 'C'}, 'C': {'A'}})
+    check('and is over at turn 13, the player blocks kept',
+          turn_store.message_blocks(state, 13), {'B': {'C'}})
+    check('a malformed mute mutes nobody',
+          (turn_store.muted_of({'muted': ['A']}, 1),
+           turn_store.muted_of({'muted': {'A': '12'}}, 1),
+           turn_store.muted_of({'muted': {'A': True}}, 1)),
+          (set(), set(), set()))
+    check('a reclaimed civ\'s mute ends',
+          turn_store.muted_without({'muted': {'A': 12, 'B': 9}}, 'A'),
+          {'A': 0, 'B': 9})
+    check('the relay never serves it', turn_store.MUTED_KEY in
+          relay.PRIVATE_FIELDS and turn_store.MUTED_KEY in
+          firebase_store.STATE_FIELDS)
+
+    store = turn_store.TurnStore(os.path.join(tmp, 'm'))
+    store.start(load('m0'), civs=['GoodGuy', 'BadGuy', 'Third'])
+    turn = store.current()[0]
+    out = io.StringIO()
+    check('mute answers 0', block_tool.main([store.root, 'mute', 'GoodGuy',
+                                             '3'], out=out), 0)
+    check('this turn and the next two',
+          store.state()['muted'], {'GoodGuy': turn + 2})
+    check('and listed', f'GoodGuy is muted for messages sent up to turn '
+                        f'{turn + 2}' in out.getvalue())
+    check('the referee sees every other civ block GoodGuy',
+          turn_store.message_blocks(store.state(), turn),
+          {'BadGuy': {'GoodGuy'}, 'Third': {'GoodGuy'}})
+    for args, why in ((['mute', 'Nobody', '3'], 'a civ not on the roster'),
+                      (['mute', 'BadGuy', '0'], 'no turns'),
+                      (['unmute', 'BadGuy'], 'a civ not muted')):
+        check(f'refuses {why}', block_tool.main([store.root] + args,
+                                                out=io.StringIO()), 2)
+    block_tool.main([store.root, 'unmute', 'GoodGuy'], out=io.StringIO())
+    check('unmute ends it now',
+          turn_store.message_blocks(store.state(), turn), {})
+
+
 def test_referee_reads(tmp):
     print('\nthe referee hands the list to the merge')
     seen = {}
@@ -161,6 +205,7 @@ def main():
         test_merge()
         test_state()
         test_tool(tmp)
+        test_mute(tmp)
         test_referee_reads(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

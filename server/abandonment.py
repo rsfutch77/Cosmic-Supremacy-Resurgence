@@ -241,6 +241,8 @@ def reclaim(store, civ: str, blob: bytes, turn: int, missed: int, log=print):
     state = store.state()
     if turn_store.BLOCKS_KEY in state:
         fields[turn_store.BLOCKS_KEY] = turn_store.blocks_without(state, civ)
+    if turn_store.MUTED_KEY in state:
+        fields[turn_store.MUTED_KEY] = turn_store.muted_without(state, civ)
     store.update_state(fields)
     _append_note(store, civ, turn, reclaim_note(civ, missed, turn), log=log)
     log(f'  abandonment: reclaimed {civ} after {missed} missed turns, '

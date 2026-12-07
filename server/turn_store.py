@@ -106,12 +106,23 @@ COPIES_KEY = 'copies'
 # blocks nobody. Written by `block_tool.py`, read by the referee, never served.
 BLOCKS_KEY = 'blocks'
 
+# Civs whose messages nobody receives, as `{civ: last turn}`: a penalty an admin
+# gives for a set number of turns. Messages sent in turns up to and including
+# the last are withheld. Written by `block_tool.py mute`, never served.
+MUTED_KEY = 'muted'
+
 # The end-galaxy majority the operator was told of, as `{turn, voted, of, at}`,
 # or None. Written by `end_vote.check`, never served.
 END_NOTICE_KEY = 'end_vote_notice'
 
+# Content an admin removed, waiting for the next boundary, as
+# `{"messages": [key], "civ_names": [civ]}`. Written by
+# `moderation_tool.py`, read by the referee (`moderation.py`), never served.
+MODERATION_KEY = 'moderation'
+
 # State fields only the referee reads.
-REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY)
+REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY, MODERATION_KEY,
+                     MUTED_KEY)
 
 # What kind of galaxy this is. A Sandbox never ends, earns no Fame, and is the
 # only kind that takes back a seat its player stopped using. Absent is
@@ -397,6 +408,37 @@ def blocks_of(state) -> dict:
             if got:
                 out[civ] = got
     return out
+
+
+def muted_of(state, turn: int) -> set:
+    """The civs muted for messages sent in `turn`."""
+    raw = (state or {}).get(MUTED_KEY) or {}
+    if not isinstance(raw, dict):
+        return set()
+    return {civ for civ, last in raw.items()
+            if isinstance(last, int) and not isinstance(last, bool)
+            and turn <= last}
+
+
+def message_blocks(state, turn: int) -> dict:
+    """`blocks_of` with every muted civ blocked by every other civ, for the
+    merge that closes `turn`."""
+    out = blocks_of(state)
+    muted = muted_of(state, turn)
+    if muted:
+        for civ in (state or {}).get('civs') or []:
+            got = out.get(civ, set()) | (muted - {civ})
+            if got:
+                out[civ] = got
+    return out
+
+
+def muted_without(state, civ: str) -> dict:
+    """The `MUTED_KEY` field with `civ`'s mute ended, for a seat taken back."""
+    raw = (state or {}).get(MUTED_KEY) or {}
+    if not isinstance(raw, dict):
+        return {}
+    return {c: (0 if c == civ else last) for c, last in raw.items()}
 
 
 def blocks_without(state, civ: str) -> dict:
