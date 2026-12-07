@@ -105,8 +105,9 @@ def holds(g, p, c, gs):
         if c.kind == ge.BASE_PER_MINER:
             have = p.ore_rate if p.ore == c.mineral else 0
             return _cmp(c.op, have or 0, c.value)
-        gs.skip('empire resource output per turn')
-        return False
+        made = sum(q.jobs().get(ec.MINER, 0) * ec.miner_yield(q, civ)
+                   for q in g.civ_planets(p.owner) if q.ore == c.mineral)
+        return _cmp(c.op, made, c.value)
     if isinstance(c, ge.GrowthProgress):
         store, cap = p.food if p.food else (0, 1)
         return _cmp(c.op, store * 100, c.percent * cap)
@@ -240,6 +241,8 @@ def _run_rule(g, p, rule, gs, depth):
         else:
             gs.skip('production queues other than Wealth')
     elif isinstance(rule, ge.BuildFacility):
+        if p.production is not None and p.production.kind == 'SHIP':
+            return
         od.build_facility(g, civ, p.oid, rule.facility)
     elif isinstance(rule, ge.BuildShip):
         od.build_ship(g, civ, p.oid, rule.design_id)
@@ -253,6 +256,8 @@ def run_planet(g, p, gs):
     gov = gs.by_id.get(p.governor)
     if gov is None:
         return False
+    civ = g.civs[p.owner]
+    start = (p.production.kind, p.production.item) if p.production else ('WLTH', None)
     for r in gov.rules:
         _run_rule(g, p, r, gs, 0)
     return True

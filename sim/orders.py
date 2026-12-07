@@ -88,9 +88,10 @@ def build_facility(g, civ, planet, kind):
     return True, ''
 
 
-def build_ship(g, civ, planet, design):
+def build_ship(g, civ, planet, design, charge=True):
     """Start a ship. Its resources leave the civ's store now, as the client
-    charges them when the build is set."""
+    charges them when the build is set; a governor pass sets `charge` off and
+    pays once, for the ship it ends on."""
     p, why = _own_planet(g, civ, planet)
     if p is None:
         return False, why
@@ -105,7 +106,8 @@ def build_ship(g, civ, planet, design):
     store = g.civs[civ].resources or [0] * 5
     if any(have < need for have, need in zip(store, d.resources)):
         return False, 'not enough ship resources'
-    g.civs[civ].resources = [have - need for have, need in zip(store, d.resources)]
+    if charge:
+        g.civs[civ].resources = [have - need for have, need in zip(store, d.resources)]
     _switch(p, 'SHIP', design)
     return True, ''
 

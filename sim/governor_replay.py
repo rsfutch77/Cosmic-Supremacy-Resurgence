@@ -55,7 +55,11 @@ def saved_wealth_queue(blob, owner_index=0):
 
 def build(blob, folder, strict=True):
     held = saved_governors(blob)
-    objs = {n: gov_md.read(os.path.join(folder, n + '.md')) for _gid, n in held}
+    # A note the trace was recorded with replaces the current one.
+    def path(n):
+        old = os.path.join(TRACES, 'notes_at_recording', n + '.md')
+        return old if os.path.exists(old) else os.path.join(folder, n + '.md')
+    objs = {n: gov_md.read(path(n)) for _gid, n in held}
     ids = {n: gid for gid, n in held}
     return objs, ids
 
@@ -73,7 +77,7 @@ def sim_row(g, p):
         jobs={str(k): v for k, v in sorted(p.jobs().items())},
         food=p.food[0] if p.food else None,
         production={'WLTH': 'PilingUpWealth', 'FCLT': 'Facility',
-                    'SHIP': 'Ship', 'SCAN': 'Scan'}.get(prod.kind if prod else 'WLTH'),
+                    'SHIP': 'ShipDesign', 'SCAN': 'Scan'}.get(prod.kind if prod else 'WLTH'),
         progress=prod.progress if prod else 0,
         recruit=p.recruit,
         facilities={str(k): v for k, v in sorted(p.facilities.items())})

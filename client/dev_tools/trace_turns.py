@@ -52,6 +52,15 @@ def snapshot(owner):
             selected=p.selected_building, recruit=p.recruitment,
             facilities={str(k): v for k, v in sorted(p.facilities.items())},
             military=p.military, space=p.space))
+    civ = next((c for c in s.civs if c.civ_name == owner), None)
+    ships = [dict(design=sh.design.design_name if sh.design else None,
+                  orbit=sh.orbiting.id if sh.orbiting else None,
+                  crew=len(sh.crew))
+             for sh in s.ships if civ is not None and sh.owner is civ]
+    if rows:
+        rows[0]['civ'] = dict(cash=civ.cash if civ else None,
+                              stocks={str(k): v for k, v in sorted(civ.stocks.items())} if civ else None,
+                              ships=ships)
     return s.turn, rows
 
 
