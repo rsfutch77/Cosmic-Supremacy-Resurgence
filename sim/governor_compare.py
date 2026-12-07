@@ -1,7 +1,7 @@
 """
 Governors against the scripted baseline
 =======================================
-    python -m sim.governor_compare [--turns 200] [--governors "<folder>"]
+    python -m sim.governor_compare [--turns 200] [--governors "<folder>"] [--seat 0|1]
 
 Plays the same galaxy (`client/SinglePlayerGalaxy.dat`) once per arm, with the
 rival on the scripted baseline each time, and prints the first civ's growth:
@@ -52,10 +52,10 @@ def governor_set(g, civ, folder):
                           wealth_queues=[WEALTH]), ids['Colonize']
 
 
-def play(arm, turns, folder, ranking=None):
+def play(arm, turns, folder, ranking=None, seat=0):
     env = Env.from_blob(GALAXY, horizon=turns, observe=False, reward=False)
     env.reset()
-    me, them = env.played
+    me, them = env.played[seat], env.played[1 - seat]
     gs = colonize = None
     if arm != 'baseline':
         gs, colonize = governor_set(env.g, me, folder)
@@ -103,11 +103,12 @@ def snapshot(g, civ):
 def main(argv):
     turns = int(argv[argv.index('--turns') + 1]) if '--turns' in argv else 200
     folder = argv[argv.index('--governors') + 1] if '--governors' in argv else DRIVE
+    seat = int(argv[argv.index('--seat') + 1]) if '--seat' in argv else 0
     out = {}
     arms = (('baseline', None), ('colonize', None), ('colonize + SC', None),
             ('+ nearest', 'nearest'), ('+ expand', 'expand'), ('+ phased', 'phased'))
     for arm, ranking in arms:
-        rows, gs = play(arm, turns, folder, ranking)
+        rows, gs = play(arm, turns, folder, ranking, seat)
         out[arm] = rows
         if gs and gs.skipped:
             print(f'{arm}: not modelled {gs.skipped}')
