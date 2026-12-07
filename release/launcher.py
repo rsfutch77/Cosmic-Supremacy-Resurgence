@@ -5211,7 +5211,7 @@ class Launcher:
                 self.msgs.put(("__mp_warning__", store,
                                [str(x) for x in lines]))
             return
-        if kind == "refused_orders":
+        if kind in ("refused_orders", "ahead"):
             # Already in the log, which is where refusals are read.
             return
         if kind in ("lost", "failed") and not getattr(self, "mp_closed",
