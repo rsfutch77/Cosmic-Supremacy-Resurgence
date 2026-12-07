@@ -1053,6 +1053,11 @@ def run_guests():
               {k: after['seats_rebound']['Alpha'].get(k)
                for k in ('from', 'to', 'by')},
               {'from': guest_uid, 'to': acct_uid, 'by': 'relay'})
+        served = call('GET', f'/{one}/state', account)[2].decode('utf-8')
+        check('the move is not served with the state (M15)',
+              'seats_rebound' in served, False)
+        check('and the state names neither sign-in',
+              (guest_uid in served, acct_uid in served), (False, False))
         check('and the seat now reads as the account\'s provider',
               (after[relay.PROVIDERS_KEY].get(acct_uid),
                guest_uid in after[relay.PROVIDERS_KEY]),

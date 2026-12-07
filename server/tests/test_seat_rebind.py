@@ -137,12 +137,12 @@ def run(referee, galaxy, spec, player_a, player_b,
          ('DemoPlayer', 'NoSuchUid0000000000000000000'), 'has no user'),
     ]
     for label, (civ, uid), says in cases:
-        code, text = tool(spec, 'rebind', civ, uid)
+        code, text = tool(spec, 'rebind', civ, uid, '--any-sign-in')
         check(f'{label}: refused', code, 2)
         check(f'{label}: and says why', says in text, True)
         check(f'{label}: and the seat map is unchanged',
               seat_map(referee), before)
-    code, text = tool(spec, 'rebind', 'DemoPlayer', uid_b, '--dry-run')
+    code, text = tool(spec, 'rebind', 'DemoPlayer', uid_b, '--dry-run', '--any-sign-in')
     check('a dry run says what it would do',
           code == 0 and 'would move DemoPlayer' in text and uid_a in text,
           True)
@@ -197,8 +197,23 @@ def run(referee, galaxy, spec, player_a, player_b,
           [r['uid'][:8] for r in seat_tool.by_code(rows, 'AbcdEfgh')],
           ['AbcdEfgh'])
 
-    print('the operator rebinds DemoPlayer to B')
+    print('a seat moves only to a verified account')
     code, text = tool(spec, 'rebind', 'DemoPlayer', uid_b)
+    check('a rebind to a guest is refused', code, 2)
+    check('and says a seat moves only to a verified account',
+          'a guest sign-in' in text and 'verified account' in text, True)
+    check('and the seat map is unchanged', seat_map(referee), before)
+    check('an account whose email is not verified is not one',
+          seat_tool.account_problem({'providerUserInfo': [{'providerId':
+                                     'password'}], 'emailVerified': False}),
+          'an account whose email is not verified')
+    check('a verified account is',
+          seat_tool.account_problem({'providerUserInfo': [{'providerId':
+                                     'google.com'}], 'emailVerified': True}),
+          '')
+
+    print('the operator rebinds DemoPlayer to B')
+    code, text = tool(spec, 'rebind', 'DemoPlayer', uid_b, '--any-sign-in')
     check('the rebind succeeds', code, 0)
     check('and says where the seat went from and to',
           f'from {uid_a} to {uid_b}' in text, True)
@@ -226,7 +241,7 @@ def run(referee, galaxy, spec, player_a, player_b,
     check('and A did not win the seat back by asking',
           seat_map(referee).get(uid_b), 'DemoPlayer')
 
-    code, text = tool(spec, 'rebind', 'DemoPlayer', uid_b)
+    code, text = tool(spec, 'rebind', 'DemoPlayer', uid_b, '--any-sign-in')
     check('rebinding to the uid that already holds it changes nothing',
           code == 0 and 'nothing changed' in text, True)
     check('and the map is as it was', seat_map(referee), after)
@@ -234,7 +249,7 @@ def run(referee, galaxy, spec, player_a, player_b,
     print('a civ whose name holds a dot')
     # The name must not be joined into a Firestore field path, which would
     # write a nested `One` under `seats_rebound.Player`.
-    code, text = tool(spec, 'rebind', 'Player.One', uid_a)
+    code, text = tool(spec, 'rebind', 'Player.One', uid_a, '--any-sign-in')
     check('the rebind succeeds', code, 0)
     doc = referee.doc.get().to_dict() or {}
     check('A holds Player.One', (doc.get('seats') or {}).get(uid_a),

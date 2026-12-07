@@ -69,8 +69,18 @@ UPDATING TO A NEW VERSION
 
 Unzip the new version into a new folder, then copy the data folder from the
 old one into it before you start the new launcher. The data folder holds your
-saved games and the sign-in your multiplayer empire belongs to; a new
-launcher without it joins as a new player and cannot play your old empire.
+Single Player saved games.
+
+
+MOVING TO A NEW PC
+------------------
+
+Your multiplayer empires belong to your account. Log in on any launcher, on
+any PC, and they are there; nothing needs backing up.
+
+Single Player saved games are kept only in the data folder. To keep them,
+copy the data folder into the new launcher's folder before you start it.
+Without it, they are lost.
 
 
 THE MANUAL AND THE ORIGINAL SITE

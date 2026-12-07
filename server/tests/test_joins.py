@@ -607,6 +607,9 @@ def test_reclaimed_player_rejoining(blob):
           holdings(after)['DemoPlayer'][0], holdings(before)['DemoPlayer'][0])
 
     check('the seat is back on the roster', 'BadGuy' in store.civs())
+    check('the welcome note names no sign-in (M15)',
+          any('uid-bad' in line for line in store.note('BadGuy', new_turn)),
+          False)
     check('and the old reclaim record no longer answers for it',
           store.reclaimed('BadGuy'), None)
 

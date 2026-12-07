@@ -796,8 +796,8 @@ NAME_LIMIT = 15   # the engine's civ name buffer, as make_multiplayer_galaxy.py
 # in submissions\<turn>\<civ>.b64, so a civ name is a file name.
 NAME_FORBIDDEN = r'\/:*?"<>|'
 
-NAME_RULES = (f"Up to {NAME_LIMIT} characters. Letters, digits and ordinary "
-              f"punctuation, but not {' '.join(NAME_FORBIDDEN)}")
+NAME_RULES = (f"Up to {NAME_LIMIT} characters. English letters, digits and "
+              f"ordinary punctuation, but not {' '.join(NAME_FORBIDDEN)}")
 
 
 def validate_player_name(raw, forbidden=NAME_FORBIDDEN,
@@ -831,8 +831,9 @@ def validate_player_name(raw, forbidden=NAME_FORBIDDEN,
 # The server drops # and ' from a save's name, and the name is also the .dat's.
 SAVE_NAME_FORBIDDEN = NAME_FORBIDDEN + "#'"
 
-SAVE_NAME_RULES = (f"Up to {NAME_LIMIT} characters. Letters, digits and ordinary "
-                   f"punctuation, but not {' '.join(SAVE_NAME_FORBIDDEN)}")
+SAVE_NAME_RULES = (f"Up to {NAME_LIMIT} characters. English letters, digits "
+                   f"and ordinary punctuation, but not "
+                   f"{' '.join(SAVE_NAME_FORBIDDEN)}")
 
 
 def validate_save_name(raw):
