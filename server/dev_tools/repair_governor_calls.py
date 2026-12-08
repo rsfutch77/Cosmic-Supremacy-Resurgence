@@ -12,8 +12,14 @@ renumbered".
 Only the governors renumbered in that batch are rewritten, since only they
 were written under the submitted ids. Without `--write` it shows each call
 before and after and writes nothing. With it the current turn is republished
-in place (`reseat`), which keeps the copy it replaces, so a submission already
-sent against that copy is judged against it at the tick.
+in place (`reseat`), which keeps the copy it replaces.
+
+A submission sent against the replaced copy is judged against the republished
+turn, so its unrepaired governors would read as edits and undo the repair.
+`--write` also rewrites the civ's stored submission for the turn, each
+governor that holds the unrepaired calls taking the repaired record. A client
+still open on the replaced copy sends unrepaired governors again until the
+player reopens the turn.
 """
 import argparse
 import os
@@ -71,6 +77,39 @@ def repaired(blob, civ_oid, renumbered, log=print):
     return mo.set_governors(blob, civ_oid, out), changed
 
 
+def repaired_submission(sub, unrepaired, civ_oid, renumbered, log=print):
+    """The submission with each call in a renumbered governor that is still
+    the unrepaired turn's call in the same place renumbered, and how many
+    were. A call the player chose again this turn names a governor by its
+    real id and is kept, as is every other edit."""
+    before = dict(mo.governors_of(unrepaired, civ_oid) or [])
+    records = mo.governors_of(sub, civ_oid)
+    if records is None:
+        return sub, 0
+    written = set(renumbered.values())
+    out, taken = [], 0
+    for oid, record in records:
+        was = before.get(oid)
+        if oid in written and was is not None:
+            places, old = mo.governor_calls(record), calls(was)
+            if len(places) != len(old):
+                log(f'  submission: governor {oid} has {len(places)} calls '
+                    f'where the turn had {len(old)}; left as sent')
+            else:
+                fixed = bytearray(record)
+                for at, prior in zip(places, old):
+                    now = struct.unpack_from('<I', fixed, at)[0]
+                    if now == prior and prior in renumbered:
+                        struct.pack_into('<I', fixed, at, renumbered[prior])
+                        taken += 1
+                    elif now != prior:
+                        log(f'  submission: governor {oid} runs {now}, chosen '
+                            f'this turn; kept')
+                record = bytes(fixed)
+        out.append(record)
+    return (mo.set_governors(sub, civ_oid, out) if taken else sub), taken
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('store', help='a galaxy, e.g. firebase://cs-resurgence/galaxy-one')
@@ -90,18 +129,43 @@ def main(argv=None):
     if civ is None:
         raise SystemExit(f'no civ named {args.civ!r} in turn {turn}')
     print(f'{args.store} turn {turn}, {args.civ} (object {civ})')
-    fixed, changed = repaired(blob, civ, dict(args.renumbered))
-    print(f'{changed} call(s) to rewrite')
-    if not changed or not args.write:
+    renumbered = dict(args.renumbered)
+    # A turn this tool republished already holds the repair: the copy it
+    # replaced, repaired, is the turn.
+    unrepaired = next(
+        (copy for _n, copy in reversed(referee.earlier_copies(store, turn))
+         if repaired(copy, civ, renumbered, log=lambda *_a: None)[0] == blob),
+        None)
+    if unrepaired is not None:
+        fixed, changed = blob, 0
+        print(f'turn {turn} already holds the repair')
+    else:
+        unrepaired = blob
+        fixed, changed = repaired(blob, civ, renumbered)
+        print(f'{changed} call(s) to rewrite in the turn')
+    sub = store.submission(args.civ, turn)
+    sub_fixed, taken = ((sub, 0) if sub is None else
+                        repaired_submission(sub, unrepaired, civ, renumbered))
+    print('no submission stored' if sub is None else
+          f'{taken} call(s) to rewrite in the submission')
+    if not args.write:
         return 0
-    names = [o['name'] for o in icv.owner_records(fixed)]
-    held = referee.views(fixed, names)
-    n = store.reseat(turn, fixed, views=referee.published_views(fixed, held))
-    back = store.turn_blob(turn)
-    ok = back == fixed
-    print(f'republished turn {turn}, the copy it replaced kept as copy {n}, '
-          f'canonical {canonical.canonical_hash(fixed)[:16]}; read back '
-          + ('matches' if ok else 'DIFFERS'))
+    ok = True
+    if changed:
+        names = [o['name'] for o in icv.owner_records(fixed)]
+        held = referee.views(fixed, names)
+        n = store.reseat(turn, fixed, views=referee.published_views(fixed, held))
+        same = store.turn_blob(turn) == fixed
+        ok = ok and same
+        print(f'republished turn {turn}, the copy it replaced kept as copy '
+              f'{n}, canonical {canonical.canonical_hash(fixed)[:16]}; read '
+              f'back ' + ('matches' if same else 'DIFFERS'))
+    if taken:
+        store.submit(args.civ, turn, sub_fixed)
+        same = store.submission(args.civ, turn) == sub_fixed
+        ok = ok and same
+        print(f"rewrote {args.civ}'s submission for turn {turn}; read back "
+              + ('matches' if same else 'DIFFERS'))
     return 0 if ok else 1
 
 
