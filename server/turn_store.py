@@ -71,6 +71,12 @@ STATE_SECONDS = 1.5
 # module; the two must agree.
 MAX_DECODED_BYTES = 8 * 1024 * 1024
 
+# The most read of one answer from the relay or Storage: an uncompressed turn
+# at the cap above, in base64, with room to spare.
+MAX_ANSWER_BYTES = 2 * MAX_DECODED_BYTES
+# The most read of a refusal's body, which holds one sentence.
+MAX_ERROR_BYTES = 64 * 1024
+
 # A galaxy's status key and values. A state with no status is open.
 STATUS_KEY = 'status'
 OPEN, CLOSED = 'open', 'closed'
@@ -195,6 +201,19 @@ class SubmissionTooLarge(ValueError):
 
     A `ValueError` so the referee's per-civ fallback drops just that submission.
     """
+
+
+class AnswerTooLarge(ValueError):
+    """An answer longer than its reader allows. Reading stopped at the cap."""
+
+
+def read_capped(response, limit: int = MAX_ANSWER_BYTES) -> bytes:
+    """A response's body, read one byte past `limit` and refused past it."""
+    body = response.read(limit + 1)
+    if len(body) > limit:
+        raise AnswerTooLarge(f'the answer was over {limit // (1024 * 1024)} MB, '
+                             f'so it was not read')
+    return body
 
 
 def decode_capped(raw, limit: int = MAX_DECODED_BYTES) -> bytes:
@@ -367,7 +386,7 @@ def replay_problem(state, civ: str, turn: int) -> str:
 def _error_of(exc) -> str:
     """The `error` of a refusal's JSON body, or ''."""
     try:
-        return str(json.loads(exc.read()).get('error') or '')
+        return str(json.loads(exc.read(MAX_ERROR_BYTES)).get('error') or '')
     except (OSError, ValueError, AttributeError):
         return ''
 
@@ -1427,7 +1446,7 @@ class HttpTurnStore:
             req.add_header(k, v)
         try:
             with self._open(req) as r:
-                body = r.read()
+                body = read_capped(r)
                 if answer is not None:
                     answer['status'] = r.status
                     answer['etag'] = r.headers.get('ETag')
@@ -1449,8 +1468,8 @@ class HttpTurnStore:
     def _blob(self, path, limit: int = None):
         """A blob route's bytes, in whichever form the far end serves them.
 
-        None for a 404. `limit` caps decompression; it is passed for
-        submissions (player uploads) and not for turns.
+        None for a 404. `limit` caps decompression, `MAX_DECODED_BYTES` when
+        not given.
         """
         return self._decode_blob(self._get(path, want_json=False), limit)
 
@@ -1463,9 +1482,14 @@ class HttpTurnStore:
                 raise SubmissionTooLarge(
                     f'this submission is over the {limit:,} byte limit')
             return data
-        if limit is None:
-            return sp.decode_save(data.strip())
-        return decode_capped(data.strip(), limit)
+        if limit is not None:
+            return decode_capped(data.strip(), limit)
+        try:
+            return decode_capped(data.strip(), MAX_DECODED_BYTES)
+        except SubmissionTooLarge:
+            raise AnswerTooLarge(
+                f'the turn was over {MAX_DECODED_BYTES // (1024 * 1024)} MB '
+                f'unpacked, so it was not read') from None
 
     def _send(self, path, body=b'', method='POST', headers=None,
               want_json=True):
@@ -1481,7 +1505,7 @@ class HttpTurnStore:
         # landed.
         try:
             with self._open(req) as r:
-                out = r.read()
+                out = read_capped(r)
         finally:
             self._forget_state()
         return json.loads(out) if want_json and out else out

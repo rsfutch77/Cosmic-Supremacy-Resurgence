@@ -81,6 +81,10 @@ REFRESH_MARGIN = 300.0   # seconds before the one-hour ID token expiry to renew 
 
 TIMEOUT = 15.0
 
+# The most read of one answer from the login services; a token answer is a
+# few kilobytes. A longer one is a ValueError, a failed call.
+MAX_ANSWER_BYTES = 1024 * 1024
+
 # The project's password policy, checked here before anything is sent.
 PASSWORD_MIN = 8
 PASSWORD_RULES = (f"At least {PASSWORD_MIN} characters, with an upper case letter, "
@@ -127,6 +131,14 @@ class AuthError(Exception):
         super().__init__(text or SAID.get(code) or f"Login failed ({code}).")
 
 
+def read_capped(response) -> bytes:
+    """A response's body, refused past `MAX_ANSWER_BYTES`."""
+    body = response.read(MAX_ANSWER_BYTES + 1)
+    if len(body) > MAX_ANSWER_BYTES:
+        raise ValueError("the login service's answer was too long")
+    return body
+
+
 def post_json(url: str, payload: dict, timeout: float = TIMEOUT) -> dict:
     """One JSON POST, raising on anything that is not a 2xx. The default
     transport, which a test replaces."""
@@ -134,7 +146,7 @@ def post_json(url: str, payload: dict, timeout: float = TIMEOUT) -> dict:
     req = urllib.request.Request(url, data=body, method="POST")
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        return json.loads(read_capped(r).decode("utf-8"))
 
 
 def error_code(exc) -> str:
@@ -144,7 +156,8 @@ def error_code(exc) -> str:
     if read is None:
         return ""
     try:
-        return str(json.loads(read()).get("error", {}).get("message", ""))
+        return str(json.loads(read(MAX_ANSWER_BYTES)).get("error", {})
+                   .get("message", ""))
     except (ValueError, OSError):
         return ""
 
@@ -199,7 +212,7 @@ def post_form(url: str, fields: dict, timeout: float = TIMEOUT) -> dict:
     req = urllib.request.Request(url, data=body, method="POST")
     req.add_header("Content-Type", "application/x-www-form-urlencoded")
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        return json.loads(read_capped(r).decode("utf-8"))
 
 
 # What the browser tab shows once Google sends the player back.

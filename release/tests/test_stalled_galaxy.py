@@ -283,62 +283,67 @@ def fingerprint(root):
     return out
 
 
-before = fingerprint(SRC)
-copy = os.path.join(fresh_dir(), "uidemo")
-shutil.copytree(SRC, copy)
+# A checkout without the demo galaxies skips this section only.
+if not os.path.isfile(os.path.join(SRC, galaxy_directory.INDEX)):
+    print("  SKIPPED: server\\uidemo holds no galaxies in this checkout")
+    data_dir = fresh_dir()
+else:
+    before = fingerprint(SRC)
+    copy = os.path.join(fresh_dir(), "uidemo")
+    shutil.copytree(SRC, copy)
 
-# Each copied galaxy's deadline. Crowded and sandbox share a turn length at two
-# distances past the deadline; outpost and lapsed share a distance at two turn
-# lengths.
-PLACED = {
-    "sandbox": -7200,       # 4h turn, 2h over            stopped
-    "crowded": -30,         # 4h turn, half a minute over open
-    "lapsed": -SAME,        # 4h turn, 6m over            open
-    "outpost": -SAME,       # 15m turn, 6m over           stopped
-    "frontier": +600,       # 1h turn, still running      open
-    "retired": -86400,      # closed a day ago            closed
-}
-clock = time.time()
-for gid, offset in PLACED.items():
-    path = os.path.join(copy, gid, "state.json")
-    with open(path, encoding="utf-8") as fh:
-        state = json.load(fh)
-    state["deadline"] = clock + offset
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(state, fh, indent=2)
-# The index names the originals by absolute path, so the copy is repointed.
-index = os.path.join(copy, galaxy_directory.INDEX)
-with open(index, encoding="utf-8") as fh:
-    listed = json.load(fh)
-for entry in listed["galaxies"]:
-    entry["store"] = os.path.join(copy, entry["id"])
-with open(index, "w", encoding="utf-8") as fh:
-    json.dump(listed, fh, indent=2)
+    # Each copied galaxy's deadline. Crowded and sandbox share a turn length at two
+    # distances past the deadline; outpost and lapsed share a distance at two turn
+    # lengths.
+    PLACED = {
+        "sandbox": -7200,       # 4h turn, 2h over            stopped
+        "crowded": -30,         # 4h turn, half a minute over open
+        "lapsed": -SAME,        # 4h turn, 6m over            open
+        "outpost": -SAME,       # 15m turn, 6m over           stopped
+        "frontier": +600,       # 1h turn, still running      open
+        "retired": -86400,      # closed a day ago            closed
+    }
+    clock = time.time()
+    for gid, offset in PLACED.items():
+        path = os.path.join(copy, gid, "state.json")
+        with open(path, encoding="utf-8") as fh:
+            state = json.load(fh)
+        state["deadline"] = clock + offset
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, indent=2)
+    # The index names the originals by absolute path, so the copy is repointed.
+    index = os.path.join(copy, galaxy_directory.INDEX)
+    with open(index, encoding="utf-8") as fh:
+        listed = json.load(fh)
+    for entry in listed["galaxies"]:
+        entry["store"] = os.path.join(copy, entry["id"])
+    with open(index, "w", encoding="utf-8") as fh:
+        json.dump(listed, fh, indent=2)
 
-data_dir = fresh_dir()      # no multiplayer.json, so no galaxy of its own
-rows, problem = L.galaxy_rows(data_dir, copy, "DemoPlayer")
-check("all six galaxies listed", sorted(g.id for g in rows),
-      sorted(PLACED))
-check("with no problem reported", problem, None)
-check("every row carries the turn length it is judged by",
-      sorted({g.turn_seconds for g in rows}), [900, 3600, 14400])
-live = L.View(now=time.time())
-said = {g.id: status_col.text(g, live) for g in rows}
-print(f"       {said}")
-check("the two that have stopped say so",
-      sorted(k for k, v in said.items() if v == "stopped"),
-      ["outpost", "sandbox"])
-check("and crowded, thirty seconds past its deadline, does not",
-      said["crowded"], "open")
-check("nor lapsed, six minutes past a four-hour one",
-      said["lapsed"], "open")
-check("the closed galaxy is closed rather than stopped",
-      said["retired"], "closed")
-check("and the running one is untouched", said["frontier"], "open")
-check("the line under the table reports them",
-      hint_for(rows, now=live.clock),
-      lambda t: "stopped" in t)
-check("originals untouched", fingerprint(SRC), before)
+    data_dir = fresh_dir()      # no multiplayer.json, so no galaxy of its own
+    rows, problem = L.galaxy_rows(data_dir, copy, "DemoPlayer")
+    check("all six galaxies listed", sorted(g.id for g in rows),
+          sorted(PLACED))
+    check("with no problem reported", problem, None)
+    check("every row carries the turn length it is judged by",
+          sorted({g.turn_seconds for g in rows}), [900, 3600, 14400])
+    live = L.View(now=time.time())
+    said = {g.id: status_col.text(g, live) for g in rows}
+    print(f"       {said}")
+    check("the two that have stopped say so",
+          sorted(k for k, v in said.items() if v == "stopped"),
+          ["outpost", "sandbox"])
+    check("and crowded, thirty seconds past its deadline, does not",
+          said["crowded"], "open")
+    check("nor lapsed, six minutes past a four-hour one",
+          said["lapsed"], "open")
+    check("the closed galaxy is closed rather than stopped",
+          said["retired"], "closed")
+    check("and the running one is untouched", said["frontier"], "open")
+    check("the line under the table reports them",
+          hint_for(rows, now=live.clock),
+          lambda t: "stopped" in t)
+    check("originals untouched", fingerprint(SRC), before)
 
 
 print("\n6. the readout a player waiting for a turn is looking at")

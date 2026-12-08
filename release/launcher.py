@@ -1009,6 +1009,7 @@ NEWS_CHECK_EVERY_MS = 3600 * 1000
 NEWS_TITLE_LIMIT = 60               # characters; a longer one is cut
 NEWS_TEXT_LIMIT = 400
 NEWS_IMAGE_LIMIT = 256 * 1024       # bytes; a larger picture is left out
+RELAY_ANSWER_LIMIT = 64 * 1024     # bytes of the relay's reply to a log or a seat move
 NEWS_IMAGE_TYPES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
                     (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
 
@@ -1322,7 +1323,7 @@ def relay_refusal(exc):
     if not _whole(code) or not callable(read):
         return None
     try:
-        body = json.loads(read() or b"{}")
+        body = json.loads(read(RELAY_ANSWER_LIMIT) or b"{}")
     except Exception:                       # not the relay's shape
         return None
     said = body.get("error") if isinstance(body, dict) else None
@@ -1867,6 +1868,14 @@ def fetch_news(url: str, timeout: float = 10.0):
     return item
 
 
+def read_relay_answer(resp) -> bytes:
+    """A relay reply's body, refused past `RELAY_ANSWER_LIMIT`."""
+    body = resp.read(RELAY_ANSWER_LIMIT + 1)
+    if len(body) > RELAY_ANSWER_LIMIT:
+        raise ValueError("the server's answer was too long")
+    return body
+
+
 def move_guest_seats(base: str, account_token: str, guest_token: str,
                      timeout: float = 30.0) -> dict:
     """Ask the relay to move the guest's seats to the account. Its reply,
@@ -1879,7 +1888,7 @@ def move_guest_seats(base: str, account_token: str, guest_token: str,
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {account_token}"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read() or b"{}")
+        return json.loads(read_relay_answer(resp) or b"{}")
 
 
 def adopt_moved_seats(data_dir: str, guest_uid: str, account_uid: str,
@@ -3153,7 +3162,7 @@ def send_log(base: str, token, payload: bytes, timeout: float = 30.0) -> dict:
     if said:
         req.add_header("Authorization", f"Bearer {said}")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read() or b"{}")
+        return json.loads(read_relay_answer(resp) or b"{}")
 
 
 def log_sent_text(reply, code=None) -> str:

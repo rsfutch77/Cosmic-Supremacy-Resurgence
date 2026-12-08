@@ -34,7 +34,8 @@ sys.path.insert(0, os.path.join(HERE, "dev_tools"))
 
 import save_parser as sp
 import set_blob_player
-from turn_store import TurnStore, open_store, outage_of, turn_of
+from turn_store import (MAX_ERROR_BYTES, TurnStore, open_store, outage_of,
+                        turn_of)
 
 HOLD_SECONDS = 86400          # a day; long enough that no boundary arrives
 PLAYER_BUILD = "player"       # see game_cycle.resolve_exe for why
@@ -342,7 +343,7 @@ def failure_text(exc) -> str:
     if isinstance(code, int) and callable(read):
         try:
             import json
-            body = json.loads(read() or b"{}")
+            body = json.loads(read(MAX_ERROR_BYTES) or b"{}")
             said = body.get("error") if isinstance(body, dict) else None
         except Exception:                                   # noqa: BLE001
             said = None
