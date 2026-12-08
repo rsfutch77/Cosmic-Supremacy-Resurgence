@@ -102,7 +102,7 @@ def repaired_submission(sub, unrepaired, civ_oid, renumbered, log=print):
                     if now == prior and prior in renumbered:
                         struct.pack_into('<I', fixed, at, renumbered[prior])
                         taken += 1
-                    elif now != prior:
+                    elif now not in (prior, renumbered.get(prior)):
                         log(f'  submission: governor {oid} runs {now}, chosen '
                             f'this turn; kept')
                 record = bytes(fixed)
