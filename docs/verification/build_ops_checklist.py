@@ -242,7 +242,7 @@ OPS = [
     ('OPS-6', 'The project does not depend on one person\'s memory: the runbook is written and someone else could follow it.',
      'Firebase launch checklist FB-MSYF-6 (more than one owner), extended to knowledge',
      ['[x] Write the runbook: starting, closing and restoring a galaxy, rebinding a seat, deploying the relay, moderation, and incidents (`docs/Runbook.md`, 7 December 2026).',
-      'Putting a restored turn back over a live galaxy is not scripted; the runbook says to pause the galaxy and ask the developer.',
+      '[x] Putting a restored turn back over a live galaxy is scripted: `server/dev_tools/rewind_galaxy.py`, in the runbook (8 December 2026). It refuses an open galaxy, a copy of another turn, a changed roster, and a civ seated or taken back after the turn, and sets the later turns aside rather than deleting them. Rehearsed on the PC backup of mini-sandbox in the emulators: rewound from turn 122 to 120 keeping the orders for 120, the referee closed 120 again and published a turn 121 with the same canonical hash as the original (fbe02ee2).',
       '[x] Rebinding a seat, with the evidence a player must show (`docs/Runbook.md`, 6 December 2026).']),
     ('OPS-7', 'Cost stays inside the budget at the target scale, with headroom.',
      'Firebase launch checklist FB-KYPP',

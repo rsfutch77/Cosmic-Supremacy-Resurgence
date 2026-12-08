@@ -102,6 +102,10 @@ WARN_KEY, RECLAIM_KEY = 'warn_after_misses', 'reclaim_after_misses'
 # Kept for the referee only, never served.
 COPIES_KEY = 'copies'
 
+# Where `rewind` sets aside the turns it takes back, under the galaxy, as
+# `rewound/<stamp>/` with the layout the galaxy had. Never served.
+REWOUND_DIR = 'rewound'
+
 # Whose messages each civ refuses, as `{civ: [sender civ, ...]}`; an empty list
 # blocks nobody. Written by `block_tool.py`, read by the referee, never served.
 BLOCKS_KEY = 'blocks'
@@ -891,6 +895,61 @@ class TurnStore:
         count = int((self.state().get(COPIES_KEY) or {}).get(str(int(turn)), 0))
         return [(n, sp.load_any(self.copy_path(turn, n)))
                 for n in range(1, count + 1)]
+
+    def rewind(self, turn: int, views: dict, keep_orders: bool = False,
+               aside: str = None) -> dict:
+        """Make `turn`, already published, the current turn again.
+
+        Everything after it moves to `REWOUND_DIR/<aside>`: later turns,
+        views and copies, the archive records and notes from `turn` on, the
+        submissions from `turn` on (from the next turn with `keep_orders`),
+        and later scans. `views` replaces this turn's views. The clock
+        restarts and the status is left as it is. Running it again finishes
+        an interrupted run. Returns `{what: count}` set aside.
+        """
+        import canonical
+        turn = int(turn)
+        state = self.state()
+        if not self.has_turn(turn):
+            raise FileNotFoundError(f'no turn {turn} in {self.root}')
+        if turn > int(state['turn']):
+            raise ValueError(f'turn {turn} is after the current turn, '
+                             f'{state["turn"]}')
+        aside = aside or time.strftime('%Y%m%d-%H%M%S')
+        dest = os.path.join(self.root, REWOUND_DIR, aside)
+        for civ, view in views.items():
+            _atomic_write(self.view_path(civ, turn), sp.encode_save(view))
+        state.update(turn=turn,
+                     deadline=time.time() + int(state['turn_seconds']),
+                     hash=canonical.canonical_hash(self.turn_blob(turn)))
+        state[VIEWS_KEY] = {str(turn): sorted(views)}
+        state[COPIES_KEY] = {k: v for k, v in
+                             (state.get(COPIES_KEY) or {}).items()
+                             if int(k) <= turn}
+        if int((state.get(END_NOTICE_KEY) or {}).get('turn') or 0) > turn:
+            state.pop(END_NOTICE_KEY)
+        self._put_state(state)
+        orders = turn + 1 if keep_orders else turn
+        moved = {}
+        for sub, first in (('turns', turn + 1), ('views', turn + 1),
+                           ('copies', turn + 1), ('archive', turn),
+                           ('notes', turn), ('submissions', orders)):
+            where = os.path.join(self.root, sub)
+            if not os.path.isdir(where):
+                continue
+            for entry in sorted(os.listdir(where)):
+                src = os.path.join(where, entry)
+                if (entry[:4].isdigit() and int(entry[:4]) >= first
+                        and not (os.path.isdir(src) and not os.listdir(src))):
+                    os.renames(src, os.path.join(dest, sub, entry))
+                    moved[sub] = moved.get(sub, 0) + 1
+        for rec in self._scans():
+            if int(rec.get('turn', 0)) > turn:
+                os.renames(self.scan_path(rec['id']),
+                           os.path.join(dest, SCAN_DIR, f'{rec["id"]}.json'))
+                moved['scans'] = moved.get('scans', 0) + 1
+        os.makedirs(self.submission_dir(turn), exist_ok=True)
+        return moved
 
     def kept_view(self, civ: str, turn: int):
         """`civ`'s own view of any published turn, or None (`replay_problem`)."""

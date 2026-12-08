@@ -53,9 +53,12 @@ The standby runs the bundle that `standby_vm.py prepare` uploaded last, so run `
 ## Restoring a galaxy to an earlier turn
 
 1. Pick the turn from the archive (the operator page lists each turn's hash).
-2. Restore into an empty folder: `python restore_galaxy.py firebase://cs-resurgence/<id> ..\..\restore\<id> --turn <N>`. It reads the live galaxy and writes nothing to it.
-3. Check the copy: the operator page against the folder, and a launcher pointed at it.
-4. Putting the copy's turn back over the live galaxy is not scripted yet. Until it is, tell players the galaxy is paused, close it with a reason, and ask the developer.
+2. Close the galaxy with a reason (Closing a galaxy, below), so the referee and the relay leave it alone, and tell players.
+3. Restore into an empty folder: `python restore_galaxy.py firebase://cs-resurgence/<id> ..\..\restore\<id> --turn <N>`. It reads the live galaxy and writes nothing to it.
+4. Check the copy: the operator page against the folder, and a launcher pointed at it.
+5. Decide what happens to the orders players sent for turn N. With `--keep-orders` the referee closes N again on them, which is the choice when the turn after N came out wrong. Without it, players play N again.
+6. Put the copy back over the live galaxy: `python rewind_galaxy.py firebase://cs-resurgence/<id> ..\..\restore\<id> --dry-run`, then without `--dry-run`. The turns after N, and the orders, notes and archive records it drops, move to the galaxy's `rewound/<date-time>/` in Storage; nothing is deleted. It refuses an open galaxy, a copy of another turn, a roster that changed since the copy, or a civ that joined or was taken back after N; restore again, or ask the developer.
+7. `python galaxy_tool.py firebase://cs-resurgence reopen <id>` at once: the deadline counts from step 6. A player whose launcher holds a later turn is served N at its next check.
 
 ## Backups
 
