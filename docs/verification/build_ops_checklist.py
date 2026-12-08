@@ -222,7 +222,7 @@ OPS = [
     ('OPS-3', 'Recovery is tested, not assumed: the referee is stopped, killed and restarted on purpose and the galaxy carries on.',
      'Google Cloud Well-Architected Framework, Reliability pillar, principle 7 (test recovery)',
      ['[x] Turn 23 stall (29 September 2026): the worker retried, and the turn published once the cause was fixed.',
-      'Kill the referee on purpose in the middle of a tick, on a copy of a galaxy, and watch the restarted worker close that turn once and only once.',
+      '[x] Kill the referee on purpose in the middle of a tick, on a copy of a galaxy, and watch the restarted worker close that turn once and only once (7 December 2026). The PC backup of mini-sandbox was restored into the emulators and its turn 122 made due. The worker was killed with its client and server seven seconds into the tick. The galaxy stayed on turn 122 with nothing written for 123. Restarted, the worker found the turn overdue, closed it at once and published turn 123: one publish, one archive record for 122, nothing for 124, and the next deadline set a turn ahead.',
       '[x] A failure that repeats identically three times in a row on a turn writes a WARNING to the project\'s `referee-repeat` log, once per error, and the worker keeps retrying (`referee_worker.alert_repeat`, `test_referee_worker.py`, 7 December 2026; Security_Checklist ASVS V16.5.3).',
       '[x] A log-based alert policy, "A referee failure repeats", emails the operator on any `referee-repeat` entry, on the channel the `arms` and `end-vote` alerts use; a probe entry was written to check it (7 December 2026). The live referee writes it once restaged from a release that carries this.']),
     ('OPS-4', 'The operator learns of a stalled galaxy without having to look.',
