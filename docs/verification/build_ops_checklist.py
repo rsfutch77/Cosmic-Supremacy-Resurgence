@@ -43,6 +43,8 @@ def COND(when, subs=()):
     return ('cond', f'Applies if {when}.', list(subs))
 
 
+DAY_USAGE = ("7 to 8 December 2026, 8 seated accounts in three galaxies: 23,600 Firestore reads, 252 writes and 84 deletes; 11,800 relay requests from 43 addresses, 42 percent of them from the operator's own address (the referee and its launcher), using 1,700 instance-seconds; 109 MB downloaded from Storage, not counting the nightly backup; 20 MB from Hosting; 11 MB of logs. All of it is inside the no-cost allowances (the Firestore reads are about half the daily 50,000).")
+
 NO_MOBILE = NA('No mobile or Apple app; the launcher is a Windows desktop program.')
 
 # Firebase launch checklist
@@ -54,10 +56,13 @@ FB = {
     'FB-GBPF-5': NA('Crashlytics has no desktop Python SDK. Crash reports are the launcher logs sent on request, and the client\'s minidumps.'),
     'FB-KYPP-1': ('done', 'The project is on the Blaze plan (relay deploy requires it).', []),
     'FB-KYPP-2': ('done', 'Robert confirms a budget with alerts is set up (14 November 2026).', []),
-    'FB-KYPP-3': ('apply', 'Noted: alerts are not caps.', []),
-    'FB-KYPP-4': ('apply', None, ['[x] The auto-stop-billing extension is installed (its functions are listed in the project, 7 October 2026).', 'Confirm its threshold and test what it disables: stopping billing takes the live website down with the relay.']),
-    'FB-KYPP-5': ('apply', None, ['[x] The relay caps itself at 10 instances (`functions/main.py`).', 'Set a spend cap for Cloud Functions if the console offers one for this project.']),
-    'FB-KYPP-6': ('apply', None, ['Record a measured day of usage against the estimates.']),
+    'FB-KYPP-3': ('done', 'Noted: alerts are not caps. The auto-stop extension (FB-KYPP-4) is the cap.', []),
+    'FB-KYPP-4': ('apply', None, ['[x] The auto-stop-billing extension is installed (its functions are listed in the project, 7 October 2026).',
+                   '[x] Its threshold and what it does, checked 7 December 2026: the `cs-resurgence` budget ($100 a month, alerts at 50, 90 and 100 percent) posts to the extension\'s topic about every 20 minutes. At 100 percent the extension (functions-auto-stop-billing 2.0.0) unlinks the billing account from the project and does nothing else. Its permission test passed.',
+                   'Decide whether the stop stays at 100 percent of $100. Unlinking billing stops the relay and every paid service until billing is linked again, so the galaxies stop. Which services keep running is untested, because testing it takes the galaxies down. Google\'s cost-capping guide warns that resources may be deleted when billing is removed (unverified). The nightly PC copy (OPS-2) is the fallback.']),
+    'FB-KYPP-5': ('apply', None, ['[x] The relay caps itself at 10 instances (`functions/main.py`).', 'Set a spend cap for Cloud Functions if the console offers one for this project. This is a console step: the APIs used here show no such setting.']),
+    'FB-KYPP-6': ('apply', None, ['[x] Record a measured day of usage against the estimates: ' + DAY_USAGE,
+                                  'Record what the month actually cost, from the Billing console.']),
     'FB-MSYF-1': ('deviation', 'One project, `cs-resurgence`, serves the live website and the galaxies, and tests run against emulators rather than a second project. A separate development project is the fix; until then deploys are scoped (`functions/deploy.py`, rules by hand).', []),
     'FB-MSYF-2': ('apply', 'As FB-MSYF-3 to FB-MSYF-10.', []),
     'FB-MSYF-3': ('done', 'A lien blocks deleting `cs-resurgence` (resourcemanager.projects.delete, origin operator, created 8 October 2026). Remove it deliberately before any deletion.', []),
@@ -241,7 +246,8 @@ OPS = [
       '[x] Rebinding a seat, with the evidence a player must show (`docs/Runbook.md`, 6 December 2026).']),
     ('OPS-7', 'Cost stays inside the budget at the target scale, with headroom.',
      'Firebase launch checklist FB-KYPP',
-     ['A measured day at beta scale, against the free-tier allowances and the budget.']),
+     ['[x] A measured day at beta scale, against the free-tier allowances and the budget (FB-KYPP-6).',
+      'At 300 players, scaling that day up from 8 accounts gives at most about $60 to $75 a month: relay CPU time about $40, Firestore reads about $15, relay requests about $5, Storage downloads $3 to $15. That is inside $100, but the headroom is thin. It is an upper bound: the operator\'s and the referee\'s own traffic is counted as players\', and CPU time grows more slowly than requests once they overlap on one instance. The prices are list prices, not checked against the current pricing pages. The Cloud Run allowance belongs to the billing account, which other projects share. Measure again at 30 or more players.']),
 ]
 
 REL = [
