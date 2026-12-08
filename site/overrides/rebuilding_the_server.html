@@ -1,0 +1,390 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"><html><head><title>Rebuilding a lost game server from the client alone</title>
+<meta http-equiv='Content-Language' content='en-us' />
+<meta http-equiv='Content-Type' content='text/html; charset=iso-8859-15' />
+<meta name='keywords' content='free game, massively multiplayer, space, space strategy, online game, 4x, orion, andromeda, empire, civilization, master, mmo, mmog, mmorts, spaceships, cosmos, universe, battle, planets, stars, wars, persistent, turn-based' />
+<meta name='description' content='Challenge your skills in planet management, diplomacy, ship design, and fleet tactics, in this unique 4X game with a full 3D environment.' />
+<meta property='og:image' content='http://cosmicsupremacy.com/wiki/_media/cs_logo_325x325.png' />
+<link rel='shortcut icon' href='/pageimages/favicon.ico' />
+<link href='/css/page.css' rel='stylesheet' type='text/css' />
+<link href='/css/social.css' rel='stylesheet' type='text/css' />
+<link href='/css/menu.css' rel='stylesheet' type='text/css' />
+<link href='/css/tabs.css' rel='stylesheet' type='text/css' />
+<link href='/css/content.css' rel='stylesheet' type='text/css' />
+<link href='/css/sections.css' rel='stylesheet' type='text/css' />
+<link href='/css/calendar.css' rel='stylesheet' type='text/css' />
+<link href='/css/dropdownmenu.css' rel='stylesheet' type='text/css' />
+<link rel='alternate' type='application/rss+xml' title='RSS 2.0' href='/rssfeed.php' />
+<script type='text/JavaScript' src='/scripts/prototype.js'></script>
+<script type='text/JavaScript' src='/scripts/premium.js'></script>
+<!--[if lt IE 7.]>
+<script type='text/javascript' src='/scripts/iepngfix.js'></script>
+<![endif]-->
+</head><body><div id='centered_page'>
+
+<div id='page_header'></div>
+
+    <ul id='menu'><li class='first' id='active' style='width:141px;'><a href='/game_news.php.html' style='width:141px;'>THE GAME</a></li><li class='' style='width:141px;'><a href='/download_client.php.html' style='width:141px;'>DOWNLOAD</a></li><li class='' style='width:141px;'><a href='/screenshots.php.html' style='width:141px;'>SCREENSHOTS</a></li><li class='' style='width:141px;'><a href='/community_halloffame.php.html' style='width:141px;'>COMMUNITY</a></li><li class='' style='width:142px;'><a href='/wiki/getstarted.html' style='width:142px;'>SUPPORT</a></li><li class='' style='width:142px;'><a href='/wiki/manual.html' style='width:142px;'>WIKI / MANUAL</a></li><li class='last' style='width:142px;'><a href='/forum/index.php?sid=bf970e1905a6f6df4c1eda638bceee2a' style='width:142px;'>FORUM</a></li></ul>
+
+    <div id='content_tile'>
+        <div id='content_header'>
+            <div id='left_content'>
+                <div id='padding'>
+<table class='content' cellpadding='0' cellspacing='0' >
+    <tr><td valign='top'>
+        <table border='0' cellpadding='0' cellspacing='0' width='100%'>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				Rebuilding a lost game server from the client alone
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+Cosmic Supremacy was a multiplayer 4X space strategy game from the mid-2000s. You colonised planets, designed your own ships and fought over a shared galaxy with players in every timezone. Turns were hours long and computed on a central server, so your empire kept running while you were offline.
+</p>
+<p>
+The servers went dark, and the backend was lost. What survived was the Windows client, and the Wayback Machine's copy of the website and manual.
+</p>
+<p>
+This is how the game got a working multiplayer server back with no server code and no documentation of the protocol. The short version: the server I ended up with does not reimplement the game. It runs the original client as its engine.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				What the client gives away
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+The executable is unpacked 32-bit C++, and the strings are readable. They include the whole server API, a list of <code>action=</code> names sent to <code>clientinterface.php</code> over plain HTTP/1.0: <code>loadgame</code>, <code>savegame</code>, <code>savegamelist</code>, <code>loadgov</code>, <code>uploadcoa</code>, <code>passedtutorial</code> and so on. It also keeps a lot of its own debug logging, which turned out to be the most useful thing in the file.
+</p>
+<p>
+Getting it to talk to a local server took two small kinds of patch: overwrite the two hostnames and one hardcoded IP with <code>127.0.0.1:8888</code>, and turn one conditional jump into an unconditional one to get past a connection check. After that a stub server written with Python's standard <code>http.server</code> could answer it.
+</p>
+<p>
+The first lesson came immediately. The connection test has to answer <code>READY</code>, not <code>OK</code>. Nothing in the protocol says so, but a log string does: <code>tutorial communication test response from server: '%s'</code>. A lot of this project went that way. The client logs what it expected, and you work backwards.
+</p>
+<p>
+The tutorial was the first thing to run. In a full playthrough the client made exactly two requests, the connection test and a "tutorial passed" call at the end. Everything else, including ticking the galaxy forward about once a minute, happened on the client. That was the first hint of what came later.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				The save blob
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+The real prize was <code>savegame</code>. The first one captured came from a manual save in the developer test galaxy:
+</p>
+<pre>data = base64( uint32_LE(decompressed_size) + zlib_deflate(state) )</pre>
+<p>
+Inside is a tree of tagged, length-prefixed sections: <code>SAVE</code>, then <code>GSET</code> (galaxy settings as readable key-value pairs), <code>OWNR</code> per civilisation, <code>SOLA</code>, <code>PLNT</code>, <code>SHIP</code> and so on. Sizes are self-describing, so in principle a parser is easy.
+</p>
+<p>
+In practice however.... A section's payload is not "its own header, then children, then a footer". Its own fields can sit in the gaps between children. A ship's movement record (<code>DYNO</code>) holds an orbit id, a child section, three more fields, and then, only if the ship has orders, a route section and a trailing word. The bytes in the gaps were the has-orders flag and the admiral, most of what an order is. Three tools were rebuilding payloads from "prologue, children, epilogue" and silently dropping them.
+</p>
+<p>
+A planet's record had the opposite problem: about 160 bytes of its own fields followed by two small child sections, one of which is the production queue. The parser only believed a run of sections that covered half the payload, so the queue was invisible. The fix was to trust a different signal: a chain of sections whose last byte lands exactly on the payload's last byte. Section counts across the archive went from 53,490 to 96,492.
+</p>
+<p>
+The test that made everything else possible: capture a save, load it into a fresh client, capture it again. The two blobs are byte-identical. That makes the blob a fixpoint, which means anything the server writes into it, the client will take as truth.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				Loading a state with no server at all
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+The client's startup code logs <code>activating stand-alone mode</code>, <code>loading demo-galaxy</code> and <code>loading save-game '%s'</code>. Following those strings led to a check: if the first command-line argument ends in <code>.dat</code> and the file exists, load it as the galaxy. No server, no UI.
+</p>
+<p>
+So <code>CosmicSupremacy.exe something.dat</code> comes up already inside any state you hand it. That is the shape the original online game must have used, and it is how every player's turn is served now.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				Where did turns happen?
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+The big open question was turn resolution. On the original service the server was authoritative. If the server computed the turn, the game rules lived on the server, and they were gone. Rewriting the rules of a 4X game from observation would have been years of work and would never have matched.
+</p>
+<p>
+But the tutorial ticked locally, and the client clearly contained the whole game model: 333 class names from its RTTI, covering planets, ships, fleets, production, treaties and ship designs. The question was what stopped a multiplayer client from doing the same.
+</p>
+<p>
+The answer was a few sync checks in the turn pipeline. Disabling them is 14 bytes at four sites. The one that matters most NOPs a conditional jump whose target is the very next block, so both paths already converge. Its only effect is that the routine which increments the turn counter is allowed to run. That routine is the turn advance itself.
+</p>
+<p>
+With those bytes changed, the original client computes a full turn, combat, production, research and all, with no server.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				The referee: the original game as the server's engine
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+That changes what a server has to be. The multiplayer server, which I call the referee, does this every turn:
+</p>
+<ol><li>Write the authoritative state to a <code>.dat</code> file.</li><li>Start the patched client on it, headless.</li><li>Drive the turn clock past one boundary.</li><li>Trigger the client's own save and capture the result.</li><li>Close the client.</li></ol>
+<p>
+Step 4 needed one more patch. The save routine has a single caller, a Save/Load dialog that the normal game never shows, and the original client never uploaded its whole state at all: it sent each command to the server the moment a player gave it. So every shipped client gets a small handler that saves when it receives a window message.
+</p>
+<p>
+A turn is a pure function of the state plus the players' orders, computed by the same code that computed it in 2006. The referee never needs to know how combat works.
+</p>
+<p><b>Orders, not states</b></p>
+<p>
+Players also run the original client. Their launcher serves them the current turn as a <code>.dat</code>, they play it, and their client's save is submitted back.
+</p>
+<p>
+The obvious bug is trusting that save. It contains the player's whole galaxy, and a modified client could edit anything in it. So the rule is <i>merge orders, never states</i>. From each submission the referee takes only the fields that express intent, and only on objects that civilisation owned in the state it was served. A ship order is three edits inside that ship's <code>DYNO</code>, so taking an order means copying one <code>DYNO</code>. A research choice is one technology id written twice, eight bytes apart. Each rule names the original client command it stands for, and there are 56 of those. Every submission is judged against the state as served, not against a blob that has already absorbed other players' orders.
+</p>
+<p>
+The merge does not try to be a full anti-cheat. It checks that an order is the player's own, not that the UI would have allowed it. The referee charges credits for anything that costs money itself, rather than reading a balance from a submission.
+</p>
+<p><b>Fog of war, which the client already wrote</b></p>
+<p>
+Each player must be served only what they are allowed to see. It turned out the client already knows how: when a particular save target is set, it writes a per-civilisation save, which is presumably what the original server sent each player. Rivals' planets come out as compact records with population and deposits, systems you have never visited are blank, and planets you saw once are shown as you last saw them.
+</p>
+<p>
+The engine cannot tick that compact form, because a populated planet with no citizens has no ruler and the code reads through it. So the server builds each player's view in the full form the engine can run, with the content the per-civilisation save would have held.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				Live memory, and a missing opponent
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+Before the blob path was understood, the first approach was editing the running client's memory. Game objects carry a four-byte tag and an RTTI pointer, so every planet, ship and civilisation can be found by class name in a live process. That work mapped hundreds of fields and is how many of the blob's fields were named: change one thing in game, diff memory and the save, and match them up.
+</p>
+<p>
+It also settled one question by absence. None of the 333 classes is an AI. The only decision-making code is the governor and admiral system, which runs rules a player wrote. A civilisation nobody plays receives no orders. Single player and the bots in multiplayer are a new, rules-based opponent written for this project. It plays through the same save files and order merge as a human.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				Running it
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+The referee runs the client in a Windows sandbox on one machine. Turns and submissions live in Firestore and Cloud Storage, behind a small relay function the launchers talk to. The launcher doubles as the local stub server, so the client still thinks it is talking to <code>127.0.0.1:8888</code>.
+</p>
+<p>
+The website was rebuilt from the Wayback Machine at cosmicresurgence.com, including the original manual, which is still the best documentation of the game's formulas.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				What I would tell someone doing the same
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<ul><li><b>The client is the spec.</b> Every protocol question this project answered was answered from the binary or a capture, never from a guess about what a server probably did.</li><li><b>Look for the engine before rewriting it.</b> The most expensive path, writing the rules again, turned out to be unnecessary because the rules were already on every player's machine.</li><li><b>Round trips catch less than you think.</b> A byte-identical round trip proves nothing about state that is not in the blob at all, since it is missing from both copies. The homeworld customisation counters live in a global, not on an object, so a reloaded client offered the whole allowance again. Only comparing a played client with a reloaded one found it.</li></ul>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+<tr><td valign='top' width='100%'>
+
+	<table class='content_pane'>
+		<tr>
+			<td class='content_heading' width='100%'>
+				Play it, or read the details
+			</td>
+		</tr>
+	</table>
+	
+	<table class='content_pane'>
+		<tr>
+			<td valign='top' colspan='2'>
+<p>
+The game is free and Windows only. Galaxy One, the first regular multiplayer galaxy since the relaunch, started on 28 November with two-hour turns.
+</p>
+<ul><li>Download and the restored site are here: <a href='https://cosmicresurgence.com'>https://cosmicresurgence.com</a></li><li>Source: <a href='https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence'>https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence</a></li></ul>
+<p>
+The new code is MIT licensed. The original game and its art belong to its creator, Erwin Kloibhofer and is re-published with his permission.
+</p>
+			</td>
+		</tr>
+	</table>
+
+</td></tr>
+                    </table>
+
+                </td></tr>
+            </table>
+            
+            </div>
+        </div>
+        
+    <div id='right_content'>
+    <div class='section account'>
+	<div class='section_header account'>
+		Account
+	</div>
+	<div class='section_content'>
+	    <p>
+<form  id='login_form' method='post' action='/support_terms.php?action=login&sid=bf970e1905a6f6df4c1eda638bceee2a' style='padding-right: 3px;'>
+	<input id='Hidden1' type='hidden' name='login'>
+	<input id="login_username" name="l_username" type="text" maxlength="50" alt="Username" value="Username" onfocus="if (this.value=='Username') this.value=''" onblur="if(this.value=='') { this.value='Username'; return false; }"><br />
+<input id="login_password" name="l_password" type="password" maxlength="30" alt="Password" value="pasw" onfocus="if (this.value=='pasw') this.value=''" onblur="if(this.value=='') { this.value='pasw'; return false; }"><br />
+
+	<input id='login_button' type='submit' value='Login' name='Submit1'>
+</form>
+
+<a href='/register.php.html'>Register</a> <br /> <a href='/forgotpw.php.html'>Forgot Password</a>
+</p>
+
+	</div>
+	<div class='section_footer'>&nbsp;</div>
+</div>
+<div class='section download'>
+	<div class='section_header download'>
+		Game Preview
+	</div>
+	<div class='section_content'>
+	    <video width='180' height='132' autoplay loop >
+    <source type='video/mp4' src='/images/preview.mp4' ></source>
+    Videos not supported by this browser
+</video>
+
+	</div>
+	<div class='section_footer'>&nbsp;</div>
+</div>
+<div class='section download'>
+	<div class='section_header download'>
+		Download
+	</div>
+	<div class='section_content'>
+	    <p>You need to download and install the <a href=download_client.php?sid=bf970e1905a6f6df4c1eda638bceee2a>client-software</a>, in order to enter any of the galaxies listed below</p>
+	</div>
+	<div class='section_footer'>&nbsp;</div>
+</div>
+<div class='section galaxies'>
+	<div class='section_header galaxies'>
+		Galaxies
+	</div>
+	<div class='section_content'>
+	    <p><a href="/demogalaxy.php?sid=bf970e1905a6f6df4c1eda638bceee2a"><b>Demo Galaxy</b></a><br><span class='small'>Demonstrates the game at an advanced stage</span></p><p><a href="/galaxy.php.html"><b>Newbie Sandbox Galaxy 1</b></a><br><span class='small'>Make your first steps and try your skills against real players</span></p><p>Currently there are no Regular Galaxies available for sign-up. Please check back again soon.</p><p><b>19469 registered Players<br>2 Players in 2 active Galaxies</b></p>
+	</div>
+	<div class='section_footer'>&nbsp;</div>
+</div>
+
+    </div> 
+	
+    <div id='content_footer'></div>
+
+    </div>
+
+</div>
+</div>
+<div id='page_footer'>
+    Copyright &copy; 2020 Cosmic Supremacy
+    <br /><br />
+</div>
+</body></html>
