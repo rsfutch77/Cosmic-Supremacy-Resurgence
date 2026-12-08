@@ -1,0 +1,82 @@
+# Record of personal data
+
+What the project holds about players and site visitors: what, where, why, for how long, and who can see it (Privacy_Checklist PRIV-2, ICO-C-1 and ICO-C-2). The privacy page (`site/overrides/support_terms.php.html`, Privacy) is written from this record. When the code changes what is kept, change this record and the page together.
+
+Read from the code and the live project on 8 December 2026. `data_request.py find` reads every row marked *per player* for one sign-in (PRIV-4).
+
+"The operator" is whoever runs the project with its Firebase administrator credentials. Google Cloud and Firebase store everything held online, as processors (ICO-S-4).
+
+## Held online, in project `cs-resurgence`
+
+| What | Where | Why | How long | Who sees it |
+|---|---|---|---|---|
+| Sign-in id (uid), email, sign-in providers, account dates; for a Google login, the Google account id and the profile Google sends (*per player*) | Firebase Authentication | To log in, to send account emails, and to tie seats to a player | Until the player asks for deletion; no expiry | The player; the operator |
+| Password | Firebase Authentication, hashed | To log in | As the account | Nobody; the project never reads it |
+| Seat: uid to civ, sign-in provider, seat moves, join record (*per player*) | Firestore, each galaxy's document | To serve each player their own civ | As the galaxy; no expiry | The operator; the player through the launcher |
+| Player and civ names, the names a player gives things in the game | Firestore and Storage: the galaxy document, every turn, view and archive record | The game itself | As the galaxy; no expiry | Other players in the galaxy, as the game shows them; the operator |
+| In-game messages | Storage: turn blobs and views of the sender and recipients; the archive | The game itself | As the galaxy; no expiry | Sender, recipients, the operator |
+| Orders a player sends for a turn (*per player*) | Firestore `submissions` | To close the turn and check it afterwards | The last 18 turns, pruned at each publish (`SUBMISSION_TURNS_KEPT`); a closed galaxy keeps its last 18 | The operator |
+| Turns set aside by a restore (`rewind_galaxy.py`) | Storage, the galaxy's `rewound/` | To undo a restore | No expiry | The operator |
+| The referee's notes to a player (*per player*) | Firestore `notes` | To tell a player which orders were refused | As the submissions | The player; the operator |
+| Join requests and their answers (*per player*) | Firestore `joins`, `joins_done` | To seat a player | No expiry | The operator |
+| Warnings, mutes, blocks, removed content | Firestore, the galaxy's state fields | Moderation (`docs/Runbook.md`) | As the galaxy; no expiry | The operator |
+| Coats of arms: the uploaded picture, the owner record (*per player*) | Firestore `beta_arms`, `beta_arms_owners` | The player's emblem in a galaxy | No expiry | Approved ones, the players in that galaxy; all, the operator |
+| Fame: totals per account (*per player*) | Firestore `beta_fame` | Ranking across galaxies | No expiry | Players, as the game shows it; the operator |
+| Launcher logs a player sends (*per player*) | Firestore `beta_logs` | To fix problems | 14 days (`LOG_KEEP_DAYS`, TTL policy active) | The operator |
+| How many logs each uid sent today | Firestore `beta_log_quota` | To limit uploads | 2 days (`LOG_QUOTA_KEEP_DAYS`, TTL policy active) | The operator |
+| IP address, time and path of each request | Cloud Logging, `_Default` bucket (the relay's request logs) | Google records it; the operator reads it when something fails | 30 days | The operator; Google |
+| A `turn_submitted` event: the turn number and a salted hash of the uid | Google Analytics, sent by the relay | To count active players | Google Analytics' retention setting, which the privacy page states as two months (unverified here) | The operator; Google |
+
+## Held by the website
+
+| What | Where | Why | How long | Who sees it |
+|---|---|---|---|---|
+| Pages viewed, scrolling, clicks and downloads, referrer, browser and device, rough location; outside the EEA, UK and Switzerland a `_ga` cookie | Google Analytics, stream `G-K0M04EEN4W` | To count visits | As above | The operator; Google |
+| IP address of each request | Firebase Hosting and Storage (the galaxy listing) | Google records it | Unverified: Hosting and Storage request logs are not routed to Cloud Logging by default | Google |
+
+## Copies
+
+| What | Where | How long |
+|---|---|---|
+| Firestore, everything above that is in Firestore, logs included | Point-in-time recovery | 7 days |
+| The same | Firestore scheduled backups | Daily ones 14 days, weekly ones 98 days |
+| Storage objects deleted or overwritten | Storage soft delete | 7 days |
+| Firestore and Storage, without the logs and the standby bundle | The operator's PC, `C:\CSBackup` (`offsite_backup.py`) | 14 days |
+
+So a deleted log, seat or account record in Firestore can still be restored from a weekly backup for up to 98 days. Firebase Authentication is not in these backups.
+
+## Held on a player's PC
+
+In the launcher's `data\` folder, or `%LOCALAPPDATA%` when that folder cannot be written. Nothing here leaves the PC unless the player sends a log.
+
+| What | File |
+|---|---|
+| Player name | `identity.json` |
+| The guest sign-in and its refresh token | `fb_identity.json` |
+| The account login, sealed to the Windows user | `fb_account.json` |
+| Galaxies joined | `joined.json` |
+| The launcher's log, and the redacted copy shown before sending | `launcher.log`, `launcher-redacted.log` |
+| References of the last 5 logs sent | `log_refs.json` |
+| Saved games and captured turns (the last 50 captures) | the save and capture folders |
+
+The game client writes its settings to `HKCU\Software\CosmicSupremacy`.
+
+## Held on the referee's PC
+
+| What | Where | How long |
+|---|---|---|
+| The referee's log: player and civ names, turn numbers, refusals | `C:\CSReferee\out`, `referee_worker.log` | 5 files of 4 MB, rotated |
+| Working copies of turns while a tick runs | the worker's work directory | Overwritten each tick |
+| The nightly backup | `C:\CSBackup` | 14 days |
+
+## Outside the project
+
+Requests for data or deletion arrive as private messages to an admin of the Cosmic Supremacy Facebook group, which Meta holds under its own terms. The daily coat-of-arms reminder is an email to the operator naming upload ids, not players.
+
+## Open
+
+- [ ] The privacy page says a sent log is deleted after 14 days; weekly Firestore backups keep it up to 98. Say so on the page, or leave the logs out of the backups.
+- [ ] The privacy page does not mention coats of arms or Fame.
+- [ ] No expiry for accounts, seats, join records, coats of arms, Fame, closed galaxies or `rewound/`: decide a period for each (PRIV-5).
+- [ ] Which profile fields Firebase keeps for a Google login: check one account in the console.
+- [ ] Google Analytics' data retention setting: check it reads two months.
