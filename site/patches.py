@@ -406,6 +406,8 @@ GALAXIES_PANEL = (
 _GALAXIES_RE = re.compile(r"<div\s+class=['\"]section galaxies['\"]\s*>", re.I)
 _SECTION_CONTENT_RE = re.compile(
     r"<div\s+class=['\"]section_content['\"]\s*>", re.I)
+# The panel's title; it lists only the galaxies running now.
+_GALAXIES_HEADER_RE = re.compile(r"(>\s*)Galaxies(\s*<)")
 
 
 def replace_galaxy_list(html):
@@ -416,7 +418,8 @@ def replace_galaxy_list(html):
     that either 404 or show a snapshot of a game from 2023. Each page was
     captured on a different day, so the counts disagree with each other as well
     as with reality. `galaxies.js` fills the panel with the open galaxies'
-    titles and turns, and the coming-soon note stays until it does.
+    titles and turns, and the coming-soon note stays until it does. The
+    header reads "Active Galaxies".
 
     Only the panel's content is replaced. The header and footer divs carry the
     panel's background art, so the box keeps its place in the column.
@@ -431,8 +434,11 @@ def replace_galaxy_list(html):
     for tag in _DIV_TAG_RE.finditer(html, content.end()):
         depth += -1 if tag.group(0).startswith("</") else 1
         if depth == 0:
-            return (html[:content.end()] + "\n\t    " + GALAXIES_PANEL
-                    + "\n\t" + html[tag.start():])
+            header = _GALAXIES_HEADER_RE.sub(
+                r"\1Active Galaxies\2", html[m.end():content.start()])
+            return (html[:m.end()] + header
+                    + html[content.start():content.end()] + "\n\t    "
+                    + GALAXIES_PANEL + "\n\t" + html[tag.start():])
     # Unbalanced markup: leave the page alone rather than truncate it.
     return html
 

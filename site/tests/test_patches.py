@@ -166,6 +166,15 @@ def main():
           patches.mark_galaxy_grid(grid), "<table id='list' width='100%' role='presentation'><tr align=center><td>")
     check('    once', patches.mark_galaxy_grid(patches.mark_galaxy_grid(grid)), patches.mark_galaxy_grid(grid))
 
+    print('the galaxy list panel')
+    panel = ("<div class='section galaxies'>\n\t<div class='section_header galaxies'>\n\t\tGalaxies\n\t</div>\n"
+             "\t<div class='section_content'>\n\t    <a href='/galaxy@galid=10.php.html'>Beta 5</a> (212)\n\t</div>\n"
+             "\t<div class='section_footer'>&nbsp;</div>\n</div>")
+    out = patches.replace_galaxy_list(panel)
+    check('the header reads Active Galaxies', "\t\tActive Galaxies\n\t</div>" in out, True)
+    check('    and the archived list is replaced', ('Beta 5' in out, patches.GALAXIES_PANEL in out), (False, True))
+    check('    and a second run changes nothing', patches.replace_galaxy_list(out), out)
+
     print('the accessibility stylesheet, the viewport and target size (1.4.10, 2.5.8)')
     head = "<head><link href='/css/page.css' rel='stylesheet' type='text/css' />\n</head><body>"
     out = patches.apply_all(head)[0]
