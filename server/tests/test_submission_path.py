@@ -16,8 +16,8 @@ document. Checked here:
     and one it does not hold is the bytes
   * the size caps: a body over the relay's cap, a body built to inflate, and
     a save too large for a document, each refused with nothing stored
-  * a Storage upload made on an older ticket is brought in by its commit, and
-    one that is not a save is deleted
+  * the relay has no commit route, so a Storage upload made on an older
+    ticket is never brought in
   * `publish` keeps `SUBMISSION_TURNS_KEPT` turns of submissions and deletes
     the rest
 
@@ -311,25 +311,18 @@ def test_caps(referee, call, turn):
           referee.submission('DemoPlayer', turn), standing)
 
 
-def test_old_ticket_commit(referee, call, turn):
-    """A commit of a Storage upload moves it into a document, or deletes it
-    when it is not a save."""
-    print('an upload on a ticket handed out before the redeploy')
-    mine = make_blob(turn, b'k')
+def test_no_commit_route(referee, call, turn):
+    """The relay has no commit route: a Storage object put where an old
+    ticket pointed is never brought in."""
+    print('an upload on a ticket handed out by an older relay')
+    stored = referee.submission('DemoPlayer', turn)
     name = referee.submission_object('DemoPlayer', turn)
-    referee._put(name, sp.encode_save(mine), 'text/plain')
+    referee._put(name, sp.encode_save(make_blob(turn, b'k')), 'text/plain')
     code, _h, _b = call('POST', f'/commit/submission/{turn}/DemoPlayer', b'')
-    check('its commit is taken', code, 200)
-    check('and the upload is now the stored submission',
-          referee.submission_record('DemoPlayer', turn) is not None
-          and referee.submission('DemoPlayer', turn) == mine, True)
-    check('and the object is gone', referee._has(name), False)
-    referee._put(name, sp.encode_save(b'not a save'), 'text/plain')
-    code, _h, _b = call('POST', f'/commit/submission/{turn}/DemoPlayer', b'')
-    check('a commit of an upload that is not a save is refused', code, 400)
-    check('and the object is deleted', referee._has(name), False)
-    check('and the stored submission still stands',
-          referee.submission('DemoPlayer', turn), mine)
+    check('a commit is not a route', code, 404)
+    check('and the stored submission is unchanged',
+          referee.submission('DemoPlayer', turn), stored)
+    referee.bucket.blob(name).delete()
 
 
 def test_notes(referee, call):
@@ -419,7 +412,7 @@ def main():
             test_old_launchers(referee, base, token)
             test_reads_by_tag(referee, base, token)
             test_caps(referee, call, TURN)
-            test_old_ticket_commit(referee, call, TURN)
+            test_no_commit_route(referee, call, TURN)
             test_notes(referee, call)
             test_pruning(referee)
         finally:

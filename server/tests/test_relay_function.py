@@ -779,6 +779,17 @@ def run_hardening(galaxy, token_a):
     check('a redirect says nosniff', out.get('X-Content-Type-Options'),
           'nosniff')
 
+    for name in ('..', '.', '_catalog', 'a\\b', 'x' * 2000, 'no-such-galaxy'):
+        code, _out, body = relay.handle('GET', f'/{name}/state', headers, b'')
+        check(f'a galaxy named {name[:12]!r} is a 404', code, 404)
+        check('whose answer is short', len(body) < 200, True)
+    check('a galaxy that does not exist is not kept',
+          'no-such-galaxy' in relay._STORES, False)
+    check('nor a name that cannot be a galaxy',
+          [g for g in relay._STORES if not relay.galaxy_id_ok(g)],
+          [relay.CATALOG] if relay.CATALOG in relay._STORES else [])
+    check('a real galaxy is kept', galaxy in relay._STORES, True)
+
     route = relay._route
 
     def broken(*_a):
@@ -1298,6 +1309,20 @@ def run_joins(referee, galaxy, call, ids):
           400)
     check('one with no token at all is refused',
           call('POST', '/join', None, b'{"name": "Nobody"}')[0], 401)
+    referee.update_state({'min_build': '0.9.0'})
+    code, _h, body = lodge(token_d, name='Newcomer3', build='0.8.9')
+    check('one from a build below the galaxy\'s min_build is refused',
+          (code, '0.9.0' in json.loads(body)['error']), (426, True))
+    check('as is one that names no build', lodge(token_d, name='Newcomer3')[0],
+          426)
+    check('a build at the minimum may ask',
+          relay.turn_store.build_below_minimum('0.9', {'min_build': '0.9.0'}),
+          False)
+    check('and the relay and the launcher agree on the order',
+          [relay.turn_store.build_below_minimum(b, {'min_build': '0.1.10'})
+           for b in ('0.1.9+dev', '0.1.10', '0.2', 'x')],
+          [True, False, False, True])
+    referee.update_state({'min_build': None})
     check('and none of them changed what is waiting',
           [r['name'] for r in referee.join_requests()
            if r['key'] == uid_d], ['Newcomer2'])
@@ -1416,6 +1441,18 @@ def run_me(referee, galaxy, ids):
         row = row_for(mine(token_c)[1], other.galaxy)
         check('a seat no longer on the roster is listed as reclaimed',
               (row or {}).get('reclaimed'), True)
+        # a is seated in `galaxy`, not here.
+        auth = {'Authorization': f'Bearer {token_a}'}
+        here = other.current()[0]
+        for civ in ('Kept', 'DemoPlayer'):
+            got = [relay.handle(m, f'/{other.galaxy}/{p}', auth, b)[0]
+                   for m, p, b in (
+                       ('POST', f'submission/{here}/{civ}', b'x'),
+                       ('GET', f'note/{here}/{civ}', b''),
+                       ('GET', f'submission/{here}/{civ}', b''),
+                       ('GET', f'archive/{here}', b''))]
+            check(f'a seat in one galaxy reads and writes nothing as {civ} '
+                  f'in another', [c for c in got if c < 400], [])
         # Every token here is a guest's, so the galaxy turns this one away.
         other.doc.set({relay.GUESTS_KEY: relay.GUESTS_REFUSE}, merge=True)
         check('a galaxy that refuses guests leaves a guest\'s seat out',

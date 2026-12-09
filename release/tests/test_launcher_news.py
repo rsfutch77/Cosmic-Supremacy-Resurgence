@@ -97,6 +97,10 @@ except Exception as exc:                                        # noqa: BLE001
     check("a missing news file raises", type(exc).__name__, "HTTPError")
 check("a checkout may name a stand-in",
       (os.environ.__setitem__(L.NEWS_URL_ENV, URL), L.news_url())[1], URL)
+sys.frozen = True
+check("a built launcher ignores it", L.news_url(), L.NEWS_URL)
+check("and ignores --debug", L.dev_switches(), False)
+del sys.frozen
 del os.environ[L.NEWS_URL_ENV]
 check("otherwise the website's file", L.news_url(), L.NEWS_URL)
 

@@ -191,6 +191,9 @@ def test_agreements(relay, L):
     check('the daily counts', relay.LOG_QUOTA_COLLECTION,
           PREFIX + log_tool.LOG_QUOTA_SUFFIX)
     check('the keep period', relay.LOG_KEEP_DAYS, log_tool.LOG_KEEP_DAYS)
+    check('the tool shows control characters as text',
+          log_tool.printable('a\x1b[2Jb\x9b\tc\n'),
+          'a\\x1b[2Jb\\x9b\tc\n')
     check('the route', relay.LOG_ROUTE, L.LOG_ROUTE)
     check('the relay takes a copy at the launcher cap',
           relay.LOG_TEXT_MAX >= L.LOG_UPLOAD_CAP, True)

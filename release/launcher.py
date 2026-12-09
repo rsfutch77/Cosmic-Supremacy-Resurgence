@@ -1794,8 +1794,14 @@ def guest_relays(records, uid) -> list:
     return out
 
 
+def dev_switches() -> bool:
+    """Whether developer switches (`--debug`, `CS_LAUNCHER_NEWS`) count. They
+    work from a checkout only, never in a built launcher."""
+    return not getattr(sys, "frozen", False)
+
+
 def news_url() -> str:
-    return os.environ.get(NEWS_URL_ENV) or NEWS_URL
+    return (dev_switches() and os.environ.get(NEWS_URL_ENV)) or NEWS_URL
 
 
 def _plain(value, limit: int) -> str:
@@ -2984,6 +2990,12 @@ USER_MARK = "<user>"
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 EMAIL_MARK = "<email>"
 
+# A Firebase ID token (a JWT) and the signature on a signed Storage URL. The
+# launcher does not log either, but a library's error text can carry one.
+_JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")
+TOKEN_MARK = "<token>"
+_URL_SIGNATURE = re.compile(r"(X-Goog-Signature=)[0-9A-Fa-f]+", re.I)
+
 
 def scrub_paths(text: str) -> str:
     """Replace the Windows account name in any path with <user>.
@@ -3003,8 +3015,11 @@ def scrub_paths(text: str) -> str:
 
 
 def scrub(text: str) -> str:
-    """`scrub_paths`, and every email address replaced with <email>."""
-    return _EMAIL.sub(EMAIL_MARK, scrub_paths(text))
+    """`scrub_paths`, with every email address replaced with <email>, every
+    ID token with <token> and every URL signature with <token>."""
+    text = _JWT.sub(TOKEN_MARK, scrub_paths(text))
+    text = _URL_SIGNATURE.sub(lambda m: m.group(1) + TOKEN_MARK, text)
+    return _EMAIL.sub(EMAIL_MARK, text)
 
 
 def _keep_tail(text: str, cap: int) -> str:
@@ -6370,7 +6385,10 @@ class Launcher:
                                buffering=1, encoding="utf-8")
         except OSError:
             return                      # the pane still works; the file is a bonus
-        self._logfh.write(f"\n=== launcher started ===\n")
+        # Each line carries the time of day; this line gives the date and
+        # the offset from UTC they are in.
+        self._logfh.write(f"\n=== launcher started "
+                          f"{time.strftime('%Y-%m-%d %H:%M:%S%z')} ===\n")
         for line in self._pending:
             self._logfh.write(line + "\n")
         self._pending.clear()

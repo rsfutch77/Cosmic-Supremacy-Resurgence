@@ -103,7 +103,7 @@ A report goes to an admin of the Facebook group (the community guidelines page).
 - Remove a message: `python moderation_tool.py firebase://cs-resurgence/<id> messages <civ>` lists the civ's messages with a key each; `drop <key>` removes it from every copy at the next turn.
 - Reset a civilization name: `rename <civ>`. At the next turn it becomes `Empire <number>`, and the player is told in their turn note.
 - Mute a player for a number of turns: `python block_tool.py firebase://cs-resurgence/<id> mute <civ> <turns>`. It ends by itself; `unmute <civ>` ends it early. The game does not tell the muted player, so the admin does.
-- Close an account: `python penalty_tool.py firebase://cs-resurgence/<id> close <civ> "<reason>"`; `reopen` undoes it. A token already issued keeps working at the relay for up to an hour.
+- Close an account: `python penalty_tool.py firebase://cs-resurgence/<id> close <civ> "<reason>"`; `reopen` undoes it. Its writes are refused at once; a token already issued can still read its own view for up to an hour.
 - Record every penalty: `penalty_tool.py ... add <civ> <kind> "<reason>"`. `history <civ>` shows the player's record in every galaxy.
 
 ## Moving a seat to another sign-in

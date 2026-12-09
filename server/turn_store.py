@@ -44,6 +44,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import struct
 import sys
 import threading
@@ -92,6 +93,26 @@ RECLAIMED_KEY = 'reclaimed'
 # `release/launcher.py` holds its own `MIN_BUILD_KEY`; the two must agree.
 JOINED_KEY = 'joined'
 MIN_BUILD_KEY = 'min_build'
+
+
+def build_parts(build) -> tuple:
+    """The orderable part of a build name: "0.1.10+dev" gives (0, 1, 10).
+    As `launcher.build_parts`."""
+    lead = re.match(r'\d+(?:\.\d+)*', str(build or '').strip())
+    return tuple(int(p) for p in lead.group(0).split('.')) if lead else ()
+
+
+def build_below_minimum(build, state) -> bool:
+    """Whether `build` is older than the galaxy's `min_build`, as
+    `launcher.build_is_below` decides. A minimum that is not a build holds
+    nobody back; a build with no number is below every minimum."""
+    want = build_parts((state or {}).get(MIN_BUILD_KEY))
+    if not want:
+        return False
+    have = build_parts(build)
+    width = max(len(have), len(want))
+    return (have + (0,) * (width - len(have))
+            < want + (0,) * (width - len(want)))
 
 # The civs served their own view of a turn (`fog.project`), as
 # `{"<turn>": [civ, ...]}`, for the current turn and the one before it. A

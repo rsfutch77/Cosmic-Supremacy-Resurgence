@@ -539,7 +539,7 @@ ANALYTICS = """if ({hosts}.indexOf(location.hostname) !== -1) {{
     ad_personalization: 'denied', analytics_storage: 'granted'}});
   gtag('consent', 'default', {{analytics_storage: 'denied', region: {regions}}});
   gtag('js', new Date());
-  gtag('config', '{id}');
+  gtag('config', '{id}', {{cookie_flags: 'SameSite=Lax;Secure'}});
 }}
 """
 

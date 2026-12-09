@@ -314,6 +314,20 @@ def bearer(headers: dict) -> str:
     return ''
 
 
+# The longest galaxy id the relay looks up. `galaxy_tool.py` names galaxies
+# in a few words.
+GALAXY_ID_MAX = 64
+
+
+def galaxy_id_ok(galaxy: str) -> bool:
+    """Whether `galaxy` could be an id `galaxy_tool.py start` accepts, and
+    so a Firestore document name."""
+    return (0 < len(galaxy) <= GALAXY_ID_MAX
+            and not galaxy.startswith(('.', '_'))
+            and not any(c in galaxy for c in '/\\')
+            and galaxy.isprintable())
+
+
 def store_for(galaxy: str):
     """This galaxy's admin store, kept for the life of the instance.
 
@@ -441,6 +455,9 @@ def galaxy_doc(store) -> dict:
     snap = store.doc.get()
     if not snap.exists:
         _HELD.pop(store.galaxy, None)
+        # Only galaxies that exist stay cached, so made-up names do not pile up.
+        if store.galaxy != CATALOG:
+            _STORES.pop(store.galaxy, None)
         raise Refused(404, f'no galaxy {store.galaxy} in {store.project}')
     doc = snap.to_dict() or {}
     window = hold_for(doc)
@@ -734,7 +751,8 @@ def _upload_ticket(turn, civ):
 
     The shape `turn_server.upload_ticket` answers with: `url` relative to the
     launcher's base, `method`, `encoding`, `headers`, `commit` (None, since the
-    POST stores the body in one call) and `max_bytes`. A ticket authorises
+    POST stores the body in one call; the relay has no commit route) and
+    `max_bytes`. A ticket authorises
     nothing; the POST makes every check afresh. `b64` is the smaller form a
     launcher can send.
     """
@@ -743,7 +761,7 @@ def _upload_ticket(turn, civ):
         'url': f'/submission/{turn}/{quoted}',
         'method': 'POST',
         'encoding': 'b64',
-        'headers': {'Content-Type': 'text/plain'},
+        'headers': {'Content-Type': 'text/plain; charset=us-ascii'},
         'commit': None,
         'max_bytes': MAX_BYTES,
     })
@@ -809,7 +827,7 @@ def _serve_submission(store, doc, turn, civ, headers):
         out = {'ETag': etag, 'Cache-Control': 'no-cache'}
         if tag and etag in asked:
             return 304, out, b''
-        out['Content-Type'] = 'text/plain'
+        out['Content-Type'] = 'text/plain; charset=us-ascii'
         return 200, out, base64.b64encode(bytes(rec['data']))
     if store.before_documents(turn, doc):
         name = store.submission_object(civ, turn)
@@ -818,49 +836,19 @@ def _serve_submission(store, doc, turn, civ, headers):
     raise Refused(404, f'{civ} has not submitted for {turn}')
 
 
-def _commit_submission(store, doc, uid, turn, civ, extra=None):
-    """Bring in an upload made to a Cloud Storage ticket.
-
-    The object is read once, checked as `_take_submission` checks a body,
-    stored as a document, and deleted either way. The current ticket carries no
-    commit, so only older tickets arrive here.
-    """
-    _may_submit(store, doc, uid, turn, civ)
-    blob = store.bucket.blob(store.submission_object(civ, turn))
-    # A range read, so an oversized object is never downloaded whole.
-    from google.api_core import exceptions
-    try:
-        data = blob.download_as_bytes(start=0, end=MAX_BYTES)
-    except exceptions.NotFound:
-        if store.submission_record(civ, turn) is not None:
-            return _json({'turn': turn, 'civ': civ})
-        raise Refused(404, f'{civ} has uploaded nothing for turn {turn}')
-    try:
-        decoded = _submission_body(data, turn)
-        tag = store.write_submission(civ, turn, decoded, doc=doc, extra=extra)
-    except (Refused, turn_store.SubmissionTooLarge) as exc:
-        # The upload replaced any earlier object, so without a document the
-        # civ now has nothing stored for this turn.
-        blob.delete()
-        if store.submission_record(civ, turn) is None:
-            store.forget_submitted(civ, turn)
-        forget_doc(store)
-        if isinstance(exc, Refused):
-            raise
-        raise Refused(413, str(exc))
-    blob.delete()
-    forget_doc(store)
-    turn_analytics.turn_submitted(uid, turn)
-    return _json({'turn': turn, 'civ': civ, 'bytes': len(decoded),
-                  'tag': tag})
-
-
 def _header(headers: dict, name: str):
     """One request header, whatever its case."""
     for key, value in (headers or {}).items():
         if key.lower() == name:
             return value
     return None
+
+
+# A join from a launcher older than the galaxy's `min_build`. The launcher
+# checks this first (`launcher.version_problem`); this is for any other caller.
+OLD_BUILD = ('this galaxy needs build {minimum} or newer, and this launcher is '
+             'build {build}; the current release is at '
+             'https://cosmicresurgence.com/download_client.php.html')
 
 
 def _lodge_join(store, doc, uid, body):
@@ -903,6 +891,10 @@ def _lodge_join(store, doc, uid, body):
         raise Refused(409, f'{store.galaxy} already has a seat called {name}')
 
     build = req.get('build')
+    if turn_store.build_below_minimum(build, doc):
+        raise Refused(426, OLD_BUILD.format(
+            minimum=doc.get(turn_store.MIN_BUILD_KEY),
+            build=str(build or 'unknown')[:MAX_BUILD_CHARS]))
     clean = {'name': name,
              'uid': uid,
              'build': str(build)[:MAX_BUILD_CHARS] if build else None,
@@ -1392,6 +1384,8 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             return _json({'galaxies': _my_seats(verify_claims(bearer(headers)))})
         raise Refused(404, f'no route for {method} {path}')
     galaxy, parts = parts[0], parts[1:]
+    if not galaxy_id_ok(galaxy):
+        raise Refused(404, f'no galaxy {galaxy[:GALAXY_ID_MAX]}')
     # A write checks that the sign-in is still open; a read takes the token
     # as signed, so a closed account may read for up to an hour.
     claims = verify_claims(bearer(headers),
@@ -1535,8 +1529,7 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                                'caller only about its own request')
 
     if method == 'POST':
-        if parts == ['join'] or parts[:1] in (['submission'], ['scan']) \
-                or parts[:2] == ['commit', 'submission']:
+        if parts == ['join'] or parts[:1] in (['submission'], ['scan']):
             verified_or_refuse(claims)
         if parts == ['join']:
             return _lodge_join(store, doc, uid, body)
@@ -1559,9 +1552,6 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                                'turn boundary, and it does not come through '
                                'here')
         extra = provider_fields(doc, uid, claims)
-        if len(parts) == 4 and parts[:2] == ['commit', 'submission']:
-            return _commit_submission(store, doc, uid,
-                                      _turn_number(parts[2]), parts[3], extra)
         if len(parts) == 3 and parts[0] == 'submission':
             return _take_submission(store, doc, uid, _turn_number(parts[1]),
                                     parts[2], body, extra)

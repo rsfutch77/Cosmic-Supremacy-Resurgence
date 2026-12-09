@@ -66,7 +66,7 @@ The game client writes its settings to `HKCU\Software\CosmicSupremacy`.
 
 | What | Where | How long |
 |---|---|---|
-| The referee's log: player and civ names, turn numbers, refusals | `C:\CSReferee\out`, `referee_worker.log` | 5 files of 4 MB, rotated |
+| The referee's log: player and civ names, turn numbers, refusals | `C:\CSReferee\out`, `referee_worker.log` | The current file and 5 older ones, 4 MB each, rotated |
 | Working copies of turns while a tick runs | the worker's work directory | Overwritten each tick |
 | The nightly backup | `C:\CSBackup` | 14 days |
 

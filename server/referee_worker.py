@@ -608,8 +608,9 @@ def make_log(path: str = None, work_dir: str = WORK_DIR, echo: bool = True):
     logger.setLevel(logging.INFO)
     logger.propagate = False
     if not logger.handlers:
+        # Local time with its UTC offset, as 2026-12-09 01:40:00-0700.
         fmt = logging.Formatter('%(asctime)s %(message)s',
-                                datefmt='%Y-%m-%d %H:%M:%S')
+                                datefmt='%Y-%m-%d %H:%M:%S%z')
         fh = logging.handlers.RotatingFileHandler(
             path, maxBytes=LOG_BYTES, backupCount=LOG_KEEP, encoding='utf-8')
         fh.setFormatter(fmt)

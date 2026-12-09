@@ -107,6 +107,9 @@ Invoke-Test 'test_turn_clock_hold.py'
 Invoke-Test 'test_mark_active.py'
 Invoke-Test 'test_log_send.py'
 Invoke-Test 'test_port_and_support.py'
+Invoke-Test 'test_fb_auth.py'
+Invoke-Test 'test_foreign_requests.py'
+Invoke-Test '..\..\server\tests\test_client_lock.py'
 foreach ($mode in @('tutorial', 'demo', 'testbed')) {
     Invoke-Test 'test_status_cycle.py' @($mode)
 }
