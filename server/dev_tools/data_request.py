@@ -21,6 +21,8 @@ What `find` reads, per uid the code matches:
   * every galaxy document: each field that names the uid (its seat, its
     sign-in provider, a seat move, a join record)
   * each galaxy's join request and its answer, filed under the uid
+  * the seated civ's submissions, the referee's notes to it and its scans,
+    in each galaxy it holds a seat in
   * the launcher logs it sent, by id and arrival time
   * its coats of arms: the owner record and each upload's galaxy, civ and
     status
@@ -162,12 +164,14 @@ def about(store, uid: str, docs: dict, logs: list) -> dict:
             key).get()
         if not (found or join.exists or done.exists):
             continue
+        civ = (doc.get('seats') or {}).get(uid)
         out['galaxies'].append({
             'galaxy': gid,
-            'civ': (doc.get('seats') or {}).get(uid),
+            'civ': civ,
             'fields': [[p, v] for p, v in found],
             'join_request': join.to_dict() if join.exists else None,
             'join_answer': done.to_dict() if done.exists else None,
+            **civ_records(ref, civ),
         })
     for log_id, rec in logs:
         if rec.get('uid') == uid:
@@ -189,6 +193,26 @@ def about(store, uid: str, docs: dict, logs: list) -> dict:
     held = penalty_tool.penalty_doc(store, uid).get()
     if held.exists:
         out['penalties'] = list((held.to_dict() or {}).get('entries') or [])
+    return out
+
+
+def civ_records(ref, civ) -> dict:
+    """The ids of a civ's submissions, notes and scans in one galaxy.
+
+    Submission and note ids end `~<civ>`; a scan names its civ in a field.
+    """
+    if not civ:
+        return {'submissions': [], 'notes': [], 'scans': []}
+    from google.cloud.firestore_v1.base_query import FieldFilter
+    tail = '~' + firebase_store.join_doc_id(civ)
+    out = {}
+    for key, name in (('submissions', firebase_store.SUBMISSION_COLLECTION),
+                      ('notes', firebase_store.NOTE_COLLECTION)):
+        out[key] = sorted(d.id for d in ref.collection(name).list_documents()
+                          if d.id.endswith(tail))
+    scans = ref.collection(firebase_store.SCAN_COLLECTION).where(
+        filter=FieldFilter('civ', '==', civ)).stream()
+    out['scans'] = sorted(s.id for s in scans)
     return out
 
 
@@ -219,6 +243,9 @@ def report(answer: dict, out) -> None:
             if g['join_answer']:
                 print(f'    join answer: '
                       f'{json.dumps(g["join_answer"], default=str)}', file=out)
+            for key in ('submissions', 'notes', 'scans'):
+                if g.get(key):
+                    print(f'    {key}: {", ".join(g[key])}', file=out)
         if a['galaxies']:
             civs = [f'{g["civ"]} in {g["galaxy"]}' for g in a['galaxies']
                     if g['civ']]

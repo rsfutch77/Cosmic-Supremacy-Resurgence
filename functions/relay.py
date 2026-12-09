@@ -75,6 +75,7 @@ import base64
 import datetime
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.parse
@@ -106,6 +107,10 @@ MAX_JOIN_BYTES = int(os.environ.get('CS_RELAY_MAX_JOIN_BYTES', '4096'))
 
 # The longest `DOSC` payload: a count, every target and the type.
 MAX_SCAN_BYTES = 8 + 4 * turn_store.MAX_SCAN_TARGETS
+
+# Scans one civ may have waiting for the referee. The launcher waits for each
+# answer before it sends another, so a player has one waiting at a time.
+SCANS_WAITING_PER_CIV = int(os.environ.get('CS_RELAY_SCANS_WAITING', '3'))
 
 # Longest build string a join request may carry; read by the minimum-build gate.
 MAX_BUILD_CHARS = 64
@@ -205,22 +210,27 @@ def _jwt_claims(token: str) -> dict:
         raise Refused(401, 'not an ID token')
 
 
-def verify(token: str) -> str:
+def verify(token: str, revoked: bool = False) -> str:
     """The uid this token belongs to, or a refusal."""
-    return verify_claims(token)['uid']
+    return verify_claims(token, revoked)['uid']
 
 
-def verify_claims(token: str) -> dict:
+def verify_claims(token: str, revoked: bool = False) -> dict:
     """This token's claims, with `uid` set, or a refusal.
 
     Against the Auth emulator (`FIREBASE_AUTH_EMULATOR_HOST` set) tokens are
-    unsigned, so the claims are checked here. Anywhere else `firebase_admin`
-    verifies the signature, and if it is not installed the request is refused.
+    unsigned, so the claims are checked here, and only for a `demo-` project.
+    Anywhere else `firebase_admin` verifies the signature, and if it is not
+    installed the request is refused. With `revoked`, a token of a disabled
+    sign-in or one whose tokens were revoked is refused too, at the cost of
+    one Auth lookup.
     """
     if not token:
         raise Refused(401, 'this galaxy needs a signed-in caller')
     name = project()
     if os.environ.get('FIREBASE_AUTH_EMULATOR_HOST'):
+        if not name.startswith('demo-'):
+            raise Refused(500, 'unsigned tokens are read only for a demo- project')
         claims = _jwt_claims(token)
         if claims.get('aud') != name:
             raise Refused(401, 'this token was minted for another project')
@@ -244,9 +254,10 @@ def verify_claims(token: str) -> dict:
         except ValueError:
             _APP = firebase_admin.initialize_app(options={'projectId': name})
     try:
-        return auth.verify_id_token(token, app=_APP)
+        return auth.verify_id_token(token, app=_APP, check_revoked=revoked)
     except Exception as exc:                                    # noqa: BLE001
-        raise Refused(401, f'this token was refused: {type(exc).__name__}')
+        _log('token refused', reason=type(exc).__name__)
+        raise Refused(401, 'this token was refused')
 
 
 def provider_of(claims: dict) -> str:
@@ -621,13 +632,16 @@ def signed_url(store, name: str, method: str, content_type: str = None,
         **signing_identity(store))
 
 
+NOSNIFF = {'X-Content-Type-Options': 'nosniff'}
+
+
 def _json(obj, code=200):
-    return code, {'Content-Type': 'application/json'}, \
+    return code, dict(NOSNIFF, **{'Content-Type': 'application/json'}), \
         json.dumps(obj).encode('utf-8')
 
 
 def _text(body: bytes, code=200, ctype='application/octet-stream'):
-    return code, {'Content-Type': ctype}, body
+    return code, dict(NOSNIFF, **{'Content-Type': ctype}), body
 
 
 def _redirect(url: str):
@@ -636,7 +650,8 @@ def _redirect(url: str):
     `HttpTurnStore` drops the Authorization header when following it, since
     Cloud Storage refuses a bearer token alongside a signed URL.
     """
-    return 302, {'Location': url, 'Cache-Control': 'no-store'}, b''
+    return 302, dict(NOSNIFF, **{'Location': url,
+                                 'Cache-Control': 'no-store'}), b''
 
 
 def _turn_number(text: str) -> int:
@@ -680,6 +695,10 @@ def _may_submit(store, doc, uid, turn, civ):
                            f'not turn {turn}')
 
 
+SCANS_WAITING = ('this empire already has scans waiting for the referee; '
+                 'try again once they are answered')
+
+
 def _ask_scan(store, doc, uid, turn, civ, body):
     """File a scan the client sent. Checked as a submission is, since a scan
     is played on the same turn by the same seat."""
@@ -690,6 +709,9 @@ def _ask_scan(store, doc, uid, turn, civ, body):
         kind, targets = turn_store.parse_scan_request(body)
     except ValueError as exc:
         raise Refused(400, str(exc))
+    waiting = sum(1 for r in store.scans_waiting() if r.get('civ') == civ)
+    if waiting >= SCANS_WAITING_PER_CIV:
+        raise Refused(429, SCANS_WAITING)
     return _json({'id': store.ask_scan(civ, turn, kind, targets)})
 
 
@@ -1215,6 +1237,10 @@ def _arms_png(body: bytes) -> tuple:
     if not (0 < width <= ARMS_SIDE_MAX and 0 < height <= ARMS_SIDE_MAX):
         raise Refused(400, f'a coat of arms may be {ARMS_SIDE_MAX} pixels '
                            f'each way and this one is {width} by {height}')
+    try:
+        png = turn_store.clean_png(png, ARMS_SIDE_MAX)
+    except ValueError:
+        raise Refused(400, 'a coat of arms is a PNG image')
     return png, width, height
 
 
@@ -1344,7 +1370,7 @@ def _route(method: str, path: str, headers: dict, body: bytes):
         raise Refused(404, 'the health check is a GET here')
     if parts[0] == LOG_ROUTE:
         # About no galaxy, and signed in like every other route.
-        uid = verify(bearer(headers))
+        uid = verify(bearer(headers), revoked=True)
         if method == 'POST' and len(parts) == 1:
             return _take_log(uid, body)
         raise Refused(403, 'a log is sent here and read by the operator, and '
@@ -1352,7 +1378,8 @@ def _route(method: str, path: str, headers: dict, body: bytes):
     if parts[0] == GUEST_ROUTE:
         # About every galaxy, and never refused by `guests: refuse`.
         if method == 'POST' and len(parts) == 1:
-            return _move_guest(verify_claims(bearer(headers)), body)
+            return _move_guest(verify_claims(bearer(headers), revoked=True),
+                               body)
         raise Refused(404, 'a guest\'s seats are moved with a POST here')
     if parts[0] == ME_ROUTE:
         # About every galaxy, answered only about the caller.
@@ -1360,7 +1387,10 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             return _json({'galaxies': _my_seats(verify_claims(bearer(headers)))})
         raise Refused(404, f'no route for {method} {path}')
     galaxy, parts = parts[0], parts[1:]
-    claims = verify_claims(bearer(headers))
+    # A write checks that the sign-in is still open; a read takes the token
+    # as signed, so a closed account may read for up to an hour.
+    claims = verify_claims(bearer(headers),
+                           revoked=method not in ('GET', 'HEAD'))
     uid = claims['uid']
     store = store_for(galaxy)
 
@@ -1545,6 +1575,21 @@ def handle(method: str, path: str, headers: dict = None, body: bytes = b''):
     try:
         return _route(method, path, headers or {}, body or b'')
     except Refused as exc:
+        if exc.code >= 500:
+            _log('refused', status=exc.code, method=method, path=path,
+                 reason=str(exc))
         return _json({'error': str(exc)}, exc.code)
     except Exception as exc:                                    # noqa: BLE001
-        return _json({'error': f'{type(exc).__name__}: {exc}'}, 500)
+        ref = secrets.token_hex(4)
+        _log('failed', status=500, method=method, path=path, ref=ref,
+             reason=f'{type(exc).__name__}: {exc}')
+        return _json({'error': UNEXPECTED.format(ref=ref)}, 500)
+
+
+UNEXPECTED = 'the relay hit an unexpected error (ref {ref})'
+
+
+def _log(event: str, **fields):
+    """One structured line for Cloud Logging. Carries no token or body."""
+    print(json.dumps(dict(fields, severity='WARNING', message=event)),
+          file=sys.stderr, flush=True)

@@ -195,6 +195,13 @@ check("the civ's coaid is the newest",
       json.load(open(os.path.join(DATA, "civs.json"), encoding="utf-8"))["7"]["coaid"],
       "2")
 
+print("\n14. a turn that is not a number never reaches a file name")
+check("a save with turn ..\\..\\x answers DONE",
+      post("savegame", gameid=-1, gamename="'Odd'", turn="..\\..\\x",
+           version=1, data="QUJDREVG"), "DONE")
+check("and is written in the saves folder, named with t x",
+      any(f.endswith('_tx.b64') for f in os.listdir(cs_server.SAVE_DIR)), True)
+
 srv.shutdown()
 shutil.rmtree(DATA, ignore_errors=True)
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))

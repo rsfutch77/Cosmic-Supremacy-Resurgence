@@ -124,7 +124,7 @@ When a player asks, after `data_request.py find` has shown what is held (Privacy
 
 1. Reset each seated civ's name: `python moderation_tool.py firebase://cs-resurgence/<id> rename <civ>`, in every galaxy `find` listed.
 2. Delete the sign-in in the Firebase console (Authentication, Users, the uid). The launcher can no longer renew its token; one already issued works for up to an hour.
-3. In the Firestore console, delete the uid's entry under `seats` on each galaxy document, its join request and answer, its launcher logs (`beta_logs`), its coat of arms owner record and uploads, its Fame and its penalty history (`beta_penalties`).
+3. In the Firestore console, delete the uid's entry under `seats` on each galaxy document, its join request and answer, the civ's submissions, notes and scans that `find` listed, its launcher logs (`beta_logs`), its coat of arms owner record and uploads, its Fame and its penalty history (`beta_penalties`).
 4. Run `find` again and check it shows nothing but the past turns.
 
 Backups keep the deleted data until they expire, up to 98 days. Do not restore a galaxy or account from one to bring a deleted player back.

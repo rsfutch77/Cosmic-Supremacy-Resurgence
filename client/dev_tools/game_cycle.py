@@ -208,6 +208,48 @@ def _remove_lock():
         pass
 
 
+# Seconds an unreadable lock file is left alone, since a new holder writes
+# its pid just after creating the file.
+UNREADABLE_LOCK_SECONDS = 10.0
+
+
+def _lock_text():
+    try:
+        return open(CLIENT_LOCK, encoding="utf-8").read()
+    except OSError:
+        return None
+
+
+def _clear_stale_lock(seen):
+    """Remove the lock file if it still reads `seen`. True when it is gone.
+
+    The file is renamed aside first, so a holder that replaced it in the
+    meantime gets its own lock back instead of losing it.
+    """
+    aside = f"{CLIENT_LOCK}.{os.getpid()}"
+    try:
+        os.rename(CLIENT_LOCK, aside)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    try:
+        taken = open(aside, encoding="utf-8").read()
+    except OSError:
+        taken = None
+    if taken == seen:
+        try:
+            os.remove(aside)
+        except OSError:
+            pass
+        return True
+    try:
+        os.rename(aside, CLIENT_LOCK)
+    except OSError:
+        pass
+    return False
+
+
 def record_client(pid):
     """Note on our lock the pid of the client we started."""
     state = lock_state()
@@ -235,16 +277,24 @@ def take_client_lock(purpose, wait=0.0, poll=2.0):
             time.sleep(poll)
             continue
         if held is None or not _pid_alive(held[0]):
+            seen = _lock_text()
             if held is not None:
                 log(f"  clearing a stale client lock from pid {held[0]} "
                     f"({held[1]})")
+                if seen is not None and not _clear_stale_lock(seen):
+                    continue
             try:
                 fd = os.open(CLIENT_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             except FileExistsError:
+                # Another taker got there first, or the file is unreadable.
                 try:
-                    os.remove(CLIENT_LOCK)
+                    age = time.time() - os.path.getmtime(CLIENT_LOCK)
                 except OSError:
-                    pass
+                    age = 0.0
+                if lock_state() is None and age > UNREADABLE_LOCK_SECONDS:
+                    _clear_stale_lock(_lock_text())
+                else:
+                    time.sleep(min(poll, 0.2))
                 continue
             with os.fdopen(fd, "w") as f:
                 f.write(f"{os.getpid()} {purpose}")

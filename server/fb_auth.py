@@ -85,10 +85,10 @@ TIMEOUT = 15.0
 # few kilobytes. A longer one is a ValueError, a failed call.
 MAX_ANSWER_BYTES = 1024 * 1024
 
-# The project's password policy, checked here before anything is sent.
+# The project's password policy, checked here before anything is sent. Length
+# only: any character counts, and no mix of kinds is asked for.
 PASSWORD_MIN = 8
-PASSWORD_RULES = (f"At least {PASSWORD_MIN} characters, with an upper case letter, "
-                  "a lower case letter and a digit.")
+PASSWORD_RULES = f"At least {PASSWORD_MIN} characters."
 
 # Identity Toolkit errors meaning the refresh token is dead and a new identity
 # is needed. Any other error is a failure of this attempt only.
@@ -192,18 +192,9 @@ def check_credentials(email: str, password: str, new: bool = False):
 
 def password_missing(password: str) -> str:
     """What `password` lacks under PASSWORD_RULES, as a phrase, or ''."""
-    lacks = []
     if len(password) < PASSWORD_MIN:
-        lacks.append(f"at least {PASSWORD_MIN} characters")
-    if not any(c.isupper() for c in password):
-        lacks.append("an upper case letter")
-    if not any(c.islower() for c in password):
-        lacks.append("a lower case letter")
-    if not any(c.isdigit() for c in password):
-        lacks.append("a digit")
-    if len(lacks) > 1:
-        return ", ".join(lacks[:-1]) + " and " + lacks[-1]
-    return "".join(lacks)
+        return f"at least {PASSWORD_MIN} characters"
+    return ""
 
 
 def post_form(url: str, fields: dict, timeout: float = TIMEOUT) -> dict:

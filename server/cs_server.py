@@ -209,7 +209,10 @@ def _persist_save(gameid: str, gamename: str, turn: str, version: str,
     os.makedirs(SAVE_DIR, exist_ok=True)
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     seq   = _next_seq(os.listdir(SAVE_DIR))
-    base  = f'save_{seq:03d}_{stamp}_g{gameid}_t{turn}'
+    # Only digits reach the file name; the client's own text stays in the index.
+    turn_part = turn if str(turn).isdigit() else 'x'
+    gid_part  = gameid if str(gameid).isdigit() else 'x'
+    base  = f'save_{seq:03d}_{stamp}_g{gid_part}_t{turn_part}'
     path  = os.path.join(SAVE_DIR, base + '.b64')
 
     raw_data = _raw_data_field(raw_body) if raw_body else None

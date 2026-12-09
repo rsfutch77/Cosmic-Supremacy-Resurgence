@@ -1867,3 +1867,115 @@ def check_save(blob: bytes, turn: int = None) -> int:
     if turn is not None and carried != turn:
         raise ValueError(f'this save is turn {carried}, not turn {turn}')
     return carried
+
+
+# A PNG is rewritten from its critical chunks before another player's client
+# decodes it.
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
+              4: (8, 16), 6: (8, 16)}
+PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+# Adam7 passes: (x start, y start, x step, y step).
+PNG_ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+             (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+
+
+def _png_rows(width, height, bits, interlace):
+    """(rows, bytes per row without its filter byte) for each pass."""
+    if not interlace:
+        return [(height, (width * bits + 7) // 8)]
+    out = []
+    for x0, y0, dx, dy in PNG_ADAM7:
+        w = (width - x0 + dx - 1) // dx if width > x0 else 0
+        h = (height - y0 + dy - 1) // dy if height > y0 else 0
+        if w and h:
+            out.append((h, (w * bits + 7) // 8))
+    return out
+
+
+def _png_chunk(kind: bytes, data: bytes) -> bytes:
+    import zlib
+    return (struct.pack('>I', len(data)) + kind + data
+            + struct.pack('>I', zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+
+def clean_png(png: bytes, max_side: int = 4096) -> bytes:
+    """`png` rewritten from IHDR, PLTE, tRNS and its image data, or ValueError.
+
+    Every chunk's length and CRC is checked, an unknown critical chunk is
+    refused, every other chunk is dropped, and the image data must inflate to
+    exactly the size IHDR gives, with a valid filter byte on every row.
+    """
+    import zlib
+    if not png.startswith(PNG_SIGNATURE):
+        raise ValueError('not a PNG')
+    pos, ihdr, plte, trns, idat, ended = len(PNG_SIGNATURE), None, None, \
+        None, [], False
+    while pos < len(png):
+        if pos + 12 > len(png):
+            raise ValueError('a chunk runs past the end')
+        size, kind = struct.unpack('>I4s', png[pos:pos + 8])
+        if not kind.isalpha() or pos + 12 + size > len(png):
+            raise ValueError('a chunk runs past the end')
+        data = png[pos + 8:pos + 8 + size]
+        crc, = struct.unpack('>I', png[pos + 8 + size:pos + 12 + size])
+        if zlib.crc32(kind + data) & 0xFFFFFFFF != crc:
+            raise ValueError(f'chunk {kind!r} fails its CRC')
+        pos += 12 + size
+        if ihdr is None and kind != b'IHDR':
+            raise ValueError('IHDR is not first')
+        if kind == b'IHDR':
+            if ihdr is not None or size != 13:
+                raise ValueError('IHDR is not one 13-byte chunk')
+            ihdr = data
+        elif kind == b'PLTE':
+            if plte is not None or idat or size % 3 or not 3 <= size <= 768:
+                raise ValueError('PLTE is out of place or the wrong size')
+            plte = data
+        elif kind == b'tRNS':
+            if trns is not None or idat:
+                raise ValueError('tRNS is out of place')
+            trns = data
+        elif kind == b'IDAT':
+            idat.append(data)
+        elif kind == b'IEND':
+            ended = True
+            break
+        elif kind[:1].isupper():
+            raise ValueError(f'unknown critical chunk {kind!r}')
+    if not ended or pos != len(png):
+        raise ValueError('IEND is missing or is not last')
+    width, height, depth, ctype, comp, filt, interlace = \
+        struct.unpack('>IIBBBBB', ihdr)
+    if not (0 < width <= max_side and 0 < height <= max_side):
+        raise ValueError(f'{width} by {height} pixels')
+    if depth not in PNG_DEPTHS.get(ctype, ()) or comp or filt \
+            or interlace not in (0, 1):
+        raise ValueError('IHDR names a format PNG does not have')
+    if (ctype == 3) != (plte is not None) and not (plte and ctype in (2, 6)):
+        raise ValueError('the palette does not match the colour type')
+    if trns is not None and (ctype in (4, 6) or (ctype == 0 and len(trns) != 2)
+                             or (ctype == 2 and len(trns) != 6)
+                             or (ctype == 3 and len(trns) > len(plte) // 3)):
+        raise ValueError('tRNS does not match the colour type')
+    if not idat:
+        raise ValueError('there is no image data')
+    passes = _png_rows(width, height, depth * PNG_CHANNELS[ctype], interlace)
+    want = sum(h * (1 + n) for h, n in passes)
+    inflater = zlib.decompressobj()
+    raw = inflater.decompress(b''.join(idat), want + 1)
+    if len(raw) != want or inflater.unconsumed_tail or not inflater.eof:
+        raise ValueError('the image data is not the size IHDR gives')
+    at = 0
+    for h, n in passes:
+        for _ in range(h):
+            if raw[at] > 4:
+                raise ValueError('a row has an unknown filter')
+            at += 1 + n
+    out = PNG_SIGNATURE + _png_chunk(b'IHDR', ihdr)
+    if plte is not None:
+        out += _png_chunk(b'PLTE', plte)
+    if trns is not None:
+        out += _png_chunk(b'tRNS', trns)
+    return out + _png_chunk(b'IDAT', zlib.compress(raw, 9)) \
+        + _png_chunk(b'IEND', b'')

@@ -239,6 +239,7 @@ def main():
         run_views(referee, galaxy, token_a, token_b)
         run_first_use_views(referee, galaxy, base, token_a)
         run_fame(referee, galaxy, player_a, player_c, uid_a, uid_c, token_a)
+        run_hardening(galaxy, token_a)
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -751,6 +752,60 @@ def run_scans(referee, call, ids, player_a):
           [r['id'] for r in referee.delivered_scans(turn)], [sid])
     check('a path that is not a scan id is missing',
           call('GET', '/scan/not-a-scan', token_a)[0], 404)
+
+    print('a civ may have only so many scans waiting')
+    held = [player_a.ask_scan('DemoPlayer', turn, 0, [384])
+            for _ in range(relay.SCANS_WAITING_PER_CIV)]
+    code, _h, body = call('POST', f'/scan/{turn}/DemoPlayer', token_a, request)
+    check('one more is refused', code, 429)
+    check('and says why', json.loads(body)['error'], relay.SCANS_WAITING)
+    check('and filed nothing', sorted(waiting()), sorted(held))
+    player_a.move_scan(held[0], 'cancelled')
+    check('once one is cancelled another may be asked',
+          call('POST', f'/scan/{turn}/DemoPlayer', token_a, request)[0], 200)
+    for sid in [r['id'] for r in referee.scans_waiting()]:
+        player_a.move_scan(sid, 'cancelled')
+
+
+def run_hardening(galaxy, token_a):
+    """Headers, errors and the unsigned-token path."""
+    print('\nhardening')
+    headers = {'Authorization': f'Bearer {token_a}'}
+    code, out, _body = relay.handle('GET', f'/{galaxy}/state', headers, b'')
+    check('a JSON answer says nosniff',
+          (code, out.get('X-Content-Type-Options')), (200, 'nosniff'))
+    code, out, _body = relay.handle('GET', f'/{galaxy}/turn/{TURN}', headers,
+                                    b'')
+    check('a redirect says nosniff', out.get('X-Content-Type-Options'),
+          'nosniff')
+
+    route = relay._route
+
+    def broken(*_a):
+        raise KeyError('seats of uid-secret')
+    relay._route = broken
+    try:
+        code, _h, body = relay.handle('GET', f'/{galaxy}/state', headers, b'')
+    finally:
+        relay._route = route
+    error = json.loads(body)['error']
+    check('an unexpected error is a 500', code, 500)
+    check('which names no exception and no detail',
+          ('KeyError' in error, 'uid-secret' in error), (False, False))
+    check('and carries a reference',
+          error.startswith(relay.UNEXPECTED.split('{')[0]), True)
+
+    saved = os.environ['CS_RELAY_PROJECT']
+    os.environ['CS_RELAY_PROJECT'] = 'cs-resurgence'
+    try:
+        relay.verify_claims(token_a)
+        refused = None
+    except relay.Refused as exc:
+        refused = exc.code
+    finally:
+        os.environ['CS_RELAY_PROJECT'] = saved
+    check('unsigned tokens are not read for a project that is not demo-',
+          refused, 500)
 
 
 def run_views(referee, galaxy, token_a, token_b):

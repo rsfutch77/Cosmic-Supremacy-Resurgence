@@ -17,7 +17,8 @@ TESTS = os.path.join(os.path.dirname(HERE), 'server', 'tests')
 
 SUITES = (
     'test_relay_function', 'test_relay_health', 'test_relay_costs',
-    'test_relay_arms', 'test_turn_analytics', 'test_store_equivalence',
+    'test_relay_arms', 'test_png_clean', 'test_turn_analytics',
+    'test_store_equivalence',
     'test_submission_path', 'test_join_seat', 'test_seat_rebind',
     'test_penalty_tool', 'test_message_blocks', 'test_galaxy_directory',
     'test_galaxy_close', 'test_galaxy_tool', 'test_public_listing',

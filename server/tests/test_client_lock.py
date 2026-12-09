@@ -14,6 +14,8 @@ temporary path, and the process checks and `subprocess.run` are replaced.
 import os
 import sys
 import tempfile
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -144,6 +146,31 @@ def main():
         check('close refuses', refused(lambda: gc.close_client()) is not None,
               True)
         check('and stops nothing', world.stopped, [])
+
+        print('\ntwo takers do not delete each other\'s lock')
+        World(alive=[LIVE]).install()
+        write_lock(f'{LIVE} serving GoodGuy')
+        check('a stale lock replaced before it is cleared is put back',
+              gc._clear_stale_lock(f'{DEAD} inspection'), False)
+        check('and still names the new holder', gc.lock_holder(),
+              (LIVE, 'serving GoodGuy'))
+        write_lock('')
+        later = threading.Timer(0.3, write_lock, [f'{LIVE} serving GoodGuy'])
+        later.start()
+        msg = refused(lambda: gc.take_client_lock('a test'))
+        later.join()
+        check('a lock still being written is left alone, and its holder '
+              'then refuses us', (msg is not None, gc.lock_holder()),
+              (True, (LIVE, 'serving GoodGuy')))
+        kept_age = gc.UNREADABLE_LOCK_SECONDS
+        gc.UNREADABLE_LOCK_SECONDS = 0.2
+        write_lock('')
+        old = time.time() - 5
+        os.utime(gc.CLIENT_LOCK, (old, old))
+        check('an unreadable lock that is old is cleared and taken',
+              gc.take_client_lock('a test'), True)
+        gc.UNREADABLE_LOCK_SECONDS = kept_age
+        gc.release_client_lock()
     finally:
         (gc.CLIENT_LOCK, gc._pid_alive, gc.client_pids,
          gc.subprocess.run) = kept

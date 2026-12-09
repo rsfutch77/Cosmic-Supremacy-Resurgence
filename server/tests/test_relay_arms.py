@@ -54,7 +54,7 @@ PROJECT, BUCKET = trf.PROJECT, trf.BUCKET
 
 
 def png(width=56, height=66, shade=0):
-    """A real PNG of one colour."""
+    """A real PNG of one colour, written as `turn_store.clean_png` writes it."""
     def chunk(tag, data):
         return (struct.pack('>I', len(data)) + tag + data
                 + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff))
@@ -63,7 +63,7 @@ def png(width=56, height=66, shade=0):
     return (relay.PNG_SIGNATURE
             + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0,
                                          0, 0))
-            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+            + chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b''))
 
 
 def account(uid):

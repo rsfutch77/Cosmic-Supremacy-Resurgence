@@ -309,10 +309,12 @@ check("a short password is refused before anything is sent",
       (refused(two.create_account, "bo@example.com", "short"), net.calls),
       lambda g: g[0][0] == "WEAK_PASSWORD" and g[1] == [])
 check("and it says what is missing",
-      refused(two.create_account, "bo@example.com", "lowercase only")[1],
-      "Your password needs an upper case letter and a digit.")
-check("a password that meets every rule needs nothing",
-      fb_auth.password_missing("Correct horse 1"), "")
+      refused(two.create_account, "bo@example.com", "short")[1],
+      "Your password needs at least 8 characters.")
+check("a long password needs no mix of upper case, lower case or digits",
+      fb_auth.password_missing("correct horse battery"), "")
+check("and any character counts toward the length",
+      fb_auth.password_missing("éééé ééé"), "")
 check("logging in does not apply the rules to an old password",
       refused(two.log_in, "ann@example.com", "short")[0],
       "INVALID_LOGIN_CREDENTIALS")
