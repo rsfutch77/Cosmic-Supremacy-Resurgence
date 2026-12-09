@@ -92,7 +92,7 @@ I'm a fan of the original game. GenAI will not be used to create new art assets,
 ## Licence
 
 Cosmic Supremacy was created by Erwin, and the original game assets remain their
-property. I have tried to reach out to involve them in the project, and would be happy to turn over the assets so that they can restore the server that was lost. 
+property. Permission was granted to re-publish them.
 
 This is an unofficial restoration, not affiliated with or endorsed by the
 original author. It is free, in the spirit of the original game, it will never
