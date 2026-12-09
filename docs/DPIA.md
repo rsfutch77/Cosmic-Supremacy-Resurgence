@@ -76,7 +76,7 @@ Stronger age assurance (ID checks, age estimation) was considered and not adopte
 3. [x] **A line telling players to keep their own details private** (TIP-7.2): on the community guidelines page, "Keep your own personal details, such as your real name, address, school or phone number, out of messages, names and coats of arms." (Robert, 8 December 2026; live with the v1.0 site deploy).
 4. [x] **Age at join.** The age floor is stated in the join notice and terms, and no age or confirmation is asked (Robert, 8 December 2026); the code's standards apply to everyone (section 7).
 5. [ ] **Consultation.** Ask beta players their age band, anonymously (TIP-1.1).
-6. [ ] **An under-13 player found later.** Write the procedure into the runbook: delete their data, take back the seat, and tell them why (COPPA-1).
+6. [x] **An under-13 player found later.** In the runbook, A player who is under 13: their data is deleted the same day and the civ name reset, and they are told their account is suspended, with the reason given if they ask (Robert, 8 December 2026). No command removes one empire on demand, so in a Ranked galaxy it stays, unplayed (COPPA-1).
 
 ## 9. Sign-off
 

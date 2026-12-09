@@ -197,7 +197,7 @@ ICO = {
 COPPA = {
     'COPPA-1': ('apply', None, [
         '[x] The game is for ages 13 and up (decided 8 October 2026), so it is not meant for children under 13. The reasoning is in `docs/DPIA.md`, section 3; the FTC\'s factors there are paraphrased, unverified against the rule\'s text.',
-        'Procedure when the operator learns a player is under 13 (actual knowledge): delete their data, reclaim the seat, and tell them why (DPIA decision 6).',
+        '[x] Procedure when the operator learns a player is under 13 (actual knowledge): delete their data the same day, reset the civ name, and tell them their account is suspended, with the reason given if they ask (`docs/Runbook.md`, A player who is under 13; Robert, 8 December 2026). The empire stays in a Ranked galaxy, unplayed.',
         'The FTC\'s list of personal information includes a persistent identifier (the sign-in identifier), and a screen name where it functions as online contact information (player names can be messaged in game).']),
     'COPPA-2': COND(UNDER13, ['The privacy page (PRIV-3) meets COPPA\'s content requirements.']),
     'COPPA-3': COND(UNDER13),

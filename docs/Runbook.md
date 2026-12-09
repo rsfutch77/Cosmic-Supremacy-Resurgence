@@ -117,3 +117,25 @@ Ask for these without saying which seat or civ the evidence should match. If the
 4. Tell the player to press Play. The old sign-in can no longer submit for that civ.
 
 The tool keeps the last move of each seat on the galaxy document under `seats_rebound`, which no player is served. Keep the player's evidence with the request, outside the repository.
+
+## Deleting a player's data
+
+When a player asks, after `data_request.py find` has shown what is held (Privacy_Checklist PRIV-4). The civ's name and messages are inside every other player's copy of past turns, so those stay as they are; the rest goes.
+
+1. Reset each seated civ's name: `python moderation_tool.py firebase://cs-resurgence/<id> rename <civ>`, in every galaxy `find` listed.
+2. Delete the sign-in in the Firebase console (Authentication, Users, the uid). The launcher can no longer renew its token; one already issued works for up to an hour.
+3. In the Firestore console, delete the uid's entry under `seats` on each galaxy document, its join request and answer, its launcher logs (`beta_logs`), its coat of arms owner record and uploads, its Fame and its penalty history (`beta_penalties`).
+4. Run `find` again and check it shows nothing but the past turns.
+
+Backups keep the deleted data until they expire, up to 98 days. Do not restore a galaxy or account from one to bring a deleted player back.
+
+## A player who is under 13
+
+The game is for ages 13 and up. When the operator learns that a player is under 13, from the player, a parent, another player or something the player wrote, act on it at once, without asking the child for more details:
+
+1. Find the player's uid and galaxies: `data_request.py find --code <player code>`, or from the civ with `seat_tool.py ... list`.
+2. Delete their data as in Deleting a player's data, above, the same day.
+3. Tell them, in the channel they used, or in the Facebook group by private message: "This account is suspended. Please contact the admin for more information." If they get in touch, explain that the game is for ages 13 and up and their data has been deleted.
+4. Keep only a line in the operator's private notes: the date, the galaxy and that the data was deleted. No name, uid or age.
+
+The empire stays in the galaxy, unplayed, under its reset name. A Sandbox galaxy takes it back once its abandonment count is reached; a Ranked galaxy keeps it.
