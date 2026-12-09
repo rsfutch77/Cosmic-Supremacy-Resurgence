@@ -27,7 +27,7 @@ Assessed: the game is not directed at children, but teenagers who like strategy 
 
 ## 4. Consultation (TIP-1.1)
 
-Not done yet. Planned: ask beta players in the Facebook group which age band they are in, anonymously, and what they would want to know about their data. Open, below.
+Deferred to a later milestone (Robert, 8 December 2026). Planned: an anonymous survey posted in the Facebook group, asking which age band a player is in, what they would want to know about their data, and whether the privacy page answers it (TIP-1.1, TIP-3.1). Open, below.
 
 ## 5. Necessity and proportionality
 
@@ -69,16 +69,30 @@ The standards of the code are applied to every player, whatever their age, inste
 
 Stronger age assurance (ID checks, age estimation) was considered and not adopted: it would collect more data than the game itself does, from every player, for a risk this assessment rates medium at most.
 
-## 8. Decisions and open items
+## 8. Transparency for children (TIP-3)
+
+Privacy information comes in three layers, from a line to the full record, so a player reads as much as they want (TIP-3.2):
+
+- **At the moment of use**, a sentence or two where the data is asked for (TIP-3.3): the name dialog says the name is what other players see; the log in and create account dialogs say what the email is used for and that other players never see it; Send Log says what the log holds, what is taken out, and that nothing is sent until the player presses Send; the join notice links to the privacy page before every join.
+- **The privacy page**, in short paragraphs with plain headings: what is kept, why, for how long, who sees it, and how to ask for a copy or deletion.
+- **The full record**, `docs/Data_Record.md`, for a reader who wants every field, store and period. It is in the public repository.
+
+Not done, and why:
+
+- **Videos, graphics or in-game pop-ups** (TIP-3.3). The game client is the original 2000s program, so no new screens can be added. The referee can put a note in a player's in-game news, which is kept for game events; the launcher's dialogs already carry a note at each point of use.
+- **A coat of arms upload** has no note at the moment of upload: the upload happens in the original client, which cannot show one. The guidelines page and the privacy page say each one is checked by hand before other players see it.
+- **Trials with different age groups** (TIP-3.1). Folded into the consultation (section 4): the survey asks players what they would want to know and whether the privacy page answers it. Its answers decide whether a simpler version of the page is needed. Deferred with the survey.
+
+## 9. Decisions and open items
 
 1. [x] **Turn analytics.** The relay sends a `turn_submitted` event for every player, on by default, with no choice (TIP-4.1, AADC-12). Kept (Robert, 8 December 2026): counting active players is part of running the service, the event carries no name, civ, email or address, and the uid in it is salted and hashed; the privacy page describes it. Legitimate interests, section 5.
 2. [x] **Messages from other players.** Every player in a galaxy can message every other, the default for children too (AADC-7). Kept (Robert, 8 December 2026): diplomacy is the game, messages are text only and limited, and blocking, reporting, removal and penalties apply (section 6).
 3. [x] **A line telling players to keep their own details private** (TIP-7.2): on the community guidelines page, "Keep your own personal details, such as your real name, address, school or phone number, out of messages, names and coats of arms." (Robert, 8 December 2026; live with the v1.0 site deploy).
 4. [x] **Age at join.** The age floor is stated in the join notice and terms, and no age or confirmation is asked (Robert, 8 December 2026); the code's standards apply to everyone (section 7).
-5. [ ] **Consultation.** Ask beta players their age band, anonymously (TIP-1.1).
+5. [ ] **Consultation.** Ask beta players their age band, anonymously (TIP-1.1). Deferred to a later milestone (Robert, 8 December 2026).
 6. [x] **An under-13 player found later.** In the runbook, A player who is under 13: their data is deleted the same day and the civ name reset, and they are told their account is suspended, with the reason given if they ask (Robert, 8 December 2026). No command removes one empire on demand, so in a Ranked galaxy it stays, unplayed (COPPA-1).
 7. [x] **No guests.** Every galaxy refuses guests: new ones from the start, galaxy-one and mini-sandbox at the v1.0 release (Robert, 8 December 2026). See section 5.
 
-## 9. Sign-off
+## 10. Sign-off
 
 Approved by the operator: Robert, 8 December 2026. Counsel's review: PRIV-8.

@@ -150,16 +150,16 @@ AADC = {
 }
 
 TIP = {
-    'TIP-1.1': KIDS(['Ask beta players about who plays (age bands), as part of the DPIA (DPIA decision 5).']),
+    'TIP-1.1': KIDS(['Ask beta players about who plays (age bands), as part of the DPIA: an anonymous survey in the Facebook group (DPIA decision 5). Deferred past v1.0 (Robert, 8 December 2026).']),
     'TIP-1.2': ('apply', None, ['[x] Documented: `docs/DPIA.md`, section 3 (8 December 2026). Not directed at children; teenagers who like strategy games will play it; under-13s possible but unlikely.']),
-    'TIP-1.3': ('apply', None, ['Review the assessment once the beta shows who is playing.']),
+    'TIP-1.3': ('apply', None, ['Review the assessment once the beta survey shows who is playing. Deferred past v1.0 with the survey.']),
     'TIP-1.4': NA('No randomised rewards or loot boxes.'),
     'TIP-2.1': KIDS(['[x] As AADC-3: no age is established; the code\'s standards apply to every player (`docs/DPIA.md`, section 7).']),
     'TIP-2.2': KIDS(['[x] Investigated: ID checks and age estimation were considered and not adopted, since they would collect more than the game does, from every player (`docs/DPIA.md`, section 7).']),
     'TIP-2.3': NA('No age question is asked at join (AADC-3), so there is no declaration to retry.'),
-    'TIP-3.1': KIDS([]),
-    'TIP-3.2': KIDS([]),
-    'TIP-3.3': KIDS([]),
+    'TIP-3.1': KIDS(['Folded into the beta survey (TIP-1.1): what players want to know about their data, and whether the privacy page answers it (`docs/DPIA.md`, section 8). Deferred past v1.0 (Robert, 8 December 2026).']),
+    'TIP-3.2': KIDS(['[x] Three layers, from a line to the full record: a note at each point of use, the privacy page, and `docs/Data_Record.md` (`docs/DPIA.md`, section 8, 8 December 2026).']),
+    'TIP-3.3': KIDS(['[x] Bite-sized notes where data is asked for: the name, account and Send Log dialogs and the join notice. Videos and in-game screens are not possible in the original client (`docs/DPIA.md`, section 8, 8 December 2026).']),
     'TIP-4.1': ('apply', None, ['[x] No marketing or recommendations.', '[x] The site sets no analytics cookie in the UK, EEA and Switzerland.', '[x] The relay\'s turn events stay on for every player, as part of running the service, with no name, civ or email and the uid salted and hashed, under legitimate interests (Robert, 8 December 2026; DPIA decision 1).']),
     'TIP-4.2': ('done', 'Four-hour turns are natural breaks, and progress is saved by the referee every turn.', []),
     'TIP-4.3': NA('No product placement, advertising or sponsorship.'),
