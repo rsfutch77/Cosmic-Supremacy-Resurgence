@@ -71,10 +71,10 @@ Stronger age assurance (ID checks, age estimation) was considered and not adopte
 
 ## 8. Decisions and open items
 
-1. [ ] **Turn analytics.** The relay sends a `turn_submitted` event for every player, on by default, with no choice (TIP-4.1, AADC-12). Keep it, make it something a player turns on, or turn it off.
-2. [ ] **Messages from other players.** Every player in a galaxy can message every other, the default for children too (AADC-7). Keep it, since diplomacy is the game and the measures above apply, or offer a setting.
-3. [ ] **A line telling players to keep their own details private** (TIP-7.2), in the join notice or the guidelines. The wording is the operator's to review.
-4. [ ] **Age at join.** State the age floor only, as now, or also ask for a 13+ confirmation at join (AADC-3).
+1. [x] **Turn analytics.** The relay sends a `turn_submitted` event for every player, on by default, with no choice (TIP-4.1, AADC-12). Kept (Robert, 8 December 2026): counting active players is part of running the service, the event carries no name, civ, email or address, and the uid in it is salted and hashed; the privacy page describes it. Legitimate interests, section 5.
+2. [x] **Messages from other players.** Every player in a galaxy can message every other, the default for children too (AADC-7). Kept (Robert, 8 December 2026): diplomacy is the game, messages are text only and limited, and blocking, reporting, removal and penalties apply (section 6).
+3. [x] **A line telling players to keep their own details private** (TIP-7.2): on the community guidelines page, "Keep your own personal details, such as your real name, address, school or phone number, out of messages, names and coats of arms." (Robert, 8 December 2026; live with the v1.0 site deploy).
+4. [x] **Age at join.** The age floor is stated in the join notice and terms, and no age or confirmation is asked (Robert, 8 December 2026); the code's standards apply to everyone (section 7).
 5. [ ] **Consultation.** Ask beta players their age band, anonymously (TIP-1.1).
 6. [ ] **An under-13 player found later.** Write the procedure into the runbook: delete their data, take back the seat, and tell them why (COPPA-1).
 
