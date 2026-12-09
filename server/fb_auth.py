@@ -89,6 +89,7 @@ MAX_ANSWER_BYTES = 1024 * 1024
 # only: any character counts, and no mix of kinds is asked for.
 PASSWORD_MIN = 8
 PASSWORD_RULES = f"At least {PASSWORD_MIN} characters."
+COMMON_PASSWORD = "That password is one of the most common. Choose another."
 
 # Identity Toolkit errors meaning the refresh token is dead and a new identity
 # is needed. Any other error is a failure of this attempt only.
@@ -187,7 +188,19 @@ def check_credentials(email: str, password: str, new: bool = False):
         missing = password_missing(password)
         if missing:
             raise AuthError("WEAK_PASSWORD", "Your password needs " + missing + ".")
+        if password_common(password):
+            raise AuthError("WEAK_PASSWORD", COMMON_PASSWORD)
     return email, password
+
+
+def password_common(password: str) -> bool:
+    """Whether `password` is a common one, or only a word about this game
+    with digits or symbols around it. Case is ignored."""
+    import common_passwords
+    low = password.lower()
+    letters = "".join(c for c in low if c.isalpha())
+    return low in common_passwords.COMMON or \
+        letters in common_passwords.GAME_WORDS
 
 
 def password_missing(password: str) -> str:

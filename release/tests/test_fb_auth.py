@@ -313,6 +313,15 @@ check("and it says what is missing",
       "Your password needs at least 8 characters.")
 check("a long password needs no mix of upper case, lower case or digits",
       fb_auth.password_missing("correct horse battery"), "")
+check("a common password is refused before anything is sent",
+      refused(two.create_account, "bo@example.com", "Password1")[1:],
+      ("That password is one of the most common. Choose another.",))
+check("in any case", fb_auth.password_common("IloveYou"), True)
+check("and so is the game's name with digits around it",
+      [fb_auth.password_common(p) for p in ("Resurgence2026!", "cosmic12345")],
+      [True, True])
+check("a game word inside a longer phrase is allowed",
+      fb_auth.password_common("cosmic dragonfly"), False)
 check("and any character counts toward the length",
       fb_auth.password_missing("éééé ééé"), "")
 check("logging in does not apply the rules to an old password",

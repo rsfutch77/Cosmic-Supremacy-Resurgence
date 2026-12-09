@@ -44,7 +44,7 @@ Each item in the record is needed for the purpose beside it, and nothing is coll
 The bases are listed in `docs/Data_Record.md`. Legitimate interests is relied on for security, moderation, logs, backups and analytics:
 
 - **Purpose.** Keeping the galaxies running, fair and safe, fixing faults, and knowing how many people play.
-- **Necessity.** Each uses the least data that does the job: logs on request and redacted; request logs kept by Google's default; analytics with no name, civ or email, and the uid salted and hashed.
+- **Necessity.** Each uses the least data that does the job: logs on request and redacted; request logs kept by Google's default; analytics with no name, civ or email, and the uid hashed with a secret key.
 - **Balance.** A player would expect a game server to keep moderation records and fault logs. Analytics is the item a child would least expect; it carries nothing that names them. See the open decision on it below.
 
 Whether contract can be the basis for a player aged 13 to 17 depends on the law where the player is: unverified, for counsel.
@@ -85,7 +85,7 @@ Not done, and why:
 
 ## 9. Decisions and open items
 
-1. [x] **Turn analytics.** The relay sends a `turn_submitted` event for every player, on by default, with no choice (TIP-4.1, AADC-12). Kept (Robert, 8 December 2026): counting active players is part of running the service, the event carries no name, civ, email or address, and the uid in it is salted and hashed; the privacy page describes it. Legitimate interests, section 5.
+1. [x] **Turn analytics.** The relay sends a `turn_submitted` event for every player, on by default, with no choice (TIP-4.1, AADC-12). Kept (Robert, 8 December 2026): counting active players is part of running the service, the event carries no name, civ, email or address, and the uid in it is hashed with a secret key; the privacy page describes it. Legitimate interests, section 5.
 2. [x] **Messages from other players.** Every player in a galaxy can message every other, the default for children too (AADC-7). Kept (Robert, 8 December 2026): diplomacy is the game, messages are text only and limited, and blocking, reporting, removal and penalties apply (section 6).
 3. [x] **A line telling players to keep their own details private** (TIP-7.2): on the community guidelines page, "Keep your own personal details, such as your real name, address, school or phone number, out of messages, names and coats of arms." (Robert, 8 December 2026; live with the v1.0 site deploy).
 4. [x] **Age at join.** The age floor is stated in the join notice and terms, and no age or confirmation is asked (Robert, 8 December 2026); the code's standards apply to everyone (section 7).

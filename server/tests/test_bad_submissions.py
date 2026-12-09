@@ -30,6 +30,7 @@ import save_parser as sp
 import merge_orders as mo
 import player_turn
 import referee
+import turn_store
 from turn_store import TurnStore
 
 GALAXY = os.path.join(ROOT, 'server', 'galaxy_demo')
@@ -223,6 +224,60 @@ def test_resolve(served, good, neighbor, old, other):
               (['DemoPlayer', 'Neighbor'], ['BadGuy']))
 
 
+def test_held(served, good, neighbor):
+    import submission_tool as st
+    print('an admin holds one submission out of the turn')
+    store = fresh_store(served)
+    store.submit('DemoPlayer', TURN, good)
+    store.submit('Neighbor', TURN, neighbor)
+    for label, call in (('a civ off the roster', ('Nobody',)),
+                        ('a civ that has not submitted', ('BadGuy',))):
+        try:
+            st.hold(store, *call)
+            got = None
+        except st.SubmissionRefused as exc:
+            got = str(exc)
+        check(f'holding {label} is refused', got is not None)
+    check('a hold names the civ', st.hold(store, 'Neighbor'), ['Neighbor'])
+    check('and is kept where no player is served it',
+          turn_store.HELD_KEY in turn_store.REFEREE_ONLY_KEYS)
+    check('a second hold on it is refused',
+          _raises(st.hold, store, 'Neighbor'))
+    check('release takes it back', st.release(store, 'Neighbor'), [])
+    st.hold(store, 'Neighbor')
+    path = os.path.join(tempfile.mkdtemp(prefix='held_'), 'n.b64')
+    check('save writes the held submission to disk',
+          st.save(store, 'Neighbor', path), len(neighbor))
+
+    new_turn = close_turn(store)
+    published = store.turn_blob(new_turn)
+    demo = mo.civ_by_name(served, 'DemoPlayer')['oid']
+    check('the turn closes', new_turn, TURN + 1)
+    check("with the other player's orders in it",
+          mo.research_of(published, demo), mo.research_of(good, demo))
+    check("and without the held one's",
+          mo.planet_index(published)[138][3][1] == b'Border Post', False)
+    check('the held player is told', said(store.note('Neighbor', TURN),
+                                          'DROPPED by an admin'))
+    check('nobody else is', said(store.note('DemoPlayer', TURN),
+                                 'DROPPED'), False)
+    rec = store.archive_record(TURN)
+    check('the archive records it as dropped',
+          rec.get('dropped', {}).get('Neighbor'), referee.HELD_NOTE)
+    check('the submission is kept', store.submission('Neighbor', TURN)
+          is not None)
+    check('and a hold on a closed turn holds nothing on the next',
+          st.held(store), (TURN + 1, []))
+
+
+def _raises(fn, *args):
+    try:
+        fn(*args)
+    except Exception:                                           # noqa: BLE001
+        return True
+    return False
+
+
 def test_save_path_still_first(served, good):
     """A referee that cannot save changes nothing, drop notes included.
 
@@ -262,6 +317,7 @@ def main():
     test_screen(served, good, neighbor, old, other)
     test_merge_guard(served, good, neighbor)
     test_resolve(served, good, neighbor, old, other)
+    test_held(served, good, neighbor)
     test_save_path_still_first(served, good)
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')

@@ -26,7 +26,7 @@ Read from the code and the live project on 8 December 2026. `data_request.py fin
 | Launcher logs a player sends (*per player*) | Firestore `beta_logs` | To fix problems | 14 days (`LOG_KEEP_DAYS`, TTL policy active) | The operator |
 | How many logs each uid sent today | Firestore `beta_log_quota` | To limit uploads | 2 days (`LOG_QUOTA_KEEP_DAYS`, TTL policy active) | The operator |
 | IP address, time and path of each request | Cloud Logging, `_Default` bucket (the relay's request logs) | Google records it; the operator reads it when something fails | 30 days | The operator; Google |
-| A `turn_submitted` event: the turn number and a salted hash of the uid | Google Analytics, sent by the relay | To count active players | Event data 2 months; the hashed id 14 months after the player's last turn (Analytics data retention, read 8 December 2026) | The operator; Google |
+| A `turn_submitted` event: the turn number and a keyed hash of the uid (the key is in the relay's environment) | Google Analytics, sent by the relay | To count active players | Event data 2 months; the hashed id 14 months after the player's last turn (Analytics data retention, read 8 December 2026) | The operator; Google |
 
 ## Held by the website
 

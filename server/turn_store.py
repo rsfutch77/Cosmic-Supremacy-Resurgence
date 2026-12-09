@@ -130,9 +130,14 @@ END_NOTICE_KEY = 'end_vote_notice'
 # `moderation_tool.py`, read by the referee (`moderation.py`), never served.
 MODERATION_KEY = 'moderation'
 
+# Submissions an admin holds out of a turn, as `{"<turn>": [civ, ...]}`, for a
+# turn the referee cannot process with them. Written by `submission_tool.py`,
+# read by the referee, never served.
+HELD_KEY = 'held_submissions'
+
 # State fields only the referee reads.
 REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY, MODERATION_KEY,
-                     MUTED_KEY)
+                     MUTED_KEY, HELD_KEY)
 
 # What kind of galaxy this is. A Sandbox never ends, earns no Fame, and is the
 # only kind that takes back a seat its player stopped using. Absent is
@@ -441,6 +446,12 @@ def muted_of(state, turn: int) -> set:
     return {civ for civ, last in raw.items()
             if isinstance(last, int) and not isinstance(last, bool)
             and turn <= last}
+
+
+def held_civs(state, turn: int) -> list:
+    """The civs whose submissions an admin holds out of `turn`."""
+    held = (state or {}).get(HELD_KEY) or {}
+    return list(held.get(str(int(turn))) or [])
 
 
 def message_blocks(state, turn: int) -> dict:

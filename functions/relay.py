@@ -72,6 +72,7 @@ reclaim leaves the uid's entry in place, so a write from it is refused as
 reclaimed. A read never takes a seat.
 """
 import base64
+import contextvars
 import datetime
 import json
 import os
@@ -180,9 +181,10 @@ def _now() -> float:
 class Refused(Exception):
     """A refusal with a status code, so every one of them reads the same."""
 
-    def __init__(self, code, why):
+    def __init__(self, code, why, detail=''):
         super().__init__(why)
         self.code = code
+        self.detail = detail        # logged, never sent to the caller
 
 
 def project() -> str:
@@ -241,6 +243,7 @@ def verify_claims(token: str, revoked: bool = False) -> dict:
         uid = claims.get('user_id') or claims.get('sub')
         if not uid:
             raise Refused(401, 'this token names no user')
+        _CALLER.set(str(uid)[:8])
         return dict(claims, uid=uid)
     try:
         import firebase_admin
@@ -254,10 +257,12 @@ def verify_claims(token: str, revoked: bool = False) -> dict:
         except ValueError:
             _APP = firebase_admin.initialize_app(options={'projectId': name})
     try:
-        return auth.verify_id_token(token, app=_APP, check_revoked=revoked)
+        claims = auth.verify_id_token(token, app=_APP, check_revoked=revoked)
     except Exception as exc:                                    # noqa: BLE001
-        _log('token refused', reason=type(exc).__name__)
-        raise Refused(401, 'this token was refused')
+        raise Refused(401, 'this token was refused',
+                      detail=type(exc).__name__)
+    _CALLER.set(str(claims.get('uid') or '')[:8])
+    return claims
 
 
 def provider_of(claims: dict) -> str:
@@ -1572,18 +1577,28 @@ def handle(method: str, path: str, headers: dict = None, body: bytes = b''):
     Framework free: `main.py` adapts a Cloud Functions request to this, and
     the relay's tests call it directly.
     """
+    _CALLER.set('')
     try:
         return _route(method, path, headers or {}, body or b'')
     except Refused as exc:
-        if exc.code >= 500:
+        if exc.code not in QUIET:
             _log('refused', status=exc.code, method=method, path=path,
-                 reason=str(exc))
+                 caller=_CALLER.get(), reason=str(exc),
+                 **({'detail': exc.detail} if exc.detail else {}))
         return _json({'error': str(exc)}, exc.code)
     except Exception as exc:                                    # noqa: BLE001
         ref = secrets.token_hex(4)
-        _log('failed', status=500, method=method, path=path, ref=ref,
+        _log('failed', status=500, method=method, path=path,
+             caller=_CALLER.get(), ref=ref,
              reason=f'{type(exc).__name__}: {exc}')
         return _json({'error': UNEXPECTED.format(ref=ref)}, 500)
+
+
+# The player code of the caller a request's token named, for its log line.
+_CALLER = contextvars.ContextVar('caller', default='')
+
+# Refusals not logged: a 404 is how the launcher learns a turn is not out yet.
+QUIET = (404,)
 
 
 UNEXPECTED = 'the relay hit an unexpected error (ref {ref})'

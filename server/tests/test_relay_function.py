@@ -795,6 +795,34 @@ def run_hardening(galaxy, token_a):
     check('and carries a reference',
           error.startswith(relay.UNEXPECTED.split('{')[0]), True)
 
+    import contextlib
+    import io
+
+    def logged(*request):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = relay.handle(*request)[0]
+        return code, [json.loads(line) for line in err.getvalue().splitlines()
+                      if line.startswith('{')]
+
+    code, lines = logged('POST', f'/{galaxy}/submission/{TURN - 1}/DemoPlayer',
+                         headers, b'x')
+    check('a refusal writes one log line',
+          (code, [(r['message'], r['status']) for r in lines]),
+          (code, [('refused', code)]))
+    check('naming the caller by player code, the route and the reason',
+          (lines[0]['caller'], lines[0]['path'].startswith(f'/{galaxy}/'),
+           bool(lines[0]['reason'])),
+          (lines[0]['caller'], True, True))
+    check('the player code is eight characters', len(lines[0]['caller']), 8)
+    check('and the line holds no token', token_a in json.dumps(lines), False)
+    code, lines = logged('GET', f'/{galaxy}/state',
+                         {'Authorization': 'Bearer not-a-token'}, b'')
+    check('a refused token is logged with no caller', (code, lines[0]['caller']),
+          (401, ''))
+    code, lines = logged('GET', f'/{galaxy}/turn/{TURN + 50}', headers, b'')
+    check('a turn not out yet (404) is not logged', (code, lines), (404, []))
+
     saved = os.environ['CS_RELAY_PROJECT']
     os.environ['CS_RELAY_PROJECT'] = 'cs-resurgence'
     try:

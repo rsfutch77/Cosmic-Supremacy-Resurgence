@@ -36,6 +36,17 @@ The relay and the galaxies are in Firebase, so players keep sending turns while 
 
 The standby runs the bundle that `standby_vm.py prepare` uploaded last, so run `prepare` after every restage, and before travelling.
 
+### A turn that will not process
+
+The `referee-repeat` email names the galaxy and the failure. The referee keeps retrying, up to every 5 minutes, and the galaxy waits.
+
+1. Read the failure on the operator page and in `C:\CSReferee\out`. A failure in Firebase or the sandbox is not a player's turn; fix that instead.
+2. `python submission_tool.py firebase://cs-resurgence/<id> list` names who submitted. If the failure names a civ, start with that civ.
+3. Keep its submission for the developer: `save <civ> <civ>.b64`.
+4. `hold <civ>`. The referee leaves that submission out on its next try; the player's empire stands still for the turn, and their note says an admin dropped it. Nothing is deleted.
+5. If the next try still fails, `release <civ>` and hold the next one. More than two holds means the cause is not a submission; close the galaxy with a reason (Closing a galaxy) and ask the developer.
+6. Tell the held player in the Facebook group, and send the saved file to the developer.
+
 ## Starting a galaxy
 
 1. Start a new Single Player game on the Resurgence client and save it at once. The save is a `.b64` file in the data directory's `saves\` folder (`docs/DEVELOPMENT.md`, What it keeps); copy the newest one as `fresh.b64`.
@@ -80,6 +91,8 @@ From a clean checkout of the release tag, with the server venv:
 1. `python functions\deploy.py --check` shows the command and refuses a config that could replace the website.
 2. `python functions\deploy.py` starts the emulators, runs every relay and store suite against them (`functions/predeploy_tests.py`, a few minutes), and deploys only if all pass.
 3. Done when `gcloud run revisions list --service relay --region us-west1 --project cs-resurgence` shows a new revision serving all traffic and the relay log shows signed-in requests answered 200.
+
+The relay's turn analytics needs three environment variables on the `relay` service: `CS_GA_MEASUREMENT_ID`, `CS_GA_API_SECRET` and `CS_GA_ID_KEY`, the key the player id is hashed with. With any one missing the relay sends no analytics and players are not affected. Changing the key makes Analytics count every player as new.
 
 `--skip-tests` deploys without the suites. Use it only when the relay is already down and the fix cannot wait, and say so in the incident review. The release steps in `docs/DEVELOPMENT.md` (step 11) cover building `functions\venv` when Firebase reports "An unexpected error".
 

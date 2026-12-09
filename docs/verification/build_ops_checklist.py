@@ -160,7 +160,7 @@ TIP = {
     'TIP-3.1': KIDS(['Folded into the beta survey (TIP-1.1): what players want to know about their data, and whether the privacy page answers it (`docs/DPIA.md`, section 8). Deferred past v1.0 (Robert, 8 December 2026).']),
     'TIP-3.2': KIDS(['[x] Three layers, from a line to the full record: a note at each point of use, the privacy page, and `docs/Data_Record.md` (`docs/DPIA.md`, section 8, 8 December 2026).']),
     'TIP-3.3': KIDS(['[x] Bite-sized notes where data is asked for: the name, account and Send Log dialogs and the join notice. Videos and in-game screens are not possible in the original client (`docs/DPIA.md`, section 8, 8 December 2026).']),
-    'TIP-4.1': ('apply', None, ['[x] No marketing or recommendations.', '[x] The site sets no analytics cookie in the UK, EEA and Switzerland.', '[x] The relay\'s turn events stay on for every player, as part of running the service, with no name, civ or email and the uid salted and hashed, under legitimate interests (Robert, 8 December 2026; DPIA decision 1).']),
+    'TIP-4.1': ('apply', None, ['[x] No marketing or recommendations.', '[x] The site sets no analytics cookie in the UK, EEA and Switzerland.', '[x] The relay\'s turn events stay on for every player, as part of running the service, with no name, civ or email and the uid hashed with a secret key, under legitimate interests (Robert, 8 December 2026; DPIA decision 1).']),
     'TIP-4.2': ('done', 'Four-hour turns are natural breaks, and progress is saved by the referee every turn.', []),
     'TIP-4.3': NA('No product placement, advertising or sponsorship.'),
     'TIP-5.1': NA('No parental controls.'),
