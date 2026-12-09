@@ -332,7 +332,7 @@ PRIV = [
     ('PRIV-9', 'The rights holder\'s permission for the revival is recorded, along with what it covers (the client, the art, the manual, the name).',
      'This project; no checklist covers reviving an abandoned game',
      ['[x] What it covers is recorded in the private marketing plan, under Permission, 19 November 2026: the rights are his alone, and it covers all original files, the client and galaxy files included, and the art. The name and a store listing are not covered yet.',
-      'Keep his original message as received, with its headers, and a copy off the operator\'s PC.',
+      '[x] His original message is kept as received, with its headers, and a copy is off the operator\'s PC (Robert, 9 December 2026).',
       '[x] The README says "Permission was granted to re-publish them", and nothing more (Robert, 9 December 2026). The site keeps its unofficial wording.']),
 ]
 
