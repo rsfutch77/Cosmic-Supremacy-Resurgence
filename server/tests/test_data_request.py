@@ -108,6 +108,13 @@ def test_project():
     firebase_store.arms_collection(fs, prefix).document('7').set(
         {'id': 7, 'uid': uid, 'galaxy': 'galaxyone', 'civ': 'Duke',
          'status': 'pending', 'png': b'x', 'uploaded_at': time.time()})
+    firebase_store.fame_doc(fs, prefix, uid).set(
+        {'total': 30, 'galaxies': {'galaxyone': 30}})
+    fs.collection(prefix + '_penalties').document(uid).set(
+        {'entries': [{'galaxy': 'galaxyone', 'civ': 'Duke',
+                      'kind': 'warning', 'reason': 'insults'}]})
+    fs.collection(prefix + '_penalties').document(stranger).set(
+        {'entries': [{'kind': 'warning', 'reason': 'other'}]})
 
     answer = data_request.find(store, code=uid[:8])
     check('the code finds one uid', [a['uid'] for a in answer['uids']], [uid])
@@ -124,6 +131,9 @@ def test_project():
                                   'civ': 'Duke', 'status': 'pending',
                                   'uploaded_at': a['arms']['uploads'][0]
                                   .get('uploaded_at')}])
+    check('its Fame', a['fame'], {'total': 30, 'galaxies': {'galaxyone': 30}})
+    check("its penalties and not the stranger's",
+          [r['reason'] for r in a['penalties']], ['insults'])
     check('the stranger is nowhere in it', stranger in json.dumps(
         answer, default=str), False)
     by_uid = data_request.find(store, uid=uid)

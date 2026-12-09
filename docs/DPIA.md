@@ -1,0 +1,83 @@
+# Data protection impact assessment
+
+The assessment the ICO Children's code asks for (Privacy_Checklist AADC-1, AADC-2, TIP-1.1 to TIP-1.3), with the age assurance (AADC-3, TIP-2.1, TIP-2.2) and the legitimate interests test (ICO-C-8). Its steps follow the ICO's DPIA template: the need, the processing, consultation, necessity, risks, measures and sign-off. Checked against the template's own text: unverified.
+
+**Not legal advice.** This records what the project does and what it decided. Whether that meets the law is for counsel (PRIV-6, PRIV-8).
+
+Drafted 8 December 2026 from `docs/Data_Record.md`. Review it when a release changes what is collected or who can contact whom, and once the beta shows who is playing (TIP-1.3).
+
+## 1. Why an assessment
+
+The game is for players aged 13 and up (PRIV-1). Under the Children's code a player aged 13 to 17 is a child, and players can message each other, so the code's standards apply and a DPIA is expected (AADC-2).
+
+## 2. The processing
+
+What is held, where, why, for how long and who sees it: `docs/Data_Record.md`. In short:
+
+- **Nature.** A sign-in id for every player; an email only for a player who makes an account or logs in with Google; the player's chosen name and civ name; the game state, including messages between players; orders for the last 18 turns; coats of arms; Fame; join requests; moderation records; launcher logs only when the player sends one; request logs with IP addresses, kept by Google for 30 days.
+- **Scope.** Galaxies hold a few to a few dozen players each; the target is hundreds of players in all (OPS-7). No age, location, payment or contact list is collected.
+- **Context.** A volunteer, non-commercial revival of a 2000s game, run by one operator, reached through the original game's Facebook group. No advertising, no purchases, no profiling for marketing.
+- **Purposes.** Running the galaxies the player joined; keeping them fair and safe (moderation, penalties); fixing problems (logs); counting visits and active players (analytics).
+
+## 3. The game's appeal to children (TIP-1.2)
+
+A 4X space strategy game from the early 2000s: empire management, research and fleets, text diplomacy, four-hour turns that run for months. Its art is sci-fi interface and 3D galaxy views, without cartoon characters, and its manual is long and technical. No age data exists for the original players or for the beta.
+
+Assessed: the game is not directed at children, but teenagers who like strategy games will play it. Children under 13 are possible but unlikely, given the subject and pace. The COPPA-1 reasoning (directed to children under 13 or not) rests on this section; the factors the FTC weighs (subject matter, visual content, characters, audience evidence and others, as paraphrased in the Privacy checklist) were read from the checklist, not the rule's text: unverified.
+
+## 4. Consultation (TIP-1.1)
+
+Not done yet. Planned: ask beta players in the Facebook group which age band they are in, anonymously, and what they would want to know about their data. Open, below.
+
+## 5. Necessity and proportionality
+
+Each item in the record is needed for the purpose beside it, and nothing is collected that the game does not use (AADC-8):
+
+- A guest can play without an email; an account is optional.
+- Names shown to other players are civ names the player chose; no sign-in id, email or IP address is shown to another player (Multiplayer M15).
+- Logs leave the PC only when the player presses Send, after the launcher shows what they hold, with the Windows user name and email taken out.
+- Orders are kept 18 turns; logs 14 days; request logs 30 days. The rest is kept until the player asks for deletion, which the privacy page says (PRIV-5).
+- Data is shared only with Google, as the hosting provider and processor (AADC-9); the operator's own analytics go to Google Analytics.
+
+### Lawful bases and the legitimate interests test (ICO-C-3, ICO-C-8)
+
+The bases are listed in `docs/Data_Record.md`. Legitimate interests is relied on for security, moderation, logs, backups and analytics:
+
+- **Purpose.** Keeping the galaxies running, fair and safe, fixing faults, and knowing how many people play.
+- **Necessity.** Each uses the least data that does the job: logs on request and redacted; request logs kept by Google's default; analytics with no name, civ or email, and the uid salted and hashed.
+- **Balance.** A player would expect a game server to keep moderation records and fault logs. Analytics is the item a child would least expect; it carries nothing that names them. See the open decision on it below.
+
+Whether contract can be the basis for a player aged 13 to 17 depends on the law where the player is: unverified, for counsel.
+
+## 6. Risks and measures
+
+Likelihood and severity are the operator's judgment, low, medium or high.
+
+| Risk to a child | Likelihood | Severity | Measures in place | Left |
+|---|---|---|---|---|
+| An adult contacts a child through in-game messages | Medium | High | Text only, limited in length and characters (M18); no images, voice, friend lists or profiles; only civ names are shown (M15); blocking on request (M17); reporting with an answer to every report (M20); messages and names can be removed (M22); penalties up to closing the account (M21) | Any player in a galaxy can message any other by default (decision 2) |
+| A child is shown harmful content in messages, civ names or coats of arms | Medium | Medium | Community guidelines (M19); coats of arms are checked by the operator before anyone sees them; removal and penalties after a report | Messages and names are not checked before delivery |
+| A child gives away their own personal details in messages | Medium | Medium | Guidelines forbid sharing or asking for another player's details | No prompt tells a player to keep their own details private (decision 3) |
+| Play that harms wellbeing: compulsion, missing out | Low | Medium | Four-hour turns, no streaks, daily rewards, offers or purchases (AADC-5, TIP-4.2) | |
+| Data a child would not expect is collected | Low | Low | Analytics carries no name, civ, email or address; the site sets no analytics cookie in the UK, EEA and Switzerland | The relay's turn events are on for every player (decision 1) |
+| A breach exposes email addresses or messages | Low | Medium | Firebase security rules deny players any direct read or write, except the public galaxy listing (`server/beta_firestore.rules`, `server/beta_storage.rules`), so the relay is the only way in; administrator credentials held by the operator alone; the security checklist (ICO-S-1) | |
+| A child under 13 joins | Low | Medium | The age floor is stated in the join notice and the terms | No age is asked (decision 4); a procedure for an under-13 player found later (COPPA-1, open) |
+
+## 7. Age assurance (AADC-3, TIP-2.1, TIP-2.2)
+
+The standards of the code are applied to every player, whatever their age, instead of establishing ages: high-privacy defaults for everyone, the same contact protections for everyone. Standard 3 offers this in place of age assurance ("or apply the standards in this code to all your users instead", as the Privacy checklist reproduces it). No age is collected, so the processing of an age question is avoided as well.
+
+Stronger age assurance (ID checks, age estimation) was considered and not adopted: it would collect more data than the game itself does, from every player, for a risk this assessment rates medium at most.
+
+## 8. Decisions and open items
+
+1. [ ] **Turn analytics.** The relay sends a `turn_submitted` event for every player, on by default, with no choice (TIP-4.1, AADC-12). Keep it, make it something a player turns on, or turn it off.
+2. [ ] **Messages from other players.** Every player in a galaxy can message every other, the default for children too (AADC-7). Keep it, since diplomacy is the game and the measures above apply, or offer a setting.
+3. [ ] **A line telling players to keep their own details private** (TIP-7.2), in the join notice or the guidelines. The wording is the operator's to review.
+4. [ ] **Age at join.** State the age floor only, as now, or also ask for a 13+ confirmation at join (AADC-3).
+5. [ ] **Consultation.** Ask beta players their age band, anonymously (TIP-1.1).
+6. [ ] **An under-13 player found later.** Write the procedure into the runbook: delete their data, take back the seat, and tell them why (COPPA-1).
+
+## 9. Sign-off
+
+Approved by the operator: not yet. Counsel's review: PRIV-8.

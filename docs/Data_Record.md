@@ -20,6 +20,7 @@ Read from the code and the live project on 8 December 2026. `data_request.py fin
 | The referee's notes to a player (*per player*) | Firestore `notes` | To tell a player which orders were refused | As the submissions | The player; the operator |
 | Join requests and their answers (*per player*) | Firestore `joins`, `joins_done` | To seat a player | No expiry | The operator |
 | Warnings, mutes, blocks, removed content | Firestore, the galaxy's state fields | Moderation (`docs/Runbook.md`) | As the galaxy; no expiry | The operator |
+| Penalty history: each penalty's galaxy, civ, kind and reason (*per player*) | Firestore `beta_penalties`, keyed by uid (`penalty_tool.py`) | So a player's history follows them across galaxies | Until the player asks for deletion; no expiry | The operator; never served |
 | Coats of arms: the uploaded picture, the owner record (*per player*) | Firestore `beta_arms`, `beta_arms_owners` | The player's emblem in a galaxy | No expiry | Approved ones, the players in that galaxy; all, the operator |
 | Fame: totals per account (*per player*) | Firestore `beta_fame` | Ranking across galaxies | No expiry | Players, as the game shows it; the operator |
 | Launcher logs a player sends (*per player*) | Firestore `beta_logs` | To fix problems | 14 days (`LOG_KEEP_DAYS`, TTL policy active) | The operator |
@@ -68,6 +69,21 @@ The game client writes its settings to `HKCU\Software\CosmicSupremacy`.
 | The referee's log: player and civ names, turn numbers, refusals | `C:\CSReferee\out`, `referee_worker.log` | 5 files of 4 MB, rotated |
 | Working copies of turns while a tick runs | the worker's work directory | Overwritten each tick |
 | The nightly backup | `C:\CSBackup` | 14 days |
+
+## Lawful bases
+
+The basis the project relies on for each use (ICO-C-3), under UK GDPR Article 6(1). Consent is not relied on (ICO-C-4). Unverified: checked against the ICO's lawful-basis guidance and with counsel (PRIV-8), and whether contract holds for a player aged 13 to 17 (`docs/DPIA.md`, section 5).
+
+| Use | Basis |
+|---|---|
+| Sign-in, seats, names, messages, orders, notes, join requests, coats of arms, Fame: running the galaxy the player asked to join | Contract, (b) |
+| Account email: logging in and account emails, for a player who chose an account | Contract, (b) |
+| Moderation records and penalty history | Legitimate interests, (f): keeping galaxies fair and safe |
+| Launcher logs the player sends | Legitimate interests, (f): fixing faults the player reports |
+| Request logs with IP addresses, backups | Legitimate interests, (f): security and recovery |
+| Site analytics and the relay's turn events | Legitimate interests, (f): knowing how many people visit and play |
+
+The legitimate interests test for each is in `docs/DPIA.md`, section 5 (ICO-C-8).
 
 ## Outside the project
 

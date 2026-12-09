@@ -24,6 +24,7 @@ What `find` reads, per uid the code matches:
   * the launcher logs it sent, by id and arrival time
   * its coats of arms: the owner record and each upload's galaxy, civ and
     status
+  * its Fame, and the penalties the operator recorded against it
 
 A seated civ's name and messages are also inside every turn, view and archive
 record of its galaxy, in every player's copy. `find` names those civs and the
@@ -46,6 +47,7 @@ for _d in (SERVER, HERE):
 
 import firebase_store                                           # noqa: E402
 import log_tool                                                 # noqa: E402
+import penalty_tool                                             # noqa: E402
 import seat_tool                                                # noqa: E402
 
 # A code is the start of a uid: letters and digits, case-sensitive.
@@ -149,7 +151,8 @@ def about(store, uid: str, docs: dict, logs: list) -> dict:
     out = {'uid': uid,
            'auth': ({k: auth[k] for k in AUTH_FIELDS if k in auth}
                     if auth else None),
-           'galaxies': [], 'logs': [], 'arms': None}
+           'galaxies': [], 'logs': [], 'arms': None, 'fame': None,
+           'penalties': []}
     for gid, doc in sorted(docs.items()):
         found = mentions(doc, uid)
         ref = store.fs.collection(store.prefix).document(gid)
@@ -180,6 +183,12 @@ def about(store, uid: str, docs: dict, logs: list) -> dict:
             uploads.append({'id': i, **(snap.to_dict() or {})}
                            if snap.exists else {'id': i, 'missing': True})
         out['arms'] = {'owner': rec, 'uploads': uploads}
+    fame = firebase_store.fame_doc(store.fs, store.prefix, uid).get()
+    if fame.exists:
+        out['fame'] = fame.to_dict() or {}
+    held = penalty_tool.penalty_doc(store, uid).get()
+    if held.exists:
+        out['penalties'] = list((held.to_dict() or {}).get('entries') or [])
     return out
 
 
@@ -225,6 +234,12 @@ def report(answer: dict, out) -> None:
             print(f'  coats of arms: {len(a["arms"]["uploads"])}', file=out)
             for up in a['arms']['uploads']:
                 print(f'    {json.dumps(up, default=str)}', file=out)
+        if a.get('fame'):
+            print(f'  fame: {json.dumps(a["fame"], default=str)}', file=out)
+        if a.get('penalties'):
+            print(f'  penalties: {len(a["penalties"])}', file=out)
+            for rec in a['penalties']:
+                print(f'    {json.dumps(rec, default=str)}', file=out)
 
 
 def main(argv=None, out=None) -> int:
