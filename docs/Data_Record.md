@@ -75,8 +75,8 @@ Requests for data or deletion arrive as private messages to an admin of the Cosm
 
 ## Open
 
-- [ ] The privacy page says a sent log is deleted after 14 days; weekly Firestore backups keep it up to 98. Say so on the page, or leave the logs out of the backups.
-- [ ] The privacy page does not mention coats of arms or Fame.
-- [ ] No expiry for accounts, seats, join records, coats of arms, Fame, closed galaxies or `rewound/`: decide a period for each (PRIV-5).
+- [x] The privacy page says a sent log is deleted after 14 days and that backups hold a copy of anything deleted for up to 98 (Robert, 8 December 2026).
+- [x] The privacy page names coats of arms and Fame.
+- [x] Accounts, seats, join requests, coats of arms and Fame are kept until the player asks for deletion; a galaxy's turns, `rewound/` included, as long as the galaxy. No inactivity expiry (Robert, 8 December 2026).
 - [ ] Which profile fields Firebase keeps for a Google login: check one account in the console.
 - [ ] Google Analytics' data retention setting: check it reads two months.
