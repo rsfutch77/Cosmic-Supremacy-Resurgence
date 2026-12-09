@@ -67,7 +67,7 @@ GOOGLE_CLIENT_ID = ("520820100135-tu8j8tlke98jruudr2n7st0nb2c0028h"
                     ".apps.googleusercontent.com")
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-GOOGLE_SCOPES = "openid email profile"
+GOOGLE_SCOPES = "openid email"   # no profile: the game never uses the Google name or photo
 GOOGLE_WAIT = 300.0     # seconds the browser has to come back
 
 # signInWithIdp refusals meaning the Google login belongs to an account

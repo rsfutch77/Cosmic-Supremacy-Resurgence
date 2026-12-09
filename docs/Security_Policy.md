@@ -2,7 +2,7 @@
 
 How the project protects the data in `docs/Data_Record.md` (Privacy_Checklist ICO-S-1 to ICO-S-4). The detailed assessment is the Security checklist, kept private because it maps the attack surface.
 
-Reviewed at each release, with the checklists (REL-5), and when the data held changes. Approved by the operator: not yet.
+Reviewed at each release, with the checklists (REL-5), and when the data held changes. Approved by the operator: Robert, 8 December 2026.
 
 ## Who is responsible
 

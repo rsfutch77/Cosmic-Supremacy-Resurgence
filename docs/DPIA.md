@@ -14,7 +14,7 @@ The game is for players aged 13 and up (PRIV-1). Under the Children's code a pla
 
 What is held, where, why, for how long and who sees it: `docs/Data_Record.md`. In short:
 
-- **Nature.** A sign-in id for every player; an email only for a player who makes an account or logs in with Google; the player's chosen name and civ name; the game state, including messages between players; orders for the last 18 turns; coats of arms; Fame; join requests; moderation records; launcher logs only when the player sends one; request logs with IP addresses, kept by Google for 30 days.
+- **Nature.** A sign-in id and an email for every player, since every galaxy is played by account; the player's chosen name and civ name; the game state, including messages between players; orders for the last 18 turns; coats of arms; Fame; join requests; moderation records; launcher logs only when the player sends one; request logs with IP addresses, kept by Google for 30 days.
 - **Scope.** Galaxies hold a few to a few dozen players each; the target is hundreds of players in all (OPS-7). No age, location, payment or contact list is collected.
 - **Context.** A volunteer, non-commercial revival of a 2000s game, run by one operator, reached through the original game's Facebook group. No advertising, no purchases, no profiling for marketing.
 - **Purposes.** Running the galaxies the player joined; keeping them fair and safe (moderation, penalties); fixing problems (logs); counting visits and active players (analytics).
@@ -23,7 +23,7 @@ What is held, where, why, for how long and who sees it: `docs/Data_Record.md`. I
 
 A 4X space strategy game from the early 2000s: empire management, research and fleets, text diplomacy, four-hour turns that run for months. Its art is sci-fi interface and 3D galaxy views, without cartoon characters, and its manual is long and technical. No age data exists for the original players or for the beta.
 
-Assessed: the game is not directed at children, but teenagers who like strategy games will play it. Children under 13 are possible but unlikely, given the subject and pace. The COPPA-1 reasoning (directed to children under 13 or not) rests on this section; the factors the FTC weighs (subject matter, visual content, characters, audience evidence and others, as paraphrased in the Privacy checklist) were read from the checklist, not the rule's text: unverified.
+Assessed: the game is not directed at children, but teenagers who like strategy games will play it. Children under 13 are possible but unlikely, given the subject and pace. The COPPA-1 reasoning (directed to children under 13 or not) rests on this section. 16 CFR 312.2 ("Web site or online service directed to children", paragraph (1), read 8 December 2026) lists what the FTC weighs: subject matter, visual content, animated characters or child-oriented activities, music, the age of models, child celebrities, language, advertising, and evidence of the audience's age. Against those: a technical strategy subject, no animated characters, child-oriented activities, music aimed at children or advertising, and no audience evidence either way. The same section defines an operator as one running a service "for commercial purposes"; whether a free, non-commercial game is one is for counsel (PRIV-8).
 
 ## 4. Consultation (TIP-1.1)
 
@@ -33,7 +33,7 @@ Not done yet. Planned: ask beta players in the Facebook group which age band the
 
 Each item in the record is needed for the purpose beside it, and nothing is collected that the game does not use (AADC-8):
 
-- A guest can play without an email; an account is optional.
+- Every galaxy is played by account, so every player gives an email (Robert, 8 December 2026). An account lets a player keep their seats on a new PC, and lets a penalty or a data request follow them; a guest's seat was lost with its install. A Google login gives only the email: the launcher stopped asking Google for the name and photo in v1.0.
 - Names shown to other players are civ names the player chose; no sign-in id, email or IP address is shown to another player (Multiplayer M15).
 - Logs leave the PC only when the player presses Send, after the launcher shows what they hold, with the Windows user name and email taken out.
 - Orders are kept 18 turns; logs 14 days; request logs 30 days. The rest is kept until the player asks for deletion, which the privacy page says (PRIV-5).
@@ -77,7 +77,8 @@ Stronger age assurance (ID checks, age estimation) was considered and not adopte
 4. [x] **Age at join.** The age floor is stated in the join notice and terms, and no age or confirmation is asked (Robert, 8 December 2026); the code's standards apply to everyone (section 7).
 5. [ ] **Consultation.** Ask beta players their age band, anonymously (TIP-1.1).
 6. [x] **An under-13 player found later.** In the runbook, A player who is under 13: their data is deleted the same day and the civ name reset, and they are told their account is suspended, with the reason given if they ask (Robert, 8 December 2026). No command removes one empire on demand, so in a Ranked galaxy it stays, unplayed (COPPA-1).
+7. [x] **No guests.** Every galaxy refuses guests: new ones from the start, galaxy-one and mini-sandbox at the v1.0 release (Robert, 8 December 2026). See section 5.
 
 ## 9. Sign-off
 
-Approved by the operator: not yet. Counsel's review: PRIV-8.
+Approved by the operator: Robert, 8 December 2026. Counsel's review: PRIV-8.

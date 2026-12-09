@@ -356,15 +356,16 @@ players in your galaxy see it;</li>
 only you see.</li>
 </ul>
 
-<p><b>An account, if you make one</b></p>
+<p><b>Your account</b></p>
 <p>
-If you create an account, or log in with Google, the account holds your email address. 
-It is used to log you in and to send you account emails, such as the link that verifies your
-address or resets your password. Other players never see it.
-Your password is held by Google's sign-in service, Firebase Authentication,
-and never reaches us. With a Google login, Google gives the sign-in service
-your email address and basic profile, such as your name. The launcher uses
-only the email address.
+To play, you need an account: create one with your email address, or log in with Google.
+The account holds your email address. It is used to log you in and to send you account
+emails, such as the link that verifies your address or resets your password. Other players
+never see it. Your password is held by Google's sign-in service, Firebase Authentication,
+and never reaches us. With a Google login, the launcher asks Google only for your email
+address. Before version 1.0 it also asked for your name and picture, which the sign-in
+service may still hold for accounts that logged in with Google then; the launcher never
+used them.
 </p>
 
 <p><b>Your launcher's log</b></p>
@@ -401,7 +402,8 @@ Area, the United Kingdom and Switzerland it sets no analytics cookie. You can bl
 delete these cookies in your browser: every page works the same without them, and
 each visit is then counted as a new visitor. The site sets no other cookie. Nothing is used for
 advertising, and the launcher and the game send nothing to Google Analytics.
-Google keeps this data for two months.
+Google keeps the details of each visit for two months, and the code that tells your
+visits apart for 14 months after your last visit.
 </p>
 
 <p><b>Counting turns sent</b></p>
@@ -410,7 +412,8 @@ When a turn is stored, our server tells Google Analytics that a turn was sent,
 so we can see how many players are active. The report holds the turn number
 and a code made from your account id that cannot be turned back into it. It
 holds no name, civilisation, email address or location, and Google sees the
-server's address, not yours. Google keeps this data for two months.
+server's address, not yours. Google keeps the details for two months, and the
+code for 14 months after the last turn you sent.
 </p>
 
 <p><b>What we do not collect</b></p>

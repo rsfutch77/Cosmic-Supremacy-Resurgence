@@ -132,21 +132,21 @@ TEENS = ('Applies: the game is for ages 13 and up (decided 8 October 2026), and 
 def KIDS(subs=()):
     return ('apply', TEENS, list(subs))
 AADC = {
-    'AADC-1': KIDS(['[x] Recorded as part of the DPIA: the risks to a child and the measures against them (`docs/DPIA.md`, section 6, 8 December 2026).', 'The operator approves the DPIA (AADC-2).']),
-    'AADC-2': ('apply', TEENS, ['[x] Drafted: `docs/DPIA.md` (8 December 2026), in the steps of the ICO\'s DPIA template. The ICO\'s sample games DPIA was not read for it.', 'Its decisions 1 to 6 taken, and the operator\'s approval.']),
+    'AADC-1': KIDS(['[x] Recorded as part of the DPIA: the risks to a child and the measures against them (`docs/DPIA.md`, section 6, 8 December 2026).', '[x] The operator approves the DPIA (Robert, 8 December 2026).']),
+    'AADC-2': ('apply', TEENS, ['[x] Drafted: `docs/DPIA.md` (8 December 2026), in the steps of the ICO\'s DPIA template. The ICO\'s sample games DPIA was not read for it.', '[x] Its decisions taken, except the consultation (TIP-1.1), and approved by the operator (Robert, 8 December 2026).']),
     'AADC-3': ('apply', None, ['[x] Age floor decided: 13 and up (PRIV-1).', '[x] Assessed: the code\'s standards are applied to every player instead of establishing ages, which standard 3 allows (`docs/DPIA.md`, section 7).', '[x] No age or 13+ confirmation is asked at join; the floor is stated in the join notice and terms (Robert, 8 December 2026; DPIA decision 4).']),
-    'AADC-4': ('apply', None, ['The privacy page and the join notice are short and in plain language (Website_Checklist Opquast 15).']),
-    'AADC-5': KIDS(['No streaks, rewards for daily return or time-pressure purchases; four-hour turns already avoid most of this.']),
-    'AADC-6': ('apply', None, ['The community guidelines and terms are enforced as written (Multiplayer_Checklist M19 to M22).']),
+    'AADC-4': ('apply', None, ['[x] The privacy page and the join notice are short and in plain language: the notice is eight lines with a link to each page, and the privacy page passed Website_Checklist Opquast 15 (3 December 2026).']),
+    'AADC-5': KIDS(['[x] No streaks, rewards for daily return or time-pressure purchases: the game has no purchases, rewards or login bonuses, and a turn lasts four hours (checked in the launcher and server, 8 December 2026).']),
+    'AADC-6': ('apply', None, ['[x] The community guidelines and terms are enforced as written (Multiplayer_Checklist M19 to M22, all done).']),
     'AADC-7': KIDS(['[x] Messages from other players in the galaxy stay on by default for everyone: diplomacy is the game, and text limits, blocking, reporting, removal and penalties apply (Robert, 8 December 2026; DPIA decision 2).']),
-    'AADC-8': ('apply', None, ['[x] Collected: sign-in identifier, player name, game state, messages, launcher logs only when the player sends one, and an email address only when the player creates an account or logs in with Google (v0.3). No age, location or payment.', 'Playing as a guest stays possible, so an email is never required to play.', 'Keep it that way; record any new field here first.']),
+    'AADC-8': ('apply', None, ['[x] Collected: sign-in identifier, email address, player name, game state, messages, and launcher logs only when the player sends one. No age, location or payment. A Google login gives only the email from v1.0 (`fb_auth.GOOGLE_SCOPES`).', '[x] Every galaxy is played by account, so an email is required to play (Robert, 8 December 2026): it keeps a player\'s seats on a new PC and lets penalties and data requests follow them (`docs/DPIA.md`, section 5). New galaxies refuse guests (`galaxy_tool.py start`); the live ones at the v1.0 release.', '[x] Any new field is recorded in `docs/Data_Record.md` first.']),
     'AADC-9': ('apply', None, ['[x] Data is shared with no third party beyond Google: Firebase and Google Cloud as the hosting processor, and Google Analytics for visit counts and the relay\'s turn events, which carry no name, civ or email (`docs/Data_Record.md`).']),
     'AADC-10': NA('No geolocation is collected.'),
     'AADC-11': NA('No parental controls are offered.'),
     'AADC-12': NA('No profiling: no advertising and no recommendations. Analytics counts visits and active players and decides nothing about a player (TIP-4.1).'),
-    'AADC-13': ('apply', None, ['No prompt nudges a player to give more data or weaken a setting.']),
+    'AADC-13': ('apply', None, ['[x] No prompt nudges a player to give more data or weaken a setting. An account is required to play, not nudged (AADC-8); the launcher\'s guest prompt says so.']),
     'AADC-14': NA('No connected toy or device.'),
-    'AADC-15': ('apply', None, ['A prominent way to ask for one\'s data or its deletion, and to report a concern (PRIV-4, Multiplayer_Checklist M20).']),
+    'AADC-15': ('apply', None, ['[x] A prominent way to ask for one\'s data or its deletion: the privacy page\'s Seeing, correcting or deleting your data, linked from the join notice, with the operator\'s steps in `docs/Runbook.md` (PRIV-4).', '[x] A way to report a concern: the guidelines page\'s report route, also linked from the join notice (Multiplayer_Checklist M20).']),
 }
 
 TIP = {
@@ -154,9 +154,9 @@ TIP = {
     'TIP-1.2': ('apply', None, ['[x] Documented: `docs/DPIA.md`, section 3 (8 December 2026). Not directed at children; teenagers who like strategy games will play it; under-13s possible but unlikely.']),
     'TIP-1.3': ('apply', None, ['Review the assessment once the beta shows who is playing.']),
     'TIP-1.4': NA('No randomised rewards or loot boxes.'),
-    'TIP-2.1': KIDS(['As AADC-3.']),
-    'TIP-2.2': KIDS([]),
-    'TIP-2.3': COND('an age question is asked at join', ['A player refused for age cannot simply join again with another age at once (a cooldown).']),
+    'TIP-2.1': KIDS(['[x] As AADC-3: no age is established; the code\'s standards apply to every player (`docs/DPIA.md`, section 7).']),
+    'TIP-2.2': KIDS(['[x] Investigated: ID checks and age estimation were considered and not adopted, since they would collect more than the game does, from every player (`docs/DPIA.md`, section 7).']),
+    'TIP-2.3': NA('No age question is asked at join (AADC-3), so there is no declaration to retry.'),
     'TIP-3.1': KIDS([]),
     'TIP-3.2': KIDS([]),
     'TIP-3.3': KIDS([]),
@@ -165,7 +165,7 @@ TIP = {
     'TIP-4.3': NA('No product placement, advertising or sponsorship.'),
     'TIP-5.1': NA('No parental controls.'),
     'TIP-5.2': NA('No privacy settings to change.'),
-    'TIP-5.3': KIDS(['What other players see is the civ name only (Multiplayer_Checklist M15).']),
+    'TIP-5.3': KIDS(['[x] What other players see is the civ name the player chose, and nothing else (Multiplayer_Checklist M15). No account name is shown or searchable.']),
     'TIP-5.4': NA('No voice chat.'),
     'TIP-6.1': NA('No advertising.'),
     'TIP-6.2': NA('No profiling.'),
@@ -189,21 +189,21 @@ ICO = {
     'ICO-C-8': COND('legitimate interests is the basis (ICO-C-3)', ['[x] Recorded: purpose, necessity and balance for each use (`docs/DPIA.md`, section 5).']),
     'ICO-C-9': ('apply', None, ['Find whether UK GDPR applies to a US-based non-commercial operator with UK players, and whether a data protection fee or an exemption applies. Unverified: needs the ICO\'s fee guidance and territorial-scope text, or counsel (PRIV-6).']),
     'ICO-S-1': ('apply', 'As the security checklist, which is that assessment.', []),
-    'ICO-S-2': ('apply', None, ['[x] A short security policy: who is responsible, what is protected, how incidents are handled (`docs/Security_Policy.md`, 8 December 2026).', 'The operator approves it.']),
+    'ICO-S-2': ('apply', None, ['[x] A short security policy: who is responsible, what is protected, how incidents are handled (`docs/Security_Policy.md`, 8 December 2026).', '[x] The operator approves it (Robert, 8 December 2026).']),
     'ICO-S-3': ('apply', 'One operator: responsibility is theirs; record it in the policy.', ['[x] Recorded: `docs/Security_Policy.md`, Who is responsible.']),
-    'ICO-S-4': ('apply', None, ['Google\'s data processing terms cover Firebase and Google Cloud; record that they are accepted for the project. Check in the console (`docs/Security_Policy.md`, Processors).']),
+    'ICO-S-4': ('apply', None, ['[x] Google\'s terms for Firebase include its Data Processing and Security Terms, and services under the Google Cloud terms are covered by the Cloud Data Processing Addendum, with no separate acceptance (firebase.google.com/support/privacy, read 8 December 2026). The project\'s Data privacy settings show no terms to accept.', '[x] Google Analytics is under its own terms (`docs/Security_Policy.md`, Processors).']),
 }
 
 COPPA = {
     'COPPA-1': ('apply', None, [
-        '[x] The game is for ages 13 and up (decided 8 October 2026), so it is not meant for children under 13. The reasoning is in `docs/DPIA.md`, section 3; the FTC\'s factors there are paraphrased, unverified against the rule\'s text.',
+        '[x] The game is for ages 13 and up (decided 8 October 2026), so it is not meant for children under 13. The reasoning is in `docs/DPIA.md`, section 3, against the factors in 16 CFR 312.2, directed to children (1) (read 8 December 2026).',
         '[x] Procedure when the operator learns a player is under 13 (actual knowledge): delete their data the same day, reset the civ name, and tell them their account is suspended, with the reason given if they ask (`docs/Runbook.md`, A player who is under 13; Robert, 8 December 2026). The empire stays in a Ranked galaxy, unplayed.',
-        'The FTC\'s list of personal information includes a persistent identifier (the sign-in identifier), and a screen name where it functions as online contact information (player names can be messaged in game).']),
+        '[x] Read against 16 CFR 312.2 (8 December 2026): personal information includes an email address (online contact information), a first and last name, a persistent identifier that can recognise a user over time and across sites or services, and a screen name where it works like online contact information. The project holds the email and the sign-in id; civ names are seen by other players. The rule defines an operator as one running a site or service for commercial purposes; whether a free, non-commercial game is one is for counsel (PRIV-8).']),
     'COPPA-2': COND(UNDER13, ['The privacy page (PRIV-3) meets COPPA\'s content requirements.']),
     'COPPA-3': COND(UNDER13),
     'COPPA-4': COND(UNDER13),
     'COPPA-5': COND(UNDER13),
-    'COPPA-6': ('apply', None, ['A written retention and deletion schedule (PRIV-5) is good practice whatever COPPA-1 finds, and required if it finds coverage.']),
+    'COPPA-6': ('apply', None, ['[x] A written retention and deletion schedule: PRIV-5, the privacy page and `docs/Data_Record.md`; deletion steps in `docs/Runbook.md`.']),
 }
 
 # Items no source covers.
@@ -295,7 +295,7 @@ PRIV = [
     ('PRIV-2', 'A record of the personal data the project holds: what, where, why, for how long, and who can see it.',
      'ICO controllers checklist (information audit; documentation)',
      ['[x] Written: `docs/Data_Record.md` (8 December 2026), read from the code and the live project. It covers the sign-in record and email, seats, names, messages, orders, notes, join requests, moderation, coats of arms, Fame, launcher logs, request logs with IP addresses, the relay\'s turn events and the site\'s analytics, the backups, and what stays on a player\'s PC and the referee\'s PC.',
-      'For a Google login, which profile fields Firebase Auth keeps. Unverified; check one account in the console.']),
+      '[x] For a Google login, Firebase Auth keeps the Google account id, email, name and photo link (read from the 10 Google accounts, 8 December 2026). From v1.0 the launcher asks Google for the email only (Robert, 8 December 2026).']),
     ('PRIV-3', 'A privacy page, linked from the launcher, the join notice and every page of the site.',
      'ICO Children\'s code standard 4; FTC COPPA step 2; Opquast 15; PEGI provision 1',
      ['[x] Written from PRIV-2, in plain language: the Privacy section of `site/overrides/support_terms.php.html` (v0.3).',

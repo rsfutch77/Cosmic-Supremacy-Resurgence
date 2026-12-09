@@ -84,6 +84,7 @@ TURN_SECONDS = 14400                # the beta's turn length
 REPLACED = 'This galaxy has ended. {name} has started in its place.'
 
 SEAT_CLAIMS = ('first-use',)
+GUESTS_KEY = 'guests'           # seat_tool.GUESTS_KEY; a Firebase galaxy refuses guests
 
 # A build the launcher's `build_parts` can order; anything else is no minimum.
 MIN_BUILD = re.compile(r'\d+(?:\.\d+)*')
@@ -406,6 +407,8 @@ def start(directory, gid: str, name: str, players, blob_path: str = None,
     store = directory.register(gid, name=name, status=gd.OPEN)
     turn = store.start(blob, list(players), turn_seconds=turn_seconds)
     fields = {turn_store.TYPE_KEY: kind}
+    if is_firebase(directory):
+        fields[GUESTS_KEY] = 'refuse'
     if warn is not None:
         fields[abandonment.WARN_KEY] = int(warn)
     if reclaim is not None:

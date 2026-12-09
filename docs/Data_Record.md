@@ -10,7 +10,7 @@ Read from the code and the live project on 8 December 2026. `data_request.py fin
 
 | What | Where | Why | How long | Who sees it |
 |---|---|---|---|---|
-| Sign-in id (uid), email, sign-in providers, account dates; for a Google login, the Google account id and the profile Google sends (*per player*) | Firebase Authentication | To log in, to send account emails, and to tie seats to a player | Until the player asks for deletion; no expiry | The player; the operator |
+| Sign-in id (uid), email, sign-in providers, account dates; for a Google login, the Google account id and email. Google logins made before v1.0 also hold the Google name and photo link, which the launcher asked for and never used (*per player*) | Firebase Authentication | To log in, to send account emails, and to tie seats to a player | Until the player asks for deletion; no expiry | The player; the operator |
 | Password | Firebase Authentication, hashed | To log in | As the account | Nobody; the project never reads it |
 | Seat: uid to civ, sign-in provider, seat moves, join record (*per player*) | Firestore, each galaxy's document | To serve each player their own civ | As the galaxy; no expiry | The operator; the player through the launcher |
 | Player and civ names, the names a player gives things in the game | Firestore and Storage: the galaxy document, every turn, view and archive record | The game itself | As the galaxy; no expiry | Other players in the galaxy, as the game shows them; the operator |
@@ -26,13 +26,13 @@ Read from the code and the live project on 8 December 2026. `data_request.py fin
 | Launcher logs a player sends (*per player*) | Firestore `beta_logs` | To fix problems | 14 days (`LOG_KEEP_DAYS`, TTL policy active) | The operator |
 | How many logs each uid sent today | Firestore `beta_log_quota` | To limit uploads | 2 days (`LOG_QUOTA_KEEP_DAYS`, TTL policy active) | The operator |
 | IP address, time and path of each request | Cloud Logging, `_Default` bucket (the relay's request logs) | Google records it; the operator reads it when something fails | 30 days | The operator; Google |
-| A `turn_submitted` event: the turn number and a salted hash of the uid | Google Analytics, sent by the relay | To count active players | Google Analytics' retention setting, which the privacy page states as two months (unverified here) | The operator; Google |
+| A `turn_submitted` event: the turn number and a salted hash of the uid | Google Analytics, sent by the relay | To count active players | Event data 2 months; the hashed id 14 months after the player's last turn (Analytics data retention, read 8 December 2026) | The operator; Google |
 
 ## Held by the website
 
 | What | Where | Why | How long | Who sees it |
 |---|---|---|---|---|
-| Pages viewed, scrolling, clicks and downloads, referrer, browser and device, rough location; outside the EEA, UK and Switzerland a `_ga` cookie | Google Analytics, stream `G-K0M04EEN4W` | To count visits | As above | The operator; Google |
+| Pages viewed, scrolling, clicks and downloads, referrer, browser and device, rough location; outside the EEA, UK and Switzerland a `_ga` cookie | Google Analytics, stream `G-K0M04EEN4W` | To count visits | Event data 2 months; the visitor's cookie id 14 months after the last visit (as above) | The operator; Google |
 | IP address of each request | Firebase Hosting and Storage (the galaxy listing) | Google records it | Unverified: Hosting and Storage request logs are not routed to Cloud Logging by default | Google |
 
 ## Copies
@@ -94,5 +94,5 @@ Requests for data or deletion arrive as private messages to an admin of the Cosm
 - [x] The privacy page says a sent log is deleted after 14 days and that backups hold a copy of anything deleted for up to 98 (Robert, 8 December 2026).
 - [x] The privacy page names coats of arms and Fame.
 - [x] Accounts, seats, join requests, coats of arms and Fame are kept until the player asks for deletion; a galaxy's turns, `rewound/` included, as long as the galaxy. No inactivity expiry (Robert, 8 December 2026).
-- [ ] Which profile fields Firebase keeps for a Google login: check one account in the console.
-- [ ] Google Analytics' data retention setting: check it reads two months.
+- [x] Which profile fields Firebase keeps for a Google login: the Google account id, email, name and photo link (read from the 10 Google accounts, 8 December 2026). The launcher no longer asks Google for the name and photo (v1.0); the old ones stay on those accounts.
+- [x] Google Analytics' data retention: event data 2 months, user data 14 months, reset on new activity (read 8 December 2026). The privacy page says both (Robert, 8 December 2026).

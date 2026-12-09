@@ -405,8 +405,8 @@ check("the browser's code becomes Google's ID token",
       fb_auth.google_id_token("s3cret", open_browser=browser, transport=endpoint),
       "g1|ann@gmail.com")
 sent = urllib.parse.parse_qs(urllib.parse.urlparse(browser.opened[0]).query)
-check("Google is asked for the profile and email only",
-      sent["scope"], ["openid email profile"])
+check("Google is asked for the email only, no profile",
+      sent["scope"], ["openid email"])
 check("with a PKCE challenge", sent["code_challenge_method"], ["S256"])
 check("and a listener on this machine only",
       sent["redirect_uri"][0].startswith("http://127.0.0.1:"), True)
