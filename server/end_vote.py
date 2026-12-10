@@ -9,8 +9,15 @@ notice that fails to send is retried at the next turn.
 
 Nothing here ends a galaxy. The operator decides, with `galaxy_tool.py close`.
 
-The voters are the roster's civs that a player holds: bots and reclaimed seats
-do not vote and do not count.
+The voters are the roster's civs that a player holds and is using: bots,
+reclaimed seats and idle seats do not vote and do not count. A seat is idle once
+it has missed as many turns in a row as the galaxy's reclaim threshold
+(`abandonment.thresholds`, 48 by default, 0 turns the rule off). A Sandbox
+would take such a seat back; any other galaxy keeps it, and it is left out of
+the count only. Playing a turn makes the seat count again.
+
+The operator's email is rate limited to one a day by the Cloud Monitoring
+policy "A galaxy's players vote to end it", not here.
 
 On a Firebase store the notice is a WARNING entry in the project's `end-vote`
 log, which a Cloud Monitoring log-based alert emails to the operator. The
@@ -19,6 +26,7 @@ no channel, and the notice goes to the referee's log alone.
 """
 import time
 
+import abandonment
 import turn_store
 
 LOG_NAME = 'end-vote'
@@ -26,19 +34,39 @@ LOGGING_URL = 'https://logging.googleapis.com/v2/entries:write'
 LOGGING_SCOPE = 'https://www.googleapis.com/auth/logging.write'
 
 
-def voters(state) -> list:
-    """The roster's civs a player holds, in roster order."""
+def idle_civs(store, state, through: int) -> list:
+    """The roster's civs that have missed the reclaim threshold's worth of
+    turns in a row, counted through turn `through`. Empty when the rule is off
+    or the archive cannot be read."""
+    _warn, reclaim_at = abandonment.thresholds(state)
+    if not reclaim_at:
+        return []
+    out = []
+    for civ in (state or {}).get('civs') or []:
+        try:
+            missed = abandonment.missed_streak(store, civ, through,
+                                               limit=reclaim_at)
+        except Exception:                                   # noqa: BLE001
+            continue
+        if missed >= reclaim_at:
+            out.append(civ)
+    return out
+
+
+def voters(state, idle=()) -> list:
+    """The roster's civs a player holds and is using, in roster order."""
     state = state or {}
     bots = set(turn_store.bots_of(state))
     taken = set(turn_store.reclaimed_of(state) or {})
+    away = set(idle or ())
     return [c for c in state.get('civs') or []
-            if c not in bots and c not in taken]
+            if c not in bots and c not in taken and c not in away]
 
 
-def tally(state, votes) -> dict:
+def tally(state, votes, idle=()) -> dict:
     """{voted, of, majority}: the voters among `votes` in roster order, how
     many voters there are, and whether more than half of them voted."""
-    who = voters(state)
+    who = voters(state, idle)
     voted = [c for c in who if c in set(votes or ())]
     return {'voted': voted, 'of': len(who),
             'majority': bool(who) and 2 * len(voted) > len(who)}
@@ -91,7 +119,7 @@ def check(store, turn: int, votes, send=None, log=print, now=None) -> str:
     clear the mark once they fall below one. Returns what happened: 'sent',
     'held' (already sent for this majority), 'cleared', 'failed' or ''."""
     state = store.state()
-    t = tally(state, votes)
+    t = tally(state, votes, idle_civs(store, state, turn - 1))
     noticed = state.get(turn_store.END_NOTICE_KEY)
     galaxy = getattr(store, 'galaxy', None) or 'this galaxy'
     if not t['majority']:

@@ -206,6 +206,42 @@ def test_voters():
           end_vote.tally({'civs': []}, [])['majority'], False)
 
 
+def test_idle():
+    print('notice: idle seats do not vote')
+    state = {'civs': ['A', 'B', 'C']}
+    check('an idle seat is not a voter', end_vote.voters(state, ['C']),
+          ['A', 'B'])
+    check('two of two voters is a majority once C is idle',
+          end_vote.tally(state, ['A', 'B'], ['C'])['majority'], True)
+    check("an idle civ's vote is not counted",
+          end_vote.tally(state, ['A', 'C'], ['C'])['majority'], False)
+
+    class Archive:
+        """A store whose archive says who missed which turns."""
+        def __init__(self, missing):
+            self.missing = missing
+
+        def archive_record(self, turn):
+            return {'submitted': [c for c in ('A', 'B', 'C')
+                                  if c not in self.missing],
+                    'missing': list(self.missing)}
+
+        def has_submitted(self, civ, turn):
+            return False
+
+    st = dict(state, **{turn_store.RECLAIM_KEY: 5})
+    check('a civ that missed the threshold is idle',
+          end_vote.idle_civs(Archive(['C']), st, 20), ['C'])
+    check('the threshold is per galaxy, so a longer one spares it',
+          end_vote.idle_civs(Archive(['C']),
+                             dict(st, **{turn_store.RECLAIM_KEY: 50}), 20), [])
+    check('a threshold of 0 turns the rule off',
+          end_vote.idle_civs(Archive(['C']),
+                             dict(st, **{turn_store.RECLAIM_KEY: 0}), 20), [])
+    check('a galaxy not yet 5 turns old has no idle seats',
+          end_vote.idle_civs(Archive(['C']), st, 2), [])
+
+
 def test_notice():
     print('notice: once per majority')
     served = TurnStore(GALAXY).turn_blob(TURN)
@@ -309,6 +345,7 @@ def test_notice():
 def main():
     test_merge()
     test_voters()
+    test_idle()
     if os.path.isdir(GALAXY):
         test_referee_and_page()
         test_notice()
