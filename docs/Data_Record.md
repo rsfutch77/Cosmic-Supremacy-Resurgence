@@ -71,6 +71,19 @@ The game client writes its settings to `HKCU\Software\CosmicSupremacy`.
 | Working copies of turns while a tick runs | the worker's work directory | Overwritten each tick |
 | The nightly backup | `D:\Backups\CSBackup` | 14 days |
 
+## Protection
+
+How each class of data is kept: whether it may be written to a log, how it is encrypted, and what keeps it from being changed. Everything online travels over TLS and Google encrypts it at rest. The referee's PC has no disk encryption until the referee moves to a cloud VM.
+
+| Class | Logged | Encrypted | Integrity |
+|---|---|---|---|
+| Secrets: ID and refresh tokens, the referee's service account key, the analytics secret and key | Never. The launcher replaces tokens and signed-URL signatures with `<token>`; the relay logs no headers or bodies | An account's refresh token is sealed to the Windows user with DPAPI; the guest's is not. The key file sits on the referee's PC, read-only in the sandbox. The relay's secrets are environment variables on Cloud Run | Firebase signs every ID token and the relay checks the signature, and revocation on every write |
+| Account identity: uid, email, sign-in provider | The relay logs the 8-character player code, never the uid or email; the launcher's log replaces emails with `<email>` | Google at rest | Only Firebase Authentication changes it; the relay records the provider from a verified token |
+| What players make: names, orders, messages, notes, coats of arms | Civ and player names in the referee's log; never order or message contents | Google at rest; the nightly copy on D: is not encrypted | A submission is stored only through the relay's seat check; the referee rebuilds every turn from parsed orders, and the galaxy document keeps the current turn's hash |
+| Sent launcher logs | Not logged again; the operator reads them with `log_tool.py` | Google at rest | Written once by the relay, never served back, deleted after 14 days |
+| Request metadata: IP address, time, path | Only in Google's request logs | Google at rest | Written by Google |
+| Analytics | A keyed hash of the uid, never the uid | Google at rest | Written by the relay alone |
+
 ## Lawful bases
 
 The basis the project relies on for each use (ICO-C-3), under UK GDPR Article 6(1). Consent is not relied on (ICO-C-4). Unverified: checked against the ICO's lawful-basis guidance and with counsel (PRIV-8), and whether contract holds for a player aged 13 to 17 (`docs/DPIA.md`, section 5).
