@@ -42,7 +42,7 @@ Read from the code and the live project on 8 December 2026. `data_request.py fin
 | Firestore, everything above that is in Firestore, logs included | Point-in-time recovery | 7 days |
 | The same | Firestore scheduled backups | Daily ones 14 days, weekly ones 98 days |
 | Storage objects deleted or overwritten | Storage soft delete | 7 days |
-| Firestore and Storage, without the logs and the standby bundle | The operator's PC, `C:\CSBackup` (`offsite_backup.py`) | 14 days |
+| Firestore and Storage, without the logs and the standby bundle | The operator's PC, `D:\Backups\CSBackup` (`offsite_backup.py`) | 14 days |
 
 So a deleted log, seat or account record in Firestore can still be restored from a weekly backup for up to 98 days. Firebase Authentication is not in these backups.
 
@@ -68,7 +68,7 @@ The game client writes its settings to `HKCU\Software\CosmicSupremacy`.
 |---|---|---|
 | The referee's log: player and civ names, turn numbers, refusals | `C:\CSReferee\out`, `referee_worker.log` | The current file and 5 older ones, 4 MB each, rotated |
 | Working copies of turns while a tick runs | the worker's work directory | Overwritten each tick |
-| The nightly backup | `C:\CSBackup` | 14 days |
+| The nightly backup | `D:\Backups\CSBackup` | 14 days |
 
 ## Lawful bases
 

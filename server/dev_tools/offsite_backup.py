@@ -1,9 +1,9 @@
 """
 offsite_backup.py: a copy of the project's Firestore and Storage outside it
-    python offsite_backup.py backup C:\\CSBackup
-    python offsite_backup.py list C:\\CSBackup
-    python offsite_backup.py restore C:\\CSBackup\\2026-12-07 --project demo-restore
-    python offsite_backup.py stage C:\\CSBackup
+    python offsite_backup.py backup D:\\Backups\\CSBackup
+    python offsite_backup.py list D:\\Backups\\CSBackup
+    python offsite_backup.py restore D:\\Backups\\CSBackup\\2026-12-07 --project demo-restore
+    python offsite_backup.py stage D:\\Backups\\CSBackup
 
 Firestore keeps its own daily and weekly backups and seven days of
 point-in-time recovery, and Storage keeps deleted files seven days, but all of
