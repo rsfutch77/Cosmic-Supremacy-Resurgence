@@ -331,7 +331,7 @@ PRIV = [
       '[x] Assess again when UK players become known or the player base grows (OPS-7). If in scope then: an illegal content risk assessment, and the reporting and complaints measures (overlapping Multiplayer_Checklist M19 to M22).']),
     ('PRIV-8', 'The privacy page and the terms are reviewed by counsel before the public release.',
      'Checklist_Sources section 6',
-     []),
+     ["Deferred past v1.0 (Robert, 10 December 2026): v1.0 is released on the operator\'s review and the check of the lawful bases against the ICO\'s guidance (ICO-C-3)."]),
     ('PRIV-9', 'The rights holder\'s permission for the revival is recorded, along with what it covers (the client, the art, the manual, the name).',
      'This project; no checklist covers reviving an abandoned game',
      ['[x] What it covers is recorded in the private marketing plan, under Permission, 19 November 2026: the rights are his alone, and it covers all original files, the client and galaxy files included, and the art. The name and a store listing are not covered yet.',
