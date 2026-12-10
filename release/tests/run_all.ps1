@@ -20,6 +20,8 @@
       test_updater         Self-update: the release listing, download and
                            unpack limits, the signing identity, the swap
                            and putting the old build back. No game.
+      test_untrusted_tls   Every HTTPS call refuses a server whose
+                           certificate is not trusted. No game.
       test_launcher_news   The news line under Multiplayer, read from the
                            website and drawn as plain text. No game.
       test_save_protocol   The wire protocol to cs_server: slot allocation,
@@ -109,6 +111,7 @@ Invoke-Test 'test_log_send.py'
 Invoke-Test 'test_port_and_support.py'
 Invoke-Test 'test_fb_auth.py'
 Invoke-Test 'test_foreign_requests.py'
+Invoke-Test 'test_untrusted_tls.py'
 Invoke-Test '..\..\server\tests\test_client_lock.py'
 foreach ($mode in @('tutorial', 'demo', 'testbed')) {
     Invoke-Test 'test_status_cycle.py' @($mode)
