@@ -181,7 +181,7 @@ TIP = {
 ICO = {
     'ICO-C-1': ('apply', 'As PRIV-2.', ['[x] `docs/Data_Record.md` (8 December 2026).']),
     'ICO-C-2': ('apply', 'As PRIV-2.', ['[x] `docs/Data_Record.md`: what, where, why, how long and who sees it, and that Google is the only processor (8 December 2026).']),
-    'ICO-C-3': ('apply', None, ['[x] Named for each use: contract for running the galaxy the player joined, legitimate interests for moderation, logs, security and analytics (`docs/Data_Record.md`, Lawful bases, 8 December 2026).', 'Confirmed against the ICO\'s lawful-basis guidance or by counsel, including whether contract holds for a player aged 13 to 17 (PRIV-8). Unverified.']),
+    'ICO-C-3': ('done', None, ['[x] Named for each use: contract for running the galaxy the player joined, legitimate interests for moderation, logs, security and analytics (`docs/Data_Record.md`, Lawful bases, 8 December 2026).', '[x] Checked against the ICO\'s guidance on contract, legitimate interests and children\'s information (10 December 2026): contract for a player under 18 needs the competence to enter one, so legitimate interests is the fallback for a player who lacks it (Robert, 10 December 2026). The privacy page states each basis, the legitimate interests and the right to object. Counsel\'s review is PRIV-8.']),
     'ICO-C-4': NA('Consent is not the basis relied on (ICO-C-3).'),
     'ICO-C-5': NA('As ICO-C-4.'),
     'ICO-C-6': COND('consent becomes a basis (ICO-C-3)'),

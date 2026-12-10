@@ -86,11 +86,11 @@ How each class of data is kept: whether it may be written to a log, how it is en
 
 ## Lawful bases
 
-The basis the project relies on for each use (ICO-C-3), under UK GDPR Article 6(1). Consent is not relied on (ICO-C-4). Unverified: checked against the ICO's lawful-basis guidance and with counsel (PRIV-8), and whether contract holds for a player aged 13 to 17 (`docs/DPIA.md`, section 5).
+The basis the project relies on for each use (ICO-C-3), under UK GDPR Article 6(1). Consent is not relied on (ICO-C-4). Checked against the ICO's guidance on contract, legitimate interests and children's information (10 December 2026): for a player under 18 contract needs the competence to enter one, and where that is in doubt the ICO points to legitimate interests, so that is the fallback below. The privacy page states each basis and the right to object. Counsel's review is PRIV-8.
 
 | Use | Basis |
 |---|---|
-| Sign-in, seats, names, messages, orders, notes, join requests, coats of arms, Fame: running the galaxy the player asked to join | Contract, (b) |
+| Sign-in, seats, names, messages, orders, notes, join requests, coats of arms, Fame: running the galaxy the player asked to join | Contract, (b); legitimate interests, (f), for a player not competent to enter a contract |
 | Account email: logging in and account emails, for a player who chose an account | Contract, (b) |
 | Moderation records and penalty history | Legitimate interests, (f): keeping galaxies fair and safe |
 | Launcher logs the player sends | Legitimate interests, (f): fixing faults the player reports |

@@ -47,7 +47,7 @@ The bases are listed in `docs/Data_Record.md`. Legitimate interests is relied on
 - **Necessity.** Each uses the least data that does the job: logs on request and redacted; request logs kept by Google's default; analytics with no name, civ or email, and the uid hashed with a secret key.
 - **Balance.** A player would expect a game server to keep moderation records and fault logs. Analytics is the item a child would least expect; it carries nothing that names them. See the open decision on it below.
 
-Whether contract can be the basis for a player aged 13 to 17 depends on the law where the player is: unverified, for counsel.
+For a player under 18, the ICO's guidance asks whether they are competent to enter a contract and, where that is in doubt, points to legitimate interests. No age is asked, so running a galaxy for a player who cannot enter a contract relies on legitimate interests: the purpose is running the game they chose to join, it needs only what the game uses, and the balance holds because the same protections apply to every player (section 7). Counsel's review is PRIV-8.
 
 ## 6. Risks and measures
 
