@@ -203,6 +203,21 @@ def main():
           called(b'g2'), [renamed[b'g1'], renamed[b'g1'], renamed[b'g2']])
     check('an id that was not renumbered is left as it is', called(b'g3'), [150])
 
+    print('a Build Ship rule follows a design the merge renumbered')
+    def builds(design):
+        cond = sp.build_section(b'COND', 4, b'\x00\x01\x00\x00\x00\x00')
+        return b'RLBS', 0, struct.pack('<I', design) + cond
+
+    builder = gvnr(230, b'b1', rules=(builds(392), group(builds(392), builds(150)),
+                                      runs(218)))
+    moved = mo.with_calls_renumbered(builder, {392: 393}, b'RLBS')
+    check('the rule and the one in a group name the new design, the rest stay',
+          [struct.unpack_from('<I', moved, at)[0]
+           for at in mo.governor_calls(moved, b'RLBS')], [393, 393, 150])
+    check('a Run Governor rule is left alone',
+          [struct.unpack_from('<I', moved, at)[0]
+           for at in mo.governor_calls(moved)], [218])
+
     print('what the client cannot do is refused, saying why')
     overrun = bytearray(gvnr(218, b'g1'))
     struct.pack_into('<I', overrun, len(overrun) - 4, 4)   # RLSP claims 4 bytes
