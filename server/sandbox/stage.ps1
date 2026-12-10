@@ -103,12 +103,17 @@ function Copy-Tree($From, $To, $ExtraArgs) {
 
 # What the worker imports and launches, and none of the checkout's game state:
 # captures, tick inputs, logs and crash dumps stay on the host.
+# pytest and its helpers stay out of the venv: the referee runs no tests.
 $Skip = @('/XD', '__pycache__', 'saves', 'worker_work', 'referee_work', 'join_work',
           'galaxy_demo', 'uidemo', 'snapshots', 'checkpoints', 'state', 'tests',
-          '/XF', '*.log', '*.dmp', '*.dat', '*.b64', '*.sqlite3', '*.bak')
+          'pytest', '_pytest', 'pytest-*.dist-info', 'pluggy', 'pluggy-*.dist-info',
+          'iniconfig', 'iniconfig-*.dist-info',
+          '/XF', '*.log', '*.dmp', '*.dat', '*.b64', '*.sqlite3', '*.bak', 'py.py')
 Copy-Tree (Join-Path $Repo 'server') (Join-Path $Code 'server') $Skip
 if ($Venv -ne (Join-Path $Repo 'server\.venv')) {
-    Copy-Tree $Venv (Join-Path $Code 'server\.venv') @('/XD', '__pycache__')
+    Copy-Tree $Venv (Join-Path $Code 'server\.venv') @('/XD', '__pycache__',
+        'pytest', '_pytest', 'pytest-*.dist-info', 'pluggy', 'pluggy-*.dist-info',
+        'iniconfig', 'iniconfig-*.dist-info', '/XF', 'py.py')
 }
 Copy-Tree (Join-Path $Repo 'client\dev_tools') (Join-Path $Code 'client\dev_tools') $Skip
 Get-ChildItem (Join-Path $Repo 'client') -Filter '*.exe' |

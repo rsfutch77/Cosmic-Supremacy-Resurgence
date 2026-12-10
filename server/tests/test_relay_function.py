@@ -834,6 +834,21 @@ def run_hardening(galaxy, token_a):
     code, lines = logged('GET', f'/{galaxy}/turn/{TURN + 50}', headers, b'')
     check('a turn not out yet (404) is not logged', (code, lines), (404, []))
 
+    def answered(method, path, headers, body):
+        relay._CALLER.set('abcd1234')
+        return 200, {}, b''
+    relay._route = answered
+    try:
+        code, lines = logged('POST', f'/{galaxy}/arms', headers, b'x')
+        _c, read = logged('GET', f'/{galaxy}/state', headers, b'')
+    finally:
+        relay._route = route
+    check('an accepted write writes one log line',
+          [(r['message'], r['severity'], r['status'], r['method'], r['caller'])
+           for r in lines],
+          [('accepted', 'INFO', 200, 'POST', 'abcd1234')])
+    check('and an accepted read writes none', read, [])
+
     saved = os.environ['CS_RELAY_PROJECT']
     os.environ['CS_RELAY_PROJECT'] = 'cs-resurgence'
     try:

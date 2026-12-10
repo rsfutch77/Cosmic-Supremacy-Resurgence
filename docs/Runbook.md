@@ -47,6 +47,14 @@ The `referee-repeat` email names the galaxy and the failure. The referee keeps r
 5. If the next try still fails, `release <civ>` and hold the next one. More than two holds means the cause is not a submission; close the galaxy with a reason (Closing a galaxy) and ask the developer.
 6. Tell the held player in the Facebook group, and send the saved file to the developer.
 
+### Stopping every player at once
+
+When the relay or players' sign-ins may be compromised, close the relay to everyone:
+
+    gcloud run services remove-iam-policy-binding relay --region us-west1 --project cs-resurgence --member=allUsers --role=roles/run.invoker
+
+Cloud Run then refuses every request, `/_health` too, so the uptime email fires. The referee reads Firestore and Storage directly and would keep closing turns, so close each galaxy as well (Closing a galaxy). `add-iam-policy-binding` with the same arguments opens it again. One player is stopped with `penalty_tool.py close` (Moderation and penalties).
+
 ## Starting a galaxy
 
 1. Start a new Single Player game on the Resurgence client and save it at once. The save is a `.b64` file in the data directory's `saves\` folder (`docs/DEVELOPMENT.md`, What it keeps); copy the newest one as `fresh.b64`.

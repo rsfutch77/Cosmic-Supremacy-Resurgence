@@ -1569,7 +1569,7 @@ def handle(method: str, path: str, headers: dict = None, body: bytes = b''):
     """
     _CALLER.set('')
     try:
-        return _route(method, path, headers or {}, body or b'')
+        answer = _route(method, path, headers or {}, body or b'')
     except Refused as exc:
         if exc.code not in QUIET:
             _log('refused', status=exc.code, method=method, path=path,
@@ -1582,6 +1582,10 @@ def handle(method: str, path: str, headers: dict = None, body: bytes = b''):
              caller=_CALLER.get(), ref=ref,
              reason=f'{type(exc).__name__}: {exc}')
         return _json({'error': UNEXPECTED.format(ref=ref)}, 500)
+    if method not in ('GET', 'HEAD'):
+        _log('accepted', severity='INFO', status=answer[0], method=method,
+             path=path, caller=_CALLER.get())
+    return answer
 
 
 # The player code of the caller a request's token named, for its log line.
@@ -1594,7 +1598,7 @@ QUIET = (404,)
 UNEXPECTED = 'the relay hit an unexpected error (ref {ref})'
 
 
-def _log(event: str, **fields):
+def _log(event: str, severity: str = 'WARNING', **fields):
     """One structured line for Cloud Logging. Carries no token or body."""
-    print(json.dumps(dict(fields, severity='WARNING', message=event)),
+    print(json.dumps(dict(fields, severity=severity, message=event)),
           file=sys.stderr, flush=True)
