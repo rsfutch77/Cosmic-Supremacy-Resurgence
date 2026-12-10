@@ -880,6 +880,9 @@ class CSHandler(http.server.BaseHTTPRequestHandler):
         self._send(status, ctype, resp_bytes)
 
     def _send(self, status, ctype, body_bytes):
+        # Text replies are encoded latin-1; the client reads no Content-Type.
+        if ctype == 'text/plain':
+            ctype = 'text/plain; charset=iso-8859-1'
         self.send_response(status)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body_bytes)))
