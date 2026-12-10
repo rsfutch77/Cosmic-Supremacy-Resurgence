@@ -3225,9 +3225,10 @@ def read_governor(record):
     return (name, '') if ok else (None, why)
 
 
-def _rule_calls(raw, at, end, out):
-    """Append to out the offset of the governor id in each Run Governor among
-    the rule count and rules filling raw[at:end], groups included."""
+def _rule_calls(raw, at, end, out, want=b'RLRG'):
+    """Append to out the offset of the object id in each `want` rule (Run
+    Governor, or Build Ship) among the rule count and rules filling
+    raw[at:end], groups included."""
     if end - at < 4:
         return
     count = struct.unpack_from('<I', raw, at)[0]
@@ -3235,16 +3236,16 @@ def _rule_calls(raw, at, end, out):
     if secs is None or len(secs) != 2 * count:
         return
     for tag, a, e in secs[1::2]:
-        if tag == b'RLRG' and e - a >= 4:
+        if tag == want and e - a >= 4:
             out.append(a)
         elif tag == b'RLGR' and e - a >= 8 and raw[a:a + 4] == b'COND':
             cond = struct.unpack_from('<I', raw, a + 4)[0] & sp.SIZE_MASK
-            _rule_calls(raw, a + 8 + cond + GROUP_AFTER_COND, e, out)
+            _rule_calls(raw, a + 8 + cond + GROUP_AFTER_COND, e, out, want)
 
 
-def governor_calls(record):
-    """Offsets in a whole GVNR section of the governor id each of its Run
-    Governor rules names, those inside groups included."""
+def governor_calls(record, want=b'RLRG'):
+    """Offsets in a whole GVNR section of the object id each of its `want`
+    rules names, those inside groups included."""
     body = _sections(record, 8 + GVNR_FIXED, len(record))
     if not body or len(body) != 1 or body[0][0] != b'GVDT':
         return []
@@ -3253,15 +3254,16 @@ def governor_calls(record):
         return []
     n = struct.unpack_from('<I', record, at)[0]
     out = []
-    _rule_calls(record, at + 4 + n + GVDT_AFTER_NAME, end, out)
+    _rule_calls(record, at + 4 + n + GVDT_AFTER_NAME, end, out, want)
     return out
 
 
-def with_calls_renumbered(record, renumbered):
-    """A GVNR section whose Run Governor rules name each renumbered governor
-    by its new id."""
+def with_calls_renumbered(record, renumbered, want=b'RLRG'):
+    """A GVNR section whose `want` rules name each renumbered object by its
+    new id: Run Governor rules follow a governor, Build Ship rules (`RLBS`) a
+    design."""
     out = bytearray(record)
-    for at in governor_calls(record):
+    for at in governor_calls(record, want):
         oid = struct.unpack_from('<I', out, at)[0]
         if oid in renumbered:
             struct.pack_into('<I', out, at, renumbered[oid])
@@ -5975,6 +5977,8 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                 written.update(renumbered.get(oid, oid) for oid, _r in new_govs)
                 for oid in written:
                     records[oid] = with_calls_renumbered(records[oid], renumbered)
+                    records[oid] = with_calls_renumbered(
+                        records[oid], remap, b'RLBS')
                 for planet_oid, gov in links:
                     gov = renumbered.get(gov, gov)
                     blob = set_governor_link(blob, planet_oid, gov)
