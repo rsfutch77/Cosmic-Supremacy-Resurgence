@@ -172,6 +172,37 @@ def main():
         check("  and BadGuy's homeworld names its governor",
               mo.governor_links(out)[their_home], gov_id)
 
+    print('a renumbered governor is run under its new id')
+    def runs(oid):
+        cond = sp.build_section(b'COND', 4, b'\x00\x01\x00\x00\x00\x00')
+        return b'RLRG', 4, struct.pack('<II', oid, 0) + cond
+
+    def group(*rules):
+        cond = sp.build_section(b'COND', 4, b'\x00\x01\x00\x00\x00\x00')
+        body = cond + b'\x01' + struct.pack('<I', len(rules))
+        for tag, version, payload in rules:
+            body += sp.build_section(b'RULE', 1, b'\x01')
+            body += sp.build_section(tag, version, payload)
+        return b'RLGR', 0, body
+
+    caller = created(base, ME, [
+        gvnr(218, b'g1'),
+        gvnr(219, b'g2', rules=(runs(218), group(runs(218), runs(219)))),
+        gvnr(220, b'g3', rules=(runs(150),))])
+    out, notes = merged(base, ('BadGuy', theirs), ('DemoPlayer', caller))
+    check('nothing refused', sum(notes.values(), []), [])
+    mine = dict(mo.governors_of(out, ME))
+    renamed = {mo.read_governor(r)[0]: oid for oid, r in mine.items()}
+    check('the three are renumbered past BadGuy\'s', sorted(renamed.values()),
+          [219, 220, 221])
+
+    def called(name):
+        r = mine[renamed[name]]
+        return [struct.unpack_from('<I', r, at)[0] for at in mo.governor_calls(r)]
+    check('g2 runs g1, in a group too, and itself, under their new ids',
+          called(b'g2'), [renamed[b'g1'], renamed[b'g1'], renamed[b'g2']])
+    check('an id that was not renumbered is left as it is', called(b'g3'), [150])
+
     print('what the client cannot do is refused, saying why')
     overrun = bytearray(gvnr(218, b'g1'))
     struct.pack_into('<I', overrun, len(overrun) - 4, 4)   # RLSP claims 4 bytes

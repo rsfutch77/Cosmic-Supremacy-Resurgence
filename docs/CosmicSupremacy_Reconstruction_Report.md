@@ -3484,6 +3484,14 @@ referee's log after the next restage says.
 - **Editing** rewrites the `GVNR` in place under the same id. **Deleting** from the selector
   removes the `GVNR`; the governor library on the local server keeps its own copy, so Load
   brings it back. Carried; deleting one that still governs a planet is refused.
+- **Run Governor** (`RLRG` v4) names the governor it runs by object id, then a `u32` and a
+  `COND`. A rule group (`RLGR` v0) holds a `COND`, one byte, a `u32` rule count and its own
+  `RULE` pairs, so a Run Governor can sit inside a group. When the referee renumbers a new
+  governor whose id is taken, it rewrites these calls in every governor written that turn.
+  Before v0.9.2 it did not, so a call kept the submitted id: the client fails with "out of
+  memory" opening a governor whose call names an id the civ does not hold, and a call that
+  lands on another governor's id runs that governor instead (measured 7 December 2026 on
+  tmog66's Colonize2, renumbered 6 December).
 
 **Measured in two Single Player sessions on 25 October 2026 (`server/tests/fixtures/tier5`):**
 production queues on `clean.dat` at turn 111 (`q*`), fleets on `SinglePlayerGalaxy.dat` at turn 0

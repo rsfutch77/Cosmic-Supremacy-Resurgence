@@ -561,6 +561,17 @@ GVDT_AFTER_NAME = 2
 RULE_FLAG = 1
 GOVERNOR_LINK = 4           # the PLNT's trailing u32
 
+# A Run Governor rule names the governor it runs by object id, and a group
+# holds rules of its own:
+#
+#     RLRG v4   u32 governor objectId ; u32 ; COND
+#     RLGR v0   COND ; one byte ; u32 rule count ; per rule a RULE then the
+#               rule's own section
+#
+# The client fails with "out of memory" opening a governor whose Run Governor
+# names an id it does not hold.
+GROUP_AFTER_COND = 1
+
 # `OWPR` +49, +77, +78, +100 and +110 move in the same submission as a new
 # design and are not carried: they also move without a design, and differ
 # between submissions of identical designs. +100 is a u32 the engine advances
@@ -3295,6 +3306,49 @@ def read_governor(record):
         return None, 'the name is empty'
     ok, why = name_acceptable(name)
     return (name, '') if ok else (None, why)
+
+
+def _rule_calls(raw, at, end, out):
+    """Append to out the offset of the governor id in each Run Governor among
+    the rule count and rules filling raw[at:end], groups included."""
+    if end - at < 4:
+        return
+    count = struct.unpack_from('<I', raw, at)[0]
+    secs = _sections(raw, at + 4, end)
+    if secs is None or len(secs) != 2 * count:
+        return
+    for tag, a, e in secs[1::2]:
+        if tag == b'RLRG' and e - a >= 4:
+            out.append(a)
+        elif tag == b'RLGR' and e - a >= 8 and raw[a:a + 4] == b'COND':
+            cond = struct.unpack_from('<I', raw, a + 4)[0] & sp.SIZE_MASK
+            _rule_calls(raw, a + 8 + cond + GROUP_AFTER_COND, e, out)
+
+
+def governor_calls(record):
+    """Offsets in a whole GVNR section of the governor id each of its Run
+    Governor rules names, those inside groups included."""
+    body = _sections(record, 8 + GVNR_FIXED, len(record))
+    if not body or len(body) != 1 or body[0][0] != b'GVDT':
+        return []
+    _tag, at, end = body[0]
+    if end - at < 4:
+        return []
+    n = struct.unpack_from('<I', record, at)[0]
+    out = []
+    _rule_calls(record, at + 4 + n + GVDT_AFTER_NAME, end, out)
+    return out
+
+
+def with_calls_renumbered(record, renumbered):
+    """A GVNR section whose Run Governor rules name each renumbered governor
+    by its new id."""
+    out = bytearray(record)
+    for at in governor_calls(record):
+        oid = struct.unpack_from('<I', out, at)[0]
+        if oid in renumbered:
+            struct.pack_into('<I', out, at, renumbered[oid])
+    return bytes(out)
 
 
 def with_governor_id(record, oid):
@@ -6173,6 +6227,12 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                         + (f", submitted as {was} and renumbered"
                            if oid != was else ""))
                     accepted += 1
+                # A governor written this turn runs the others under the ids
+                # they were submitted with.
+                written = {oid for oid, _r in edited}
+                written.update(renumbered.get(oid, oid) for oid, _r in new_govs)
+                for oid in written:
+                    records[oid] = with_calls_renumbered(records[oid], renumbered)
                 for planet_oid, gov in links:
                     gov = renumbered.get(gov, gov)
                     blob = set_governor_link(blob, planet_oid, gov)
