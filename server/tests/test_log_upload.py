@@ -338,6 +338,39 @@ def test_caps(relay, L, root, fs, ids):
         relay._wall = real
 
 
+def sign_up_email(name):
+    url = (f'http://{AUTH_HOST}/identitytoolkit.googleapis.com/v1/'
+           f'accounts:signUp?key=fake-api-key')
+    req = urllib.request.Request(
+        url, data=json.dumps({'email': f'{name}-{PREFIX}@example.com',
+                              'password': 'a long test password',
+                              'returnSecureToken': True}).encode('utf-8'),
+        headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        out = json.loads(r.read())
+    return out['localId'], out['idToken']
+
+
+def test_guest_pool(relay, L, root, ids):
+    print('guests share a part of the day')
+    body = L.log_payload('one line\n', '0.1.6', L.LOG_WHY_PLAYER)
+    _uid, account = sign_up_email('pool')
+    real, cap = relay._wall, relay.LOG_GUESTS_PER_DAY
+    later = real() + 40 * 86400
+    relay._wall = lambda: later
+    relay.LOG_GUESTS_PER_DAY = 2
+    try:
+        sent = [post(root, '/_logs', body, ids[k][1])[0] for k in 'ab']
+        check('guests send up to their part', sent, [200, 200])
+        code, said = post(root, '/_logs', body, ids['c'][1])
+        check('and the next guest is told to log in',
+              (code, said.get('error')), (429, relay.LOG_GUESTS_FULL))
+        check('an account still sends one',
+              post(root, '/_logs', body, account)[0], 200)
+    finally:
+        relay._wall, relay.LOG_GUESTS_PER_DAY = real, cap
+
+
 def test_tool(relay, fs, ids):
     print('the operator\'s tool')
     uid_a, _ = ids['a']
@@ -610,6 +643,7 @@ def main():
         for snap in fs.collection(relay.LOG_QUOTA_COLLECTION).stream():
             snap.reference.delete()
         test_done_when(relay, L, root, ids)
+        test_guest_pool(relay, L, root, ids)
     finally:
         httpd.shutdown()
         httpd.server_close()

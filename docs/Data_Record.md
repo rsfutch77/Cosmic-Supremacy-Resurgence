@@ -24,7 +24,7 @@ Read from the code and the live project on 8 December 2026. `data_request.py fin
 | Coats of arms: the uploaded picture, the owner record (*per player*) | Firestore `beta_arms`, `beta_arms_owners` | The player's emblem in a galaxy | No expiry | Approved ones, the players in that galaxy; all, the operator |
 | Fame: totals per account (*per player*) | Firestore `beta_fame` | Ranking across galaxies | No expiry | Players, as the game shows it; the operator |
 | Launcher logs a player sends (*per player*) | Firestore `beta_logs` | To fix problems | 14 days (`LOG_KEEP_DAYS`, TTL policy active) | The operator |
-| How many logs each uid sent today | Firestore `beta_log_quota` | To limit uploads | 2 days (`LOG_QUOTA_KEEP_DAYS`, TTL policy active) | The operator |
+| How many logs each uid, and all guests together, sent today | Firestore `beta_log_quota` | To limit uploads | 2 days (`LOG_QUOTA_KEEP_DAYS`, TTL policy active) | The operator |
 | IP address, time and path of each request | Cloud Logging, `_Default` bucket (the relay's request logs) | Google records it; the operator reads it when something fails | 30 days | The operator; Google |
 | A line for each write the relay accepts and each request it refuses: route, status and player code (*per player*) | Cloud Logging, `_Default` bucket | To find abuse and trace what changed a galaxy | 30 days | The operator; Google |
 | A `turn_submitted` event: the turn number and a keyed hash of the uid (the key is in the relay's environment) | Google Analytics, sent by the relay | To count active players | Event data 2 months; the hashed id 14 months after the player's last turn (Analytics data retention, read 8 December 2026) | The operator; Google |

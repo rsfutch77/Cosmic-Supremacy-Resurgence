@@ -961,6 +961,13 @@ LOG_BODY_MAX = 512 * 1024
 LOG_PER_UID_PER_DAY = int(os.environ.get('CS_RELAY_LOG_PER_UID', '5'))
 LOG_PER_DAY = int(os.environ.get('CS_RELAY_LOG_PER_DAY', '100'))
 
+# The part of the day's total guests may use, so scripted guest sign-ups
+# cannot leave accounts without one.
+LOG_GUESTS_PER_DAY = int(os.environ.get('CS_RELAY_LOG_GUESTS_PER_DAY', '20'))
+LOG_GUESTS_FULL = ('guest sign-ins have sent as many logs today as can be '
+                   'kept; log in to an account to send one, or try again '
+                   'tomorrow')
+
 # A log and a day's counts carry `expire_at`, which the Firestore TTL policies
 # in `deploy.py` delete by. Each upload also deletes up to LOG_PRUNE_BATCH logs
 # older than LOG_KEEP_DAYS.
@@ -1021,7 +1028,7 @@ def log_day(when: float) -> str:
         when, datetime.timezone.utc).strftime('%Y-%m-%d')
 
 
-def _take_log(uid: str, body: bytes):
+def _take_log(uid: str, body: bytes, guest: bool = False):
     """Store a launcher's redacted log, inside the per-sign-in and daily caps.
 
     The count and the log are written in one transaction. The text is
@@ -1060,13 +1067,17 @@ def _take_log(uid: str, body: bytes):
         counts = quota.get(transaction=tx).to_dict() or {}
         mine = int((counts.get('uids') or {}).get(uid) or 0)
         total = int(counts.get('total') or 0)
+        guests = int(counts.get('guests') or 0)
         if mine >= LOG_PER_UID_PER_DAY:
             raise Refused(429, f'this sign-in has sent {mine} logs today, '
                                f'which is the most one may send in a day')
         if total >= LOG_PER_DAY:
             raise Refused(429, 'the operator has had as many logs today as '
                                'can be kept; try again tomorrow')
+        if guest and guests >= LOG_GUESTS_PER_DAY:
+            raise Refused(429, LOG_GUESTS_FULL)
         tx.set(quota, {'total': total + 1, 'uids': {uid: mine + 1},
+                       'guests': guests + (1 if guest else 0),
                        'expire_at': stamp + datetime.timedelta(
                            days=LOG_QUOTA_KEEP_DAYS)},
                merge=True)
@@ -1367,9 +1378,10 @@ def _route(method: str, path: str, headers: dict, body: bytes):
         raise Refused(404, 'the health check is a GET here')
     if parts[0] == LOG_ROUTE:
         # About no galaxy, and signed in like every other route.
-        uid = verify(bearer(headers), revoked=True)
+        claims = verify_claims(bearer(headers), revoked=True)
         if method == 'POST' and len(parts) == 1:
-            return _take_log(uid, body)
+            return _take_log(claims['uid'], body,
+                             guest=provider_of(claims) == GUEST)
         raise Refused(403, 'a log is sent here and read by the operator, and '
                            'this door serves none back')
     if parts[0] == GUEST_ROUTE:
