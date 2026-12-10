@@ -422,6 +422,85 @@ def mark_missing_images(html, page_rel, staged):
     return _IMG_RE.sub(sub, html), found
 
 
+# Pictures players hosted on other sites (photobucket, imgur). Loading one hands
+# the visitor's address to that host, so a copy the mirror holds is served from
+# here under OUTSIDE_DIR and any other picture is replaced by its alt text.
+OUTSIDE_DIR = "outside"
+OWN_HOSTS = {HOST, "www." + HOST, "cosmicresurgence.com", "www.cosmicresurgence.com"}
+_OUTSIDE_IMG_RE = re.compile(
+    r"""<img\b[^>]*?\ssrc\s*=\s*(["'])((?:https?:)?//[^"']+)\1[^>]*>""", re.I)
+_ALT_TEXT_RE = re.compile(r"""\salt\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+
+def outside_copy(url):
+    """(staged path, mirror path) of the mirror's copy of an outside picture, or None."""
+    url = htmllib.unescape(url)
+    if url.startswith("//"):
+        url = "https:" + url
+    rel = wg.local_path_for(url, "", True)
+    path = os.path.join(os.path.dirname(SRC), rel.replace("/", os.sep))
+    return (OUTSIDE_DIR + "/" + rel, path) if os.path.isfile(path) else None
+
+
+def drop_outside_images(html):
+    """Serve outside pictures from the mirror or drop them.
+
+    Returns the page, {staged path: mirror path} to copy, and the dropped srcs.
+    """
+    copies, dropped = {}, []
+
+    def sub(m):
+        src = m.group(2)
+        host = urllib.parse.urlsplit(htmllib.unescape(src)).netloc.lower().split(":")[0]
+        if host in OWN_HOSTS:
+            return m.group(0)
+        found = outside_copy(src)
+        if found:
+            copies[found[0]] = found[1]
+            return m.group(0).replace(src, "/" + urllib.parse.quote(found[0]), 1)
+        dropped.append(src)
+        alt = _ALT_TEXT_RE.search(m.group(0))
+        return (alt.group(1) if alt.group(1) is not None else alt.group(2)) if alt else ""
+
+    return _OUTSIDE_IMG_RE.sub(sub, html), copies, dropped
+
+
+# Later galaxy score pages drew a chart with Google's chart loader
+# (www.google.com/jsapi), fed by charts/get_scores.php, which the archive never
+# captured. The loader, the chart script, the jQuery UI it ran on, its styles,
+# its onload call and its empty tabs all go; the final scores table stays.
+_JSAPI_RE = re.compile(
+    r"""[ \t]*<script\b[^>]*\bsrc\s*=\s*["'][^"']*//www\.google\.com/jsapi[^"']*["'][^>]*>\s*</script\s*>\n?""",
+    re.I)
+_CHART_SCRIPT_RE = re.compile(r"[ \t]*<script\b[^>]*>(?:(?!</script).)*?google\.load\(.*?</script\s*>\n?",
+                              re.I | re.S)
+_CHART_ASSET_RE = re.compile(
+    r"""[ \t]*<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["'][^"']*(?:jquery-ui-1\.10\.2/|css/chartelements\.css)[^"']*["'][^>]*>(?:\s*</script\s*>)?\n?""",
+    re.I)
+_CHART_ONLOAD_RE = re.compile(r"""(<body\b[^>]*?)\s+onload\s*=\s*(["'])\s*load_galaxy\(\d+\);?\s*\2""", re.I)
+_CHART_BOX_RE = re.compile(r"<div id=['\"]container['\"]\s*>", re.I)
+_DIV_TAG_RE = re.compile(r"<(/?)div\b[^>]*>", re.I)
+
+
+def drop_score_chart(html):
+    """Remove the jsapi score chart and everything that only serves it."""
+    if not _JSAPI_RE.search(html):
+        return html
+    html = _JSAPI_RE.sub("", html)
+    html = _CHART_SCRIPT_RE.sub("", html)
+    html = _CHART_ASSET_RE.sub("", html)
+    html = _CHART_ONLOAD_RE.sub(r"\1", html)
+    m = _CHART_BOX_RE.search(html)
+    if m and "select_empire" in html[m.end():m.end() + 400]:
+        depth = 0
+        for d in _DIV_TAG_RE.finditer(html, m.start()):
+            depth += -1 if d.group(1) else 1
+            if depth == 0:
+                html = html[:m.start()] + html[d.end():]
+                break
+    return html
+
+
 def rewrite_links(text, page_rel, staged):
     """Point every reference that has a staged target at that target."""
     base_dir = posixpath.dirname(page_rel)
@@ -1135,7 +1214,8 @@ def main():
             continue
         with open(os.path.join(DST, rel.replace("/", os.sep)),
                   "r", encoding="utf-8", errors="replace") as fh:
-            collect_assets(fh.read(), posixpath.dirname(rel),
+            # The chart's jQuery UI and styles are not staged with it.
+            collect_assets(drop_score_chart(fh.read()), posixpath.dirname(rel),
                            copied, missing, css_queue)
 
     # CSS pulls in its own backgrounds; without these the pages render bare.
@@ -1201,6 +1281,8 @@ def main():
     dead_links = {}
     patch_hits = {}
     image_todos = {}
+    outside_copies, outside_dropped = {}, []
+    charts = 0
     scripts = {}
     inline_pages = []
     for rel in sorted(copied):
@@ -1209,7 +1291,9 @@ def main():
         full = os.path.join(DST, rel.replace("/", os.sep))
         with open(full, "r", encoding="utf-8", errors="replace") as fh:
             text = fh.read()
-        text, n = rewrite_links(text, rel, staged)
+        charted = drop_score_chart(text)
+        charts += charted != text
+        text, n = rewrite_links(charted, rel, staged)
         rewritten += n
         text, n = unlink_red_links(text, rel, staged)
         red_links += n
@@ -1226,6 +1310,9 @@ def main():
         text, missing_imgs = mark_missing_images(text, rel, staged)
         for src in missing_imgs:
             image_todos.setdefault(src, []).append(rel)
+        text, found, gone = drop_outside_images(text)
+        outside_copies.update(found)
+        outside_dropped += gone
         for name in hit:
             patch_hits[name] = patch_hits.get(name, 0) + 1
         text, files = externalize_scripts(
@@ -1239,6 +1326,12 @@ def main():
             inline_pages.append(rel)
         with open(full, "w", encoding="utf-8") as fh:
             fh.write(text)
+
+    for rel, src in sorted(outside_copies.items()):
+        out = os.path.join(DST, rel.replace("/", os.sep))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        shutil.copy2(src, out)
+        copied[rel] = os.path.getsize(src)
 
     # Release binaries are not staged here. The client zip is attached to the
     # GitHub release for its tag, which serves the download and counts it, and
@@ -1284,6 +1377,9 @@ def main():
     print("  empty wiki stubs not staged:     %d" % len(STUBS))
     print("  inline scripts moved to files:   %d" % len(scripts))
     print("  news feed items:                 %d" % feed_count)
+    print("  score charts removed with jsapi: %d pages" % charts)
+    print("  outside pictures served from the mirror: %d, dropped: %d"
+          % (len(outside_copies), len(outside_dropped)))
     if inline_pages:
         print("  pages still carrying inline handlers or script URLs: %d (%s)"
               % (len(inline_pages), ", ".join(inline_pages[:5])))

@@ -132,6 +132,61 @@ def main():
     check('the marker becomes a dated line',
           out.startswith("<p>Last updated <time datetime='2026-") and out.endswith(' 2026</time>.</p>'))
     check('a page without the marker is left alone', stage.stamp_updated('<p>x</p>', here), '<p>x</p>')
+
+    print('no picture or script is fetched from another host')
+    pb = 'https://i1200.photobucket.com/albums/bb340/t1ngl1ng/sheep_zpsa1d5e352.png'
+    out, copies, gone = stage.drop_outside_images(
+        f'<p>a<img src="{pb}" alt="" border="0" />b<img src=\'//i.imgur.com/x.png\' alt=\'A sheep\'></p>')
+    check('a picture the mirror lacks is dropped, leaving its alt text', out, '<p>abA sheep</p>')
+    check('    and both are counted', (copies, len(gone)), ({}, 2))
+    kept = '<img src="/images/Rank1.gif" alt="x" /><img src="http://cosmicsupremacy.com/a.png">'
+    check('the site\'s own pictures stay', stage.drop_outside_images(kept)[0], kept)
+    old = stage.outside_copy
+    try:
+        stage.outside_copy = lambda url: ('outside/i.imgur.com/x.png', 'C:/m/x.png')
+        out, copies, gone = stage.drop_outside_images('<img src="https://i.imgur.com/x.png" alt="">')
+        check('a picture the mirror holds is served from here',
+              (out, copies), ('<img src="/outside/i.imgur.com/x.png" alt="">',
+                              {'outside/i.imgur.com/x.png': 'C:/m/x.png'}))
+    finally:
+        stage.outside_copy = old
+    page = ('<head><link rel="stylesheet" href="/jquery-ui-1.10.2/themes/base/jquery.ui.all.css">\n'
+            '<script type="text/javascript" src="https://www.google.com/jsapi"></script>\n'
+            '<script src="/jquery-ui-1.10.2/jquery-1.9.1.js"></script>\n'
+            '<link rel="stylesheet" href="css/chartelements.css">\n'
+            '<script>\ngoogle.load("visualization", "1");\n</script>\n'
+            '<script src="/scripts/galaxies.js"></script>\n'
+            "</head><body onload='load_galaxy(20);'><div align='center'><table id='list'></table>"
+            "<div id='container' >\n\t<div id='subbody'>\n\t\t<div id='sidebar'><ol id='select_empire'></ol>"
+            "</div><div id='content'><div id='tabs'></div></div>\n\t</div>\n</div>\n</div></body>")
+    out = stage.drop_score_chart(page)
+    check('the jsapi chart goes with everything that serves it', out,
+          '<head><script src="/scripts/galaxies.js"></script>\n'
+          "</head><body><div align='center'><table id='list'></table>\n</div></body>")
+    check('a page without jsapi is left alone', stage.drop_score_chart(out), out)
+
+    public = os.path.join(os.path.dirname(HERE), 'public')
+    if os.path.isdir(public):
+        import re
+        banned = re.compile(r'photobucket|imgur|google\.com/jsapi', re.I)
+        outside = re.compile(r"""<(?:img|script|iframe|embed|source)\b[^>]*\ssrc\s*=\s*["']?(?:https?:)?//"""
+                             r"""(?!(?:www\.)?cosmicresurgence\.com)[a-z0-9]""", re.I)
+        found, loads = [], []
+        for dirpath, _dirs, files in os.walk(public):
+            for fn in files:
+                if fn.endswith(('.html', '.htm', '.css', '.js', '.php')):
+                    full = os.path.join(dirpath, fn)
+                    with open(full, encoding='utf-8', errors='replace') as fh:
+                        text = fh.read()
+                    rel = os.path.relpath(full, public)
+                    if banned.search(text):
+                        found.append(rel)
+                    if outside.search(text):
+                        loads.append(rel)
+        check('no staged file names photobucket, imgur or google.com/jsapi', found, [])
+        check('no staged page loads a picture or script from another host', loads, [])
+    else:
+        print('  skip  public/ is not staged')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 
