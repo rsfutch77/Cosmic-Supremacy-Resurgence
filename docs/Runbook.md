@@ -78,7 +78,7 @@ What protects the galaxies:
 - A lien stops `cs-resurgence` being deleted, and Firestore has delete protection on.
 - Firestore keeps any minute of the last seven days (point-in-time recovery), a daily backup for 14 days and a weekly one for 98.
 - Storage keeps a deleted or overwritten file for seven days.
-- Every night at 04:30 the PC copies Firestore and Storage to `D:\Backups\CSBackup\<date>` (task "CS Offsite Backup", `server/dev_tools/offsite_backup.py`), keeping 14 days, on the D: drive (Elements) with the operator's other backups. This is the copy that survives losing the project. With D: missing the night's run fails and leaves no log line, since the log is on D: too; check the log after the drive has been unplugged. It leaves out the relay's diagnostic logs and the standby bundle.
+- Every night at 04:30 the PC copies Firestore and Storage to `D:\Backups\CSBackup\<date>` (task "CS Offsite Backup", `server/dev_tools/offsite_backup.py`), keeping 14 days; a night missed while the PC was off or signed out runs as soon as it is back. It is kept on the D: drive (Elements) with the operator's other backups. This is the copy that survives losing the project. With D: missing the night's run fails and leaves no log line, since the log is on D: too; check the log after the drive has been unplugged. It leaves out the relay's diagnostic logs and the standby bundle.
 
 Check it now and then: `D:\Backups\CSBackup\backup.log` ends each night with `exit 0`, and `python offsite_backup.py list D:\Backups\CSBackup` shows a snapshot per day. After changing `offsite_backup.py`, run `python offsite_backup.py stage D:\Backups\CSBackup` so the task runs the new copy.
 
