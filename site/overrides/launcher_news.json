@@ -1,6 +1,6 @@
 {
-  "title": "v0.9: bug fixes and accessibility",
-  "date": "2026-12-01",
-  "text": "Eight bugs from the original game's list are fixed, among them part costs in speed galaxies, narrow list columns and the Radar Marks window. The launcher works from the keyboard and with a screen reader. Update to v0.9.0 from the launcher; an older launcher still plays. Computer empires can now accept treaties.",
-  "image": "images/News_empires.png"
+  "title": "v1.0: coats of arms, moderation and security",
+  "date": "2026-12-10",
+  "text": "Upload a coat of arms to represent your civilization. Galaxy admins can now remove a message, reset a name or mute a player. The launcher, server and website have several security improvements to bring the old game up to modern standards.",
+  "image": "images/News_wormhole.png"
 }

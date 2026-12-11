@@ -264,7 +264,7 @@ and merge `main` in first if it is not.
    (`site/overrides/launcher_news.json`: `title` up to 60 characters, `date`,
    `text` up to 400, `image` a 200 by 200 square; no title and no text shows
    none), and show both before they go live: the site staged and served by
-   `site/serve.py`, and the panel in the staged launcher started with
+   `site/serve.py`, and the panel in the checkout launcher (`release\launcher.py`; a built one ignores it) started with
    `CS_LAUNCHER_NEWS` set to that preview's `launcher_news.json`, with a
    screenshot. Then update
    `site/overrides/download_client.php.html` with the file name, size, date

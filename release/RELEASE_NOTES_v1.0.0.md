@@ -9,6 +9,9 @@ but the launcher changes below need v1.0.0.
 
 **Coats of arms.** Upload a picture to represent your civilization.
 
+**Moderation.** Galaxy admins can now remove a message or reset a
+civilization's name, and mute a player for a set number of turns.
+
 **Security.** The launcher, the game server and the website had several
 security improvements to bring the old game up to modern security standards.
 
@@ -49,7 +52,7 @@ anyway**. On Windows 11 there is no need to turn off Smart App Control.
 
 ## Verifying the download
 
-    SHA-256  <filled in after the build>
+    SHA-256  5be78daa099bb7bf48e3f6d0f2d1499d51aa495e05d17298ab3ef394f7d8e3e3
 
     Get-FileHash CosmicSupremacy-Resurgence-v1.0.0.zip -Algorithm SHA256
 
