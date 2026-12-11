@@ -796,8 +796,8 @@ NAME_LIMIT = 15   # the engine's civ name buffer, as make_multiplayer_galaxy.py
 # in submissions\<turn>\<civ>.b64, so a civ name is a file name.
 NAME_FORBIDDEN = r'\/:*?"<>|'
 
-NAME_RULES = (f"Up to {NAME_LIMIT} characters. Letters, digits and ordinary "
-              f"punctuation, but not {' '.join(NAME_FORBIDDEN)}")
+NAME_RULES = (f"Up to {NAME_LIMIT} characters. English letters, digits and "
+              f"ordinary punctuation, but not {' '.join(NAME_FORBIDDEN)}")
 
 
 def validate_player_name(raw, forbidden=NAME_FORBIDDEN,
@@ -831,8 +831,9 @@ def validate_player_name(raw, forbidden=NAME_FORBIDDEN,
 # The server drops # and ' from a save's name, and the name is also the .dat's.
 SAVE_NAME_FORBIDDEN = NAME_FORBIDDEN + "#'"
 
-SAVE_NAME_RULES = (f"Up to {NAME_LIMIT} characters. Letters, digits and ordinary "
-                   f"punctuation, but not {' '.join(SAVE_NAME_FORBIDDEN)}")
+SAVE_NAME_RULES = (f"Up to {NAME_LIMIT} characters. English letters, digits "
+                   f"and ordinary punctuation, but not "
+                   f"{' '.join(SAVE_NAME_FORBIDDEN)}")
 
 
 def validate_save_name(raw):
@@ -962,8 +963,9 @@ def roster_problem(name: str, civs, reclaimed=None):
                  f" after {missed} missed turns in a row")
         return (f"This galaxy took the seat {name!r} back{when}{after}.\n\n"
                 "An empire that stops playing is removed so its "
-                "planets are freed up for others. To play again, ask for a "
-                "new seat from the Galaxies list.")
+                "planets are freed up for others. To play again, join it "
+                "again from the Galaxies list. You start with a fresh empire "
+                "and can keep the same name.")
     near = next((c for c in seats if str(c).lower() == name.lower()), None)
     if near is not None:
         return (f"This galaxy spells your seat {near!r} and you are calling "
@@ -1007,6 +1009,7 @@ NEWS_CHECK_EVERY_MS = 3600 * 1000
 NEWS_TITLE_LIMIT = 60               # characters; a longer one is cut
 NEWS_TEXT_LIMIT = 400
 NEWS_IMAGE_LIMIT = 256 * 1024       # bytes; a larger picture is left out
+RELAY_ANSWER_LIMIT = 64 * 1024     # bytes of the relay's reply to a log or a seat move
 NEWS_IMAGE_TYPES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
                     (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
 
@@ -1221,6 +1224,26 @@ def listing_problem(exc) -> str:
             "internet connection; the list tries again by itself.")
 
 
+def join_unreachable(galaxy: str, exc) -> str:
+    """The box when Join could not read the galaxy: the outage in a player's
+    words when `turn_store.outage_of` can name it."""
+    try:
+        multiplayer_modules()
+        from turn_store import outage_of
+        outage = outage_of(exc)
+    except Exception:                                   # noqa: BLE001
+        outage = None
+    if outage == "network":
+        return (f"Could not reach {galaxy}: no internet connection.\n\n"
+                "Nothing has changed. Check your connection and press Join "
+                "again.")
+    if outage in OUTAGE_REASONS:
+        return (f"Could not reach {galaxy}: {OUTAGE_REASONS[outage]}.\n\n"
+                "Nothing has changed. Try again in a few minutes.")
+    return (f"Could not reach {galaxy}:\n\n{exc}\n\nCheck your internet "
+            "connection and try again.")
+
+
 def unreachable_note(since: float, now: float = None,
                      outage: str = None) -> str:
     """`outage_note` with how long ago the galaxy was last reached, which is
@@ -1300,7 +1323,7 @@ def relay_refusal(exc):
     if not _whole(code) or not callable(read):
         return None
     try:
-        body = json.loads(read() or b"{}")
+        body = json.loads(read(RELAY_ANSWER_LIMIT) or b"{}")
     except Exception:                       # not the relay's shape
         return None
     said = body.get("error") if isinstance(body, dict) else None
@@ -1771,8 +1794,14 @@ def guest_relays(records, uid) -> list:
     return out
 
 
+def dev_switches() -> bool:
+    """Whether developer switches (`--debug`, `CS_LAUNCHER_NEWS`) count. They
+    work from a checkout only, never in a built launcher."""
+    return not getattr(sys, "frozen", False)
+
+
 def news_url() -> str:
-    return os.environ.get(NEWS_URL_ENV) or NEWS_URL
+    return (dev_switches() and os.environ.get(NEWS_URL_ENV)) or NEWS_URL
 
 
 def _plain(value, limit: int) -> str:
@@ -1845,6 +1874,14 @@ def fetch_news(url: str, timeout: float = 10.0):
     return item
 
 
+def read_relay_answer(resp) -> bytes:
+    """A relay reply's body, refused past `RELAY_ANSWER_LIMIT`."""
+    body = resp.read(RELAY_ANSWER_LIMIT + 1)
+    if len(body) > RELAY_ANSWER_LIMIT:
+        raise ValueError("the server's answer was too long")
+    return body
+
+
 def move_guest_seats(base: str, account_token: str, guest_token: str,
                      timeout: float = 30.0) -> dict:
     """Ask the relay to move the guest's seats to the account. Its reply,
@@ -1857,7 +1894,7 @@ def move_guest_seats(base: str, account_token: str, guest_token: str,
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {account_token}"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read() or b"{}")
+        return json.loads(read_relay_answer(resp) or b"{}")
 
 
 def adopt_moved_seats(data_dir: str, guest_uid: str, account_uid: str,
@@ -2104,6 +2141,28 @@ def _whole(n) -> bool:
     return isinstance(n, int) and not isinstance(n, bool)
 
 
+def agree_with_played(rows, submitted, gid, turn, deadline=None,
+                      played=None):
+    """(rows, submitted) with galaxy `gid` at the turn its game is playing.
+
+    The listing and the game read a galaxy apart, and a listing can lag a new
+    turn by a couple of minutes. A row behind `turn` is moved up to it, with
+    `deadline` when known, and its readout becomes `played`, or unknown when
+    that is None, since the one listed was about the old turn. A row at or past
+    `turn` is left alone.
+    """
+    out, sub = [], dict(submitted or {})
+    for g in rows or []:
+        if g.id == gid and _whole(turn) and _whole(g.turn) and g.turn < turn:
+            g = g._replace(turn=turn, deadline=deadline or g.deadline)
+            if played is None:
+                sub.pop(gid, None)
+            else:
+                sub[gid] = played
+        out.append(g)
+    return out, sub
+
+
 def answer_for(rec, answer):
     """`answer` when it answers the request this record holds, else None.
 
@@ -2152,7 +2211,7 @@ def read_join_answers(rows, recs, ask):
     """
     out = {}
     for g in rows:
-        if not awaiting_answer(g, recs):
+        if not (awaiting_answer(g, recs) or awaiting_welcome(g, recs)):
             continue
         rec = recs[g.id]
         try:
@@ -2184,6 +2243,54 @@ def record_join_answers(data_dir: str, answers) -> None:
         changed = True
     if changed:
         write_joined(data_dir, records)
+
+
+def refused_hint(g, recs) -> str:
+    """A refusal on screen without a click: the reason, then what to press."""
+    got = join_refusal(g, recs) or {}
+    reason = str(got.get("reason") or "").strip()
+    reason = f" {reason}" if reason else ""
+    return (f"Your request to join {g.name or g.id} was refused.{reason} "
+            "Press Review on its row to ask again or clear it.")
+
+
+def awaiting_welcome(g, recs) -> bool:
+    """Whether a seat just granted in `g` has a welcome still to read.
+
+    A granted player shows up on the roster, which can come before their
+    answer is read; the answer holds where their homeworld is. Asked for only
+    within two turns of the request, so an old seat is never asked about.
+    """
+    rec = (recs or {}).get(g.id)
+    if not g.joined or not isinstance(rec, dict):
+        return False
+    if isinstance(rec.get("answer"), dict):
+        return False
+    asked = rec.get("requested_turn")
+    return _whole(asked) and _whole(g.turn) and g.turn <= asked + 2
+
+
+def first_turn_welcome(g, recs):
+    """The granted answer for `g` during the player's first turn, or None."""
+    rec = (recs or {}).get(g.id)
+    got = rec.get("answer") if isinstance(rec, dict) else None
+    if not g.joined or not isinstance(got, dict):
+        return None
+    if got.get("outcome") != JOIN_GRANTED or got.get("turn") != g.turn:
+        return None
+    return got
+
+
+def welcome_hint(g, got) -> str:
+    """Where a new empire starts, shown through its first turn (M4)."""
+    name = got.get("name") or "you"
+    planet, system = got.get("planet"), str(got.get("system") or "").strip()
+    where = ""
+    if _whole(planet):
+        where = f" Your homeworld is {name}'s HQ, planet #{planet}"
+        where += f", in {system}." if system else "."
+    return (f"Welcome to {g.name or g.id}.{where} Press Play to take your "
+            "first turn.")
 
 
 def refusal_text(g, rec) -> str:
@@ -2287,8 +2394,7 @@ def reclaimed_text(g, rec) -> str:
     """What a player whose seat was taken back reads from the row's Review."""
     name = (rec or {}).get("name") or "you"
     said = roster_problem(name, (), (rec or {}).get(RECLAIMED_REC_KEY))
-    return (f"{said}\n\nPress Confirm to continue. You can join again as a "
-            "new player.")
+    return f"{said}\n\nPress Confirm to continue."
 
 
 def in_galaxy(g, recs=None, own=None) -> bool:
@@ -2884,6 +2990,12 @@ USER_MARK = "<user>"
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 EMAIL_MARK = "<email>"
 
+# A Firebase ID token (a JWT) and the signature on a signed Storage URL. The
+# launcher does not log either, but a library's error text can carry one.
+_JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")
+TOKEN_MARK = "<token>"
+_URL_SIGNATURE = re.compile(r"(X-Goog-Signature=)[0-9A-Fa-f]+", re.I)
+
 
 def scrub_paths(text: str) -> str:
     """Replace the Windows account name in any path with <user>.
@@ -2903,8 +3015,11 @@ def scrub_paths(text: str) -> str:
 
 
 def scrub(text: str) -> str:
-    """`scrub_paths`, and every email address replaced with <email>."""
-    return _EMAIL.sub(EMAIL_MARK, scrub_paths(text))
+    """`scrub_paths`, with every email address replaced with <email>, every
+    ID token with <token> and every URL signature with <token>."""
+    text = _JWT.sub(TOKEN_MARK, scrub_paths(text))
+    text = _URL_SIGNATURE.sub(lambda m: m.group(1) + TOKEN_MARK, text)
+    return _EMAIL.sub(EMAIL_MARK, text)
 
 
 def _keep_tail(text: str, cap: int) -> str:
@@ -3062,7 +3177,7 @@ def send_log(base: str, token, payload: bytes, timeout: float = 30.0) -> dict:
     if said:
         req.add_header("Authorization", f"Bearer {said}")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read() or b"{}")
+        return json.loads(read_relay_answer(resp) or b"{}")
 
 
 def log_sent_text(reply, code=None) -> str:
@@ -3212,13 +3327,28 @@ class GalaxyRow(typing.NamedTuple):
 
 
 # Why a row's Play is greyed out (`Launcher.row_busy`). Sending holds every
-# row; processing holds only the galaxies whose turn is closing.
+# row; processing holds only the galaxies whose turn is closing; an open game
+# holds every galaxy but its own.
 TURN_SENDING = "sending"
 TURN_PROCESSING = "processing"
+GAME_OPEN = "game open"
 TURN_SENDING_HINT = "Your turn is being sent. Please wait."
 # How often the Galaxies page re-lists while a row is processing, so Play
 # comes back soon after the next turn opens.
 PROCESSING_POLL_S = 30.0
+
+
+def game_open_hint(here) -> str:
+    """The line under the table while the followed galaxy's game is open."""
+    return f"{here} is open in the game. Close the game to play another galaxy."
+
+
+def client_open(app) -> bool:
+    """Whether the followed galaxy's game window is up: seen and not closed
+    since. A loop still starting its game, or waiting for an opening turn,
+    has none open."""
+    return (bool(getattr(app, "mp_client_seen", False))
+            and not getattr(app, "mp_client_gone", False))
 
 
 def processing_hint(names) -> str:
@@ -3305,6 +3435,10 @@ class Launcher:
         # the row), for the refusal a second Play gets.
         self.mp_playing = None
         self.mp_stop = False
+        # The followed loop's own stop (`_stop_loop`), and a stopped loop still
+        # finishing its turn with the galaxy it followed, which holds Play.
+        self.mp_stop_event = None
+        self.mp_lingering = None
         self.mp_note = ""
         self.mp_turn = None
         # When this turn closes, as an absolute time. The loop reports time
@@ -4173,10 +4307,34 @@ class Launcher:
             self.games_listed = time.time()
             self.games_extra = extra or {}
             self.games_stale = False
+            playing = getattr(self, "mp_playing", None)
+            if playing:
+                self.games_rows, submitted = agree_with_played(
+                    self.games_rows, self.games_extra.get("submitted"),
+                    playing["id"], getattr(self, "mp_turn", None),
+                    getattr(self, "mp_deadline", None))
+                self.games_extra = dict(self.games_extra, submitted=submitted)
         self.games_err = err
         if err:
             self.say(f"games   {err}")
         self._draw_galaxies()
+
+    def _on_mp_serving(self, gid, turn, deadline):
+        """The followed galaxy's game is on a new turn. Runs on the UI thread.
+
+        Its row moves to that turn at once, as not yet played, and the rest of
+        the list is asked for again.
+        """
+        rows, submitted = agree_with_played(
+            self.games_rows, self.games_extra.get("submitted"), gid, turn,
+            deadline, played=False)
+        if rows == list(self.games_rows or []):
+            return
+        self.games_rows = rows
+        self.games_extra = dict(self.games_extra, submitted=submitted)
+        if self.page == "galaxies":
+            self._draw_galaxies()
+            self.refresh_games()
 
     def _on_mp_played(self, gid, turn):
         """The followed galaxy holds this player's turn. Runs on the UI thread.
@@ -4304,20 +4462,32 @@ class Launcher:
         ended = [g for g, a in zip(rows, actions) if a == ENDED]
         text = ""
         busy = self.turn_busy()
-        processing = [g for g, a in zip(rows, actions)
-                      if a == PLAY and self.row_busy(g, view, busy)]
+        held = [(g, self.row_busy(g, view, busy))
+                for g, a in zip(rows, actions) if a == PLAY]
+        processing = [g for g, why in held if why == TURN_PROCESSING]
+        played = view.submitted or {}
+        welcomes = [(g, got) for g in rows
+                    for got in [first_turn_welcome(g, view.recs)]
+                    if got and played.get(g.id) is not True]
         if busy == TURN_SENDING and self._mp_retrying():
             text = unsent_hint(self._mp_retry_outage())
         elif busy == TURN_SENDING:
             text = TURN_SENDING_HINT
         elif processing:
             text = processing_hint([g.name or g.id for g in processing])
+        elif any(why == GAME_OPEN for _, why in held):
+            text = game_open_hint((self.mp_playing or {}).get("name")
+                                  or "A galaxy")
         elif stalled:
             text = stall_hint(stalled)
+        elif welcomes:
+            text = welcome_hint(*welcomes[0])
+        elif len(refused) == 1:
+            text = refused_hint(refused[0], view.recs)
         elif refused:
             names = ", ".join(g.name or g.id for g in refused)
-            text = (f"Your request to join {names} was refused. Press Review "
-                    "on its row to read why, then ask again or clear it.")
+            text = (f"Your requests to join {names} were refused. Press Review "
+                    "on a row to read why, then ask again or clear it.")
         elif reclaimed:
             names = ", ".join(g.name or g.id for g in reclaimed)
             text = (f"Your seat in {names} was taken back after missed turns. "
@@ -4577,6 +4747,9 @@ class Launcher:
                     "minutes and you can set up your first turn before it "
                     "starts.")
         else:
+            deadline = getattr(g, "deadline", None)
+            if isinstance(deadline, (int, float)) and deadline > time.time():
+                when += f", when this turn ends at {fmt_due(deadline)}"
             lead = (f"You are about to join {g.name or g.id}{who}.{each} New "
                     "players arrive at a turn boundary, your empire appears "
                     f"at {when}.")
@@ -4594,6 +4767,14 @@ class Launcher:
             "are.")
         if not civ:
             self.say("join: no player name entered, not joining")
+            return
+        # A name kept from before a rule changed is checked again here.
+        _ok, why = validate_player_name(civ)
+        if why:
+            self.say(f"join: the player name breaks a naming rule ({why})")
+            if self.view.ask_yes_no(f"Your player name cannot be used to join: "
+                                    f"{why}\n\nChange your name now?"):
+                self.on_change_name()
             return
 
         # A seat in another galaxy does not block this join.
@@ -4617,8 +4798,7 @@ class Launcher:
             state = store.state() if store.exists() else None
         except Exception as exc:            # any store; unreachable is usual
             self.say(f"join: could not read {g.id} ({exc})")
-            self.warn(f"Could not reach {g.name or g.id}:\n\n{exc}\n\nCheck "
-                      "your internet connection and try again.")
+            self.warn(join_unreachable(g.name or g.id, exc))
             return
 
         # The build and closed checks come ahead of the seat check, since
@@ -4666,6 +4846,13 @@ class Launcher:
                                                           turn=g.turn))
         except (JoinNotAccepted, OSError, ValueError) as exc:
             self.say(f"join: {g.id} took no join request ({exc})")
+            refused = relay_refusal(exc)
+            if refused and 400 <= refused[0] < 500:
+                said = refused[1].strip().rstrip(".")
+                self.warn(f"{g.name or g.id} turned down the request: {said}."
+                          "\n\nNothing has changed. Fix that and press Join "
+                          "again.")
+                return
             self.warn("This galaxy is not taking join requests from the "
                       "launcher yet. Nothing was sent and nothing has "
                       "changed.")
@@ -4739,9 +4926,11 @@ class Launcher:
         """Why this row's Play is greyed out, or None. `busy` is `turn_busy`.
 
         Orders being sent hold every row, since switching galaxies stops the
-        loop that sends them. Otherwise a row is held while its own turn is
-        processing: the followed galaxy by the loop's deadline, any other by
-        its listed one, since Play on it would open a turn already collected.
+        loop that sends them. The followed galaxy's open game holds every
+        other row: a galaxy is switched only once its game is closed. Otherwise
+        a row is held while its own turn is processing: the followed galaxy by
+        the loop's deadline, any other by its listed one, since Play on it
+        would open a turn already collected.
         """
         if busy == TURN_SENDING:
             return busy
@@ -4749,6 +4938,8 @@ class Launcher:
                    else None)
         if playing is not None and same_store(playing.get("store"), g.store):
             return busy
+        if playing is not None and client_open(self):
+            return GAME_OPEN
         return TURN_PROCESSING if row_processing(g, view) else None
 
     def _busy_rows(self, view, busy):
@@ -4761,14 +4952,23 @@ class Launcher:
         """Whether the turn loop is free for this galaxy, asking to switch.
 
         One galaxy is played at a time, since the turn loop drives the one
-        game client. A second Play names the galaxy being followed and offers
-        to switch, which stops that loop between turns. The stop happens ahead
-        of the caller's checks, the first of which asks whether a client is
-        running.
+        game client. Play on another galaxy switches only once the followed
+        galaxy's game is closed, and asks nothing: its row is greyed out while
+        the game is open. The switch stops that loop between turns, ahead of
+        the caller's checks, the first of which asks whether a client is
+        running. A stopped loop still finishing its turn holds every Play
+        until it ends, so two loops never drive the one client.
 
         Play on the followed galaxy with its window closed asks the running
         loop to reopen the game, and still answers False.
         """
+        there = (g.name or g.id) if g is not None else "another galaxy"
+        lingering = getattr(self, "mp_lingering", None)
+        if lingering is not None and lingering[0].is_alive():
+            self.warn(f"{lingering[1]} is still finishing a turn, and it "
+                      f"stops only between turns.\n\nPress Play on {there} "
+                      "again in a moment.")
+            return False
         playing = self.playing_now()
         if playing is None:
             return True
@@ -4789,19 +4989,12 @@ class Launcher:
                 self.warn(f"You are already playing {here}.")
             return False
 
-        there = (g.name or g.id) if g is not None else "another galaxy"
-        # Ask only when a game window is open to lose.
-        if not self.mp_client_gone:
-            if not self.view.ask_yes_no(
-                    f"This launcher is playing {here} right now.\n\nYou can be in "
-                    "as many galaxies as you like, but a turn starts the game "
-                    "itself and this machine runs one game, so one galaxy is "
-                    f"played at a time.\n\nStop following {here} and play {there} "
-                    "instead?"):
-                self.say(f"multiplayer: still following {here}, not switching")
-                return False
-        else:
-            self.say(f"multiplayer: {here} had no game open, switching to {there}")
+        if client_open(self):
+            # A press that raced the greying out.
+            self.say(f"multiplayer: {here} has its game open, close it to "
+                     f"play {there}")
+            return False
+        self.say(f"multiplayer: {here} had no game open, switching to {there}")
 
         # stop_multiplayer clears the handle whether or not the loop finished,
         # and two loops must not drive the same client.
@@ -5003,6 +5196,11 @@ class Launcher:
         save_dir = self.save_dir or os.path.join(self.data_dir, "saves")
         os.makedirs(save_dir, exist_ok=True)
 
+        # This loop's own stop. A shared flag would be cleared by the next
+        # loop's start while this one still finishes a turn.
+        stop_event = threading.Event()
+        self.mp_stop_event = stop_event
+
         def work():
             try:
                 player_turn.follow(
@@ -5012,7 +5210,7 @@ class Launcher:
                     poll=2.0,
                     on_state=self._mp_state,
                     save_dir=save_dir,
-                    stop=lambda: self.mp_stop,
+                    stop=stop_event.is_set,
                     send_now=self.mp_send_now,
                     reopen=self.mp_reopen,
                     check_now=self.mp_check_now,
@@ -5256,6 +5454,11 @@ class Launcher:
             # A new turn: nothing of it has been captured yet.
             self.mp_capture = None
             self.mp_turn_open = False
+            playing = getattr(self, "mp_playing", None)
+            if playing and turn is not None:
+                self.msgs.put(("__mp_serving__", playing["id"], turn,
+                               getattr(self, "mp_deadline", None)))
+            self._mp_check_build(getattr(self, "mp_store", None))
         if kind == "serve_failed":
             # The loop closes the game it could not load, so Play asks it to
             # try again (`_take_turn_loop`).
@@ -5292,12 +5495,16 @@ class Launcher:
         """Ask the turn loop to stop. It finishes the step it is on first."""
         if self.mp_thread is None:
             return
-        self.mp_stop = True
+        self._stop_loop()
         if why:
             self.say(f"multiplayer: stopping: {why}")
         self.mp_thread.join(timeout=20)
         if self.mp_thread.is_alive():
             self.say("multiplayer: the turn loop is still finishing a capture")
+            # Held until it ends, so no second loop starts beside it.
+            self.mp_lingering = (self.mp_thread,
+                                 (self.mp_playing or {}).get("name")
+                                 or "The last galaxy")
         self.mp_thread = None
         self.mp_playing = None
         self.mp_note = ""
@@ -5319,6 +5526,13 @@ class Launcher:
         self.mp_log_offered = False
         self.mp_seat_refused = False
         self._show_capture(None, 0.0)
+
+    def _stop_loop(self):
+        """Ask the followed loop, and only that one, to stop."""
+        self.mp_stop = True
+        event = getattr(self, "mp_stop_event", None)
+        if event is not None:
+            event.set()
 
     def _warning_note(self, store, civ, current):
         """The referee's missed-turns warning for `civ`, or None.
@@ -5357,6 +5571,36 @@ class Launcher:
         if problem:
             self.msgs.put(("__mp_closed__", store, problem))
 
+    def _mp_check_build(self, store) -> bool:
+        """Stop the loop if the galaxy now needs a newer build. Returns
+        whether it did.
+
+        Runs on the loop's thread as a turn is served, before any of it is
+        captured, since stopping there sends nothing. Catches a minimum raised
+        mid-game and one Play could not read. A failed read changes nothing.
+        """
+        if store is None:
+            return False
+        try:
+            state = store.state()
+        except Exception:                   # a readout is not worth an error path
+            return False
+        problem = version_problem(build_id(), state)
+        if not problem:
+            return False
+        self._stop_loop()
+        self.msgs.put(("__mp_too_old__", store, problem,
+                       (state or {}).get(MIN_BUILD_KEY)))
+        return True
+
+    def _on_mp_too_old(self, store, problem, minimum):
+        """The followed galaxy needs a newer build. Runs on the UI thread."""
+        if store is not self.mp_store:
+            return
+        self.say(f"multiplayer: build {build_id()} is below this galaxy's "
+                 f"minimum {minimum!r}; the turn loop stops here")
+        self._below_minimum(problem, minimum)
+
     def _on_mp_closed(self, store, problem):
         """The followed galaxy has closed. Stop following it and say why.
 
@@ -5367,7 +5611,7 @@ class Launcher:
             return
         self.mp_closed = True
         self.mp_note = GALAXY_ENDED_NOTE
-        self.mp_stop = True
+        self._stop_loop()
         self.say("multiplayer: this galaxy has been closed; the turn loop "
                  "stops here")
         self.refresh_games()
@@ -6141,7 +6385,10 @@ class Launcher:
                                buffering=1, encoding="utf-8")
         except OSError:
             return                      # the pane still works; the file is a bonus
-        self._logfh.write(f"\n=== launcher started ===\n")
+        # Each line carries the time of day; this line gives the date and
+        # the offset from UTC they are in.
+        self._logfh.write(f"\n=== launcher started "
+                          f"{time.strftime('%Y-%m-%d %H:%M:%S%z')} ===\n")
         for line in self._pending:
             self._logfh.write(line + "\n")
         self._pending.clear()
@@ -6332,6 +6579,12 @@ class Launcher:
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_warning__":
                     _tag, store, lines = msg
                     self._on_mp_warning(store, lines)
+                elif isinstance(msg, tuple) and msg and msg[0] == "__mp_too_old__":
+                    _tag, store, problem, minimum = msg
+                    self._on_mp_too_old(store, problem, minimum)
+                elif isinstance(msg, tuple) and msg and msg[0] == "__mp_serving__":
+                    _tag, gid, turn, deadline = msg
+                    self._on_mp_serving(gid, turn, deadline)
                 elif isinstance(msg, tuple) and msg and msg[0] == "__mp_played__":
                     _tag, gid, turn = msg
                     self._on_mp_played(gid, turn)

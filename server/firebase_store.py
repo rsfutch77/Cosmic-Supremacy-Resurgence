@@ -71,7 +71,8 @@ STATE_FIELDS = ('turn', 'deadline', 'turn_seconds', 'civs', 'hash',
                 turn_store.MIN_BUILD_KEY, turn_store.WARN_KEY,
                 turn_store.RECLAIM_KEY, turn_store.BOTS_KEY,
                 turn_store.PLACEMENT_KEY, turn_store.BLOCKS_KEY,
-                turn_store.END_NOTICE_KEY, turn_store.TYPE_KEY)
+                turn_store.END_NOTICE_KEY, turn_store.TYPE_KEY,
+                turn_store.MODERATION_KEY, turn_store.MUTED_KEY)
 
 # Who has submitted, as `{"<turn>": [civ, ...]}` on the galaxy document. Keyed
 # by turn so a commit racing a publish lands under its own turn; `publish`
@@ -596,6 +597,88 @@ class FirebaseTurnStore:
                                         f'from {self.galaxy}')
             out.append((n, sp.decode_save(data)))
         return out
+
+    def rewind(self, turn: int, views: dict, keep_orders: bool = False,
+               aside: str = None) -> dict:
+        """Make `turn`, already published, the current turn again
+        (`turn_store.TurnStore.rewind`).
+
+        Objects move under `REWOUND_DIR/<aside>/` in the galaxy's prefix.
+        Documents are written there as JSON, bytes in base64, then deleted.
+        """
+        import canonical
+        from google.cloud import firestore
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        turn = int(turn)
+        snap = self.doc.get()
+        doc = (snap.to_dict() or {}) if snap.exists else {}
+        if not self.has_turn(turn):
+            raise FileNotFoundError(f'no turn {turn} in {self.galaxy}')
+        if turn > int(doc['turn']):
+            raise ValueError(f'turn {turn} is after the current turn, '
+                             f'{doc["turn"]}')
+        aside = self._object(turn_store.REWOUND_DIR,
+                             aside or time.strftime('%Y%m%d-%H%M%S'))
+        for civ, view in views.items():
+            self._put(self.view_object(civ, turn), sp.encode_save(view),
+                      'text/plain')
+        orders = turn + 1 if keep_orders else turn
+        kept = self.listed_civs(turn, doc=doc) if keep_orders else []
+        fields = {
+            'turn': turn,
+            'deadline': time.time() + int(doc['turn_seconds']),
+            'hash': canonical.canonical_hash(self.turn_blob(turn)),
+            SUBMITTED_KEY: {str(turn): kept},
+            turn_store.VIEWS_KEY: {str(turn): sorted(views)},
+            turn_store.COPIES_KEY: {
+                k: v for k, v in (doc.get(turn_store.COPIES_KEY) or {}).items()
+                if int(k) <= turn},
+        }
+        notice = doc.get(turn_store.END_NOTICE_KEY) or {}
+        if int(notice.get('turn') or 0) > turn:
+            fields[turn_store.END_NOTICE_KEY] = firestore.DELETE_FIELD
+        self.doc.set(fields, merge=list(fields))
+
+        moved = {}
+        firsts = {'turns': turn + 1, 'views': turn + 1, 'copies': turn + 1,
+                  'notes': turn, 'submissions': orders}
+        top = self._object() + '/'
+        for blob in list(self.gcs.list_blobs(self.bucket, prefix=top)):
+            parts = blob.name[len(top):].split('/')
+            first = firsts.get(parts[0])
+            if (first is None or len(parts) < 2 or not parts[1][:4].isdigit()
+                    or int(parts[1][:4]) < first):
+                continue
+            # Read and written again: the emulator has no server-side copy.
+            self._put(f'{aside}/{blob.name[len(top):]}',
+                      blob.download_as_bytes(),
+                      blob.content_type or 'text/plain')
+            blob.delete()
+            moved[parts[0]] = moved.get(parts[0], 0) + 1
+
+        def encoded(v):
+            if isinstance(v, (bytes, bytearray)):
+                return {'base64': base64.b64encode(bytes(v)).decode('ascii')}
+            raise TypeError(f'{type(v).__name__} is not JSON')
+
+        for name, first in (('archive', turn), (SUBMISSION_COLLECTION, orders),
+                            (NOTE_COLLECTION, turn),
+                            (SCAN_COLLECTION, turn + 1)):
+            snaps = list(self.doc.collection(name).where(
+                filter=FieldFilter('turn', '>=', first)).stream())
+            for s in snaps:
+                self._put(f'{aside}/firestore/{name}/{s.id}.json',
+                          json.dumps(s.to_dict(), default=encoded,
+                                     sort_keys=True).encode('utf-8'),
+                          'application/json')
+            for i in range(0, len(snaps), 400):
+                batch = self.fs.batch()
+                for s in snaps[i:i + 400]:
+                    batch.delete(s.reference)
+                batch.commit()
+            if snaps:
+                moved[name] = moved.get(name, 0) + len(snaps)
+        return moved
 
     def submit(self, civ: str, turn: int, blob: bytes) -> str:
         """Hand a player's state back. A later submission replaces an earlier

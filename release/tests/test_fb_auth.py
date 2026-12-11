@@ -309,10 +309,21 @@ check("a short password is refused before anything is sent",
       (refused(two.create_account, "bo@example.com", "short"), net.calls),
       lambda g: g[0][0] == "WEAK_PASSWORD" and g[1] == [])
 check("and it says what is missing",
-      refused(two.create_account, "bo@example.com", "lowercase only")[1],
-      "Your password needs an upper case letter and a digit.")
-check("a password that meets every rule needs nothing",
-      fb_auth.password_missing("Correct horse 1"), "")
+      refused(two.create_account, "bo@example.com", "short")[1],
+      "Your password needs at least 8 characters.")
+check("a long password needs no mix of upper case, lower case or digits",
+      fb_auth.password_missing("correct horse battery"), "")
+check("a common password is refused before anything is sent",
+      refused(two.create_account, "bo@example.com", "Password1")[1:],
+      ("That password is one of the most common. Choose another.",))
+check("in any case", fb_auth.password_common("IloveYou"), True)
+check("and so is the game's name with digits around it",
+      [fb_auth.password_common(p) for p in ("Resurgence2026!", "cosmic12345")],
+      [True, True])
+check("a game word inside a longer phrase is allowed",
+      fb_auth.password_common("cosmic dragonfly"), False)
+check("and any character counts toward the length",
+      fb_auth.password_missing("éééé ééé"), "")
 check("logging in does not apply the rules to an old password",
       refused(two.log_in, "ann@example.com", "short")[0],
       "INVALID_LOGIN_CREDENTIALS")
@@ -405,8 +416,8 @@ check("the browser's code becomes Google's ID token",
       fb_auth.google_id_token("s3cret", open_browser=browser, transport=endpoint),
       "g1|ann@gmail.com")
 sent = urllib.parse.parse_qs(urllib.parse.urlparse(browser.opened[0]).query)
-check("Google is asked for the profile and email only",
-      sent["scope"], ["openid email profile"])
+check("Google is asked for the email only, no profile",
+      sent["scope"], ["openid email"])
 check("with a PKCE challenge", sent["code_challenge_method"], ["S256"])
 check("and a listener on this machine only",
       sent["redirect_uri"][0].startswith("http://127.0.0.1:"), True)

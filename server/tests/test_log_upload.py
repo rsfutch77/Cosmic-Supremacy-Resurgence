@@ -20,7 +20,7 @@ on the Firestore and Auth emulators and real anonymous sign-ins:
   * an upload deletes a bounded batch of logs past the keep period
   * `log_tool.py` lists, filters by player code, prints and prunes
   * end to end: the real `player_turn.follow` plays a turn against the relay
-    with a client that ticked past its turn, every upload is refused, the
+    with a client whose saves do not read, every upload is refused, the
     launcher's own methods log it and offer to send, the player presses Send,
     and the operator's tool reads the stored copy back and diagnoses it
 """
@@ -191,6 +191,9 @@ def test_agreements(relay, L):
     check('the daily counts', relay.LOG_QUOTA_COLLECTION,
           PREFIX + log_tool.LOG_QUOTA_SUFFIX)
     check('the keep period', relay.LOG_KEEP_DAYS, log_tool.LOG_KEEP_DAYS)
+    check('the tool shows control characters as text',
+          log_tool.printable('a\x1b[2Jb\x9b\tc\n'),
+          'a\\x1b[2Jb\\x9b\tc\n')
     check('the route', relay.LOG_ROUTE, L.LOG_ROUTE)
     check('the relay takes a copy at the launcher cap',
           relay.LOG_TEXT_MAX >= L.LOG_UPLOAD_CAP, True)
@@ -335,6 +338,39 @@ def test_caps(relay, L, root, fs, ids):
         relay._wall = real
 
 
+def sign_up_email(name):
+    url = (f'http://{AUTH_HOST}/identitytoolkit.googleapis.com/v1/'
+           f'accounts:signUp?key=fake-api-key')
+    req = urllib.request.Request(
+        url, data=json.dumps({'email': f'{name}-{PREFIX}@example.com',
+                              'password': 'a long test password',
+                              'returnSecureToken': True}).encode('utf-8'),
+        headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        out = json.loads(r.read())
+    return out['localId'], out['idToken']
+
+
+def test_guest_pool(relay, L, root, ids):
+    print('guests share a part of the day')
+    body = L.log_payload('one line\n', '0.1.6', L.LOG_WHY_PLAYER)
+    _uid, account = sign_up_email('pool')
+    real, cap = relay._wall, relay.LOG_GUESTS_PER_DAY
+    later = real() + 40 * 86400
+    relay._wall = lambda: later
+    relay.LOG_GUESTS_PER_DAY = 2
+    try:
+        sent = [post(root, '/_logs', body, ids[k][1])[0] for k in 'ab']
+        check('guests send up to their part', sent, [200, 200])
+        code, said = post(root, '/_logs', body, ids['c'][1])
+        check('and the next guest is told to log in',
+              (code, said.get('error')), (429, relay.LOG_GUESTS_FULL))
+        check('an account still sends one',
+              post(root, '/_logs', body, account)[0], 200)
+    finally:
+        relay._wall, relay.LOG_GUESTS_PER_DAY = real, cap
+
+
 def test_tool(relay, fs, ids):
     print('the operator\'s tool')
     uid_a, _ = ids['a']
@@ -431,6 +467,9 @@ def launcher_app(L, data_dir, store, spec, galaxy, token):
                  'offer_log', '_on_log_sent', '_on_mp_closed'):
         setattr(app, name, getattr(L.Launcher, name).__get__(app))
     app.refresh_games = lambda: None
+    # The build check on a new turn reads the relay; `test_turn_played.py`
+    # covers it.
+    app._mp_check_build = lambda store: None
 
     def drain(wait=0.0, until=None):
         """What the Tk thread's queue would hand on, handed on. Waits up to
@@ -501,8 +540,10 @@ def test_done_when(relay, L, root, ids):
     app.say("  body: userid=1&gamename='DemoPlayt7'&turn=7&version=1&data="
             + 'Q' * 300)
 
-    # The client ticked past its turn: every capture is a save of turn 8.
-    ticked = make_blob(TURN + 1, b't')
+    # Every capture is a save the relay cannot read. A client that ticked past
+    # its turn no longer loses it (`test_turn_cadence.py`), so this is the
+    # refusal that still does.
+    ticked = b'SAVE' + bytes(4) + b'not a save'
     clock = FakeClock()
     saved = (player_turn.serve, player_turn.collect, player_turn.close,
              player_turn.sp, game_cycle.client_pids)
@@ -565,7 +606,7 @@ def test_done_when(relay, L, root, ids):
                                                found.get('turn')),
           ('DemoPlayer', TURN))
     # `player_turn.failure_text` puts the relay's reason in the log.
-    check('and why: the save was of another turn',
+    check('and why: the save did not read',
           found.get('why') or '',
           lambda w: f'is not a save of turn {TURN}' in w)
     check('the interim upload says the same',
@@ -602,6 +643,7 @@ def main():
         for snap in fs.collection(relay.LOG_QUOTA_COLLECTION).stream():
             snap.reference.delete()
         test_done_when(relay, L, root, ids)
+        test_guest_pool(relay, L, root, ids)
     finally:
         httpd.shutdown()
         httpd.server_close()

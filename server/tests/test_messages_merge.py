@@ -163,6 +163,26 @@ def main():
            b'a/b (i)x(/i)\r\nZo\xeb'))
     check('with no note', notes, {})
 
+    print('\ntext that would harm a receiving client (M18)')
+    sub = send(m0, GOOD, [BAD], b'%s%s%s%n%n', b'%s%s%s%n%n %x %d')
+    out, notes = merged(m0, ('GoodGuy', sub))
+    got = messages(out, BAD)[-1][1:3]
+    check('format specifiers arrive as plain text, no % left',
+          (b'%' in got[0] or b'%' in got[1],
+           got[0].endswith(b'Subject: pctspctspctspctnpctn')), (False, True))
+    check('with no note', notes, {})
+    sub = send(m0, GOOD, [BAD], b'long line', b'x' * 2000)
+    out, notes = merged(m0, ('GoodGuy', sub))
+    check('a 2,000-character body is not delivered',
+          (messages(out, BAD), notes.get('GoodGuy')),
+          (messages(m0, BAD),
+           ["message b'long line' DROPPED, its body is over the send "
+            "dialog's 18 rows"]))
+    fits = b'\r\n'.join([b'y' * 62] * 18)    # 63 with its CR, one row each
+    out, notes = merged(m0, ('GoodGuy', send(m0, GOOD, [BAD], b'full', fits)))
+    check('while one that fills the dialog exactly is',
+          (messages(out, BAD)[-1][2] == fits, notes), (True, {}))
+
     print('\na joiner starts with no news')
     joined, _planet = icv.add_civ(m2, 'Newcomer', log=quiet)
     new = next(o['oid'] for o in icv.owner_records(joined)

@@ -10,9 +10,9 @@ archive record up to N; each civ's view of turn N is computed again, as the
 referee does, since a store keeps views for the last two turns only. The copy
 is open, with a fresh deadline and no submissions.
 
-Restoring the live galaxy in place is: restore it into a folder, check the
-copy (the operator page, a launcher pointed at it), then publish the copy's
-turn N over the live one with the referee stopped.
+Restoring the live galaxy in place is: close it, restore it into a folder,
+check the copy (the operator page, a launcher pointed at it), then put the
+copy's turn N back with `rewind_galaxy.py` and reopen it.
 """
 import argparse
 import os

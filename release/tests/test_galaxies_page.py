@@ -630,13 +630,15 @@ class Player:
     """A launcher following one galaxy, without the window or the thread."""
 
     def __init__(self, playing=None, finishes=True, client_gone=False,
-                 turn=None):
+                 turn=None, client_seen=False):
         self.cfg = {"product": "Cosmic Supremacy"}
         self.view = Asking(yes_no=answers)
         self.mp_playing = playing
         self.mp_thread = Loop(finishes) if playing is not None else None
         # What a request to open the galaxy again sets.
         self.mp_client_gone = client_gone
+        # Whether the game window has been seen up.
+        self.mp_client_seen = client_seen
         self.mp_turn = turn
         self.mp_reopen = threading.Event()
         self.mp_reopening = False
@@ -680,31 +682,25 @@ check("and asks nothing, because there is nothing to switch to",
       asked, [])
 check("the loop is left alone", again.stopped, [])
 
-refused = Player(CROWDED)
-answers.append(False)
-check("pressing Play on another galaxy while one is playing asks first",
+refused = Player(CROWDED, client_seen=True)
+check("Play on another galaxy while one's game is open does not switch",
       refused.take(sandbox), False)
-check("and the question names the galaxy being played",
-      "crowded" in asked[-1], True)
-check("and the one it would switch to", "sandbox" in asked[-1], True)
-check("and says why there is only one", "one game" in asked[-1], True)
-check("answering no stops nothing", refused.stopped, [])
+check("and asks nothing", asked, [])
+check("stops nothing", refused.stopped, [])
 check("and leaves that galaxy being followed",
       (L.Launcher.playing_now(refused) or {}).get("name"), "crowded")
 check("and says so in the log rather than in a window",
-      (refused.warned, "not switching" in refused.said[-1]), ([], True))
+      (refused.warned, "close it" in refused.said[-1]), ([], True))
 
 switched = Player(CROWDED)
-answers.append(True)
-check("answering yes starts the galaxy asked for", switched.take(sandbox),
-      True)
-check("having stopped the one that was playing", len(switched.stopped), 1)
+check("with no game open it starts the galaxy asked for",
+      switched.take(sandbox), True)
+check("having stopped the one that was followed", len(switched.stopped), 1)
 check("with a reason naming what it switched to",
       "sandbox" in switched.stopped[0], True)
-check("and nothing was warned about", switched.warned, [])
+check("asking and warning nothing", (asked, switched.warned), ([], []))
 
 busy = Player(CROWDED, finishes=False)
-answers.append(True)
 check("a loop that has not finished its turn does not start a second one",
       busy.take(sandbox), False)
 check("it says which galaxy is still finishing",
@@ -712,19 +708,24 @@ check("it says which galaxy is still finishing",
 check("and what to press once it has", "Play on sandbox" in busy.warned[0],
       True)
 
-unnamed = Player(CROWDED)
-answers.append(False)
-check("a Play that named no row is asked about too", unnamed.take(None),
-      False)
-check("and the question still names the galaxy being played",
-      "crowded" in asked[-1], True)
+finishing = Loop(finishes=False)
+held = Player()
+held.mp_lingering = (finishing, "crowded")
+check("a stopped loop still finishing holds the next Play",
+      held.take(sandbox), False)
+check("and says which galaxy it is waiting on",
+      "crowded is still finishing" in held.warned[0], True)
+finishing.finishes = finishing.asked_to_stop = True
+check("once it has ended Play starts", held.take(sandbox), True)
 
-nameless = Player({})
-answers.append(False)
+unnamed = Player(CROWDED, client_seen=True)
+check("a Play that named no row is held by an open game too",
+      unnamed.take(None), False)
+
+nameless = Player({}, client_seen=True)
 check("a loop with no galaxy recorded against it still holds the turn loop",
       nameless.take(sandbox), False)
-check("and is asked about rather than talked over", len(asked), 5)
-check("every question asked was answered", answers, [])
+check("and nothing was asked of the player at all", asked, [])
 
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)
@@ -777,11 +778,9 @@ print()
 print("switching away from a galaxy whose game window is closed")
 here_rec = {"name": sandbox.name, "store": sandbox.store}
 asked.clear()
-open_sw = Player(playing=here_rec)
-answers.append(True)
-check("with a game open it asks first", open_sw.take(crowded), True)
-check("and the question names both galaxies",
-      len(asked) == 1 and sandbox.name in asked[0], True)
+open_sw = Player(playing=here_rec, client_seen=True)
+check("with a game open it does not switch", open_sw.take(crowded), False)
+check("and asks nothing", asked, [])
 
 asked.clear()
 gone_sw = Player(playing=here_rec, client_gone=True, turn=11)

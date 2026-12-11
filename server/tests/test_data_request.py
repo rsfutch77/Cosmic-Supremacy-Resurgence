@@ -94,6 +94,17 @@ def test_project():
         'seat_providers': {uid: 'anonymous'}})
     galaxies.document('sandbox').set({'civs': ['Baron'],
                                       'seats': {stranger: 'Baron'}})
+    one = galaxies.document('galaxyone')
+    for name, civ in (('0007~Duke', 'Duke'), ('0008~Duke', 'Duke'),
+                      ('0008~Baron', 'Baron')):
+        one.collection(firebase_store.SUBMISSION_COLLECTION).document(
+            name).set({'data': b'x'})
+        one.collection(firebase_store.NOTE_COLLECTION).document(name).set(
+            {'text': 'note'})
+    one.collection(firebase_store.SCAN_COLLECTION).document('s1').set(
+        {'civ': 'Duke', 'state': 'asked'})
+    one.collection(firebase_store.SCAN_COLLECTION).document('s2').set(
+        {'civ': 'Baron', 'state': 'asked'})
     key = firebase_store.join_doc_id(uid)
     galaxies.document('sandbox').collection(
         firebase_store.JOIN_COLLECTION).document(key).set(
@@ -108,6 +119,13 @@ def test_project():
     firebase_store.arms_collection(fs, prefix).document('7').set(
         {'id': 7, 'uid': uid, 'galaxy': 'galaxyone', 'civ': 'Duke',
          'status': 'pending', 'png': b'x', 'uploaded_at': time.time()})
+    firebase_store.fame_doc(fs, prefix, uid).set(
+        {'total': 30, 'galaxies': {'galaxyone': 30}})
+    fs.collection(prefix + '_penalties').document(uid).set(
+        {'entries': [{'galaxy': 'galaxyone', 'civ': 'Duke',
+                      'kind': 'warning', 'reason': 'insults'}]})
+    fs.collection(prefix + '_penalties').document(stranger).set(
+        {'entries': [{'kind': 'warning', 'reason': 'other'}]})
 
     answer = data_request.find(store, code=uid[:8])
     check('the code finds one uid', [a['uid'] for a in answer['uids']], [uid])
@@ -117,6 +135,12 @@ def test_project():
           [g['galaxy'] for g in a['galaxies']], ['galaxyone', 'sandbox'])
     check('its civ', a['galaxies'][0]['civ'], 'Duke')
     check('its join request', a['galaxies'][1]['join_request']['name'], 'Duke')
+    check("its civ's submissions, notes and scans, and not the stranger's",
+          [a['galaxies'][0][k] for k in ('submissions', 'notes', 'scans')],
+          [['0007~Duke', '0008~Duke'], ['0007~Duke', '0008~Duke'], ['s1']])
+    check('and none where it holds no seat',
+          [a['galaxies'][1][k] for k in ('submissions', 'notes', 'scans')],
+          [[], [], []])
     check('its log and not the stranger\'s',
           [r['id'] for r in a['logs']], ['log1'])
     check('its coat of arms, without the image',
@@ -124,6 +148,9 @@ def test_project():
                                   'civ': 'Duke', 'status': 'pending',
                                   'uploaded_at': a['arms']['uploads'][0]
                                   .get('uploaded_at')}])
+    check('its Fame', a['fame'], {'total': 30, 'galaxies': {'galaxyone': 30}})
+    check("its penalties and not the stranger's",
+          [r['reason'] for r in a['penalties']], ['insults'])
     check('the stranger is nowhere in it', stranger in json.dumps(
         answer, default=str), False)
     by_uid = data_request.find(store, uid=uid)

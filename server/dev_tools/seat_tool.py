@@ -29,6 +29,10 @@ What it refuses
   * a target uid that is not a well-formed Firebase uid
   * a target uid that Firebase Auth does not know, since a typo would lock the
     player out a second time (`--no-auth-check` skips this)
+  * a `rebind` to a guest, or to an account whose email is not verified, since
+    a seat moves only to a verified account (`--any-sign-in` allows it)
+
+The evidence the operator asks for before a rebind is in docs/Runbook.md.
 
 A target that already holds this very civ changes nothing and says so.
 
@@ -219,6 +223,15 @@ def auth_user(project: str, uid: str):
     return users[0] if users else None
 
 
+def account_problem(user: dict) -> str:
+    """Why a Firebase Auth user is not a verified account, or ''."""
+    if not (user or {}).get('providerUserInfo'):
+        return 'a guest sign-in'
+    if not user.get('emailVerified'):
+        return 'an account whose email is not verified'
+    return ''
+
+
 def auth_users(project: str, limit: int = 5000) -> list:
     """Every Firebase Auth user in the project, up to `limit`."""
     users, token = [], None
@@ -378,11 +391,17 @@ def _by_code(store, out, rows, code) -> int:
 
 
 def cmd_rebind(store, out, civ, uid, dry_run, auth_check,
-               bind=False) -> int:
+               bind=False, any_sign_in=False) -> int:
     if auth_check and UID_RE.match(uid or ''):
-        if auth_user(store.project, uid) is None:
+        user = auth_user(store.project, uid)
+        if user is None:
             raise SeatRefused(f'Firebase Auth in {store.project} has no user '
                               f'{uid}; check the uid, or pass --no-auth-check')
+        problem = '' if bind or any_sign_in else account_problem(user)
+        if problem:
+            raise SeatRefused(f'{uid} is {problem}, and a seat moves only to a '
+                              f'verified account; pass --any-sign-in to move '
+                              f'it anyway')
     done = rebind(store, civ, uid, dry_run=dry_run, bind=bind)
     was = done['from'] or 'nobody'
     if not done['changed']:
@@ -454,6 +473,8 @@ def main(argv=None, out=None) -> int:
         r.add_argument('--dry-run', action='store_true')
         r.add_argument('--no-auth-check', action='store_true',
                        help='skip checking the uid exists in Firebase Auth')
+        r.add_argument('--any-sign-in', action='store_true',
+                       help='rebind to a guest or an unverified account')
     g = sub.add_parser('guests', help='refuse guests here, or allow them')
     g.add_argument('setting', choices=['refuse', 'allow'])
     g.add_argument('--anyway', action='store_true',
@@ -468,7 +489,8 @@ def main(argv=None, out=None) -> int:
         if args.cmd == 'candidates':
             return cmd_candidates(store, out, args.limit, code=args.code)
         return cmd_rebind(store, out, args.civ, args.uid, args.dry_run,
-                          not args.no_auth_check, bind=args.cmd == 'bind')
+                          not args.no_auth_check, bind=args.cmd == 'bind',
+                          any_sign_in=args.any_sign_in)
     except (SeatRefused, ValueError) as exc:
         print(f'refused: {exc}', file=out)
         return 2

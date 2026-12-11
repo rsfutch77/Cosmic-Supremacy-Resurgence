@@ -269,7 +269,10 @@ def run_firebase():
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), rf.RelayHandler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{httpd.server_address[1]}'
-    _uid, token = rf.sign_up()
+    # A new galaxy refuses guests, so the player is a Google account.
+    uid = f'k5acct{stamp}'
+    token = rf.craft_token(sub=uid, user_id=uid,
+                           firebase={'sign_in_provider': 'google.com'})
     players = sum([['--player', c] for c in CIVS], [])
     try:
         print('\nFirebase: starting a galaxy')
@@ -300,6 +303,7 @@ def run_firebase():
         doc = d.fs.collection(d.prefix).document(two).get().to_dict() or {}
         check('the new galaxy takes first-use claims',
               doc.get('seat_claim'), 'first-use')
+        check('and refuses guests', doc.get('guests'), 'refuse')
 
         print('Firebase: what a player\'s launcher sees, through the relay')
         listing = open_directory(base, token=lambda: token)

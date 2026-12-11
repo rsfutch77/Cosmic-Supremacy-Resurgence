@@ -19,11 +19,15 @@ Re-running wipes and rebuilds public/, so it is always reproducible.
 """
 
 import argparse
+import datetime
+import hashlib
+import html as htmllib
 import json
 import os
 import posixpath
 import re
 import shutil
+import subprocess
 import sys
 import urllib.parse
 
@@ -136,11 +140,19 @@ NOTICE = """
   Cosmic Supremacy and the original contents of this site are the work and
   property of their original creator. This is an unofficial preservation of a
   site that went offline, rebuilt from public web archives so the work is not
-  lost. No ownership is claimed and nothing here is sold.
+  lost. No ownership is claimed and nothing here is sold.{captured}
+  The revival's own code is free to reuse under the
+  <a href="https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence/blob/main/LICENSE"
+  style="color:#a9c6e0;text-decoration:underline;">MIT License</a>; the original
+  text and art are not ours to license.
   If you are the original owner and would like this taken down or handed over,
   contact us in the <a href="https://www.facebook.com/groups/145339627564"
   style="color:#a9c6e0;text-decoration:underline;">Facebook group</a>.
-  <br><a href="/support_terms.php.html#privacy"
+  <br><a href="/"
+  style="color:#a9c6e0;text-decoration:underline;">Home</a> &middot;
+  <a href="/search.html"
+  style="color:#a9c6e0;text-decoration:underline;">Search</a> &middot;
+  <a href="/support_terms.php.html#privacy"
   style="color:#a9c6e0;text-decoration:underline;">Privacy</a> &middot;
   <a href="/site_map.html"
   style="color:#a9c6e0;text-decoration:underline;">Site map</a>
@@ -410,6 +422,85 @@ def mark_missing_images(html, page_rel, staged):
     return _IMG_RE.sub(sub, html), found
 
 
+# Pictures players hosted on other sites (photobucket, imgur). Loading one hands
+# the visitor's address to that host, so a copy the mirror holds is served from
+# here under OUTSIDE_DIR and any other picture is replaced by its alt text.
+OUTSIDE_DIR = "outside"
+OWN_HOSTS = {HOST, "www." + HOST, "cosmicresurgence.com", "www.cosmicresurgence.com"}
+_OUTSIDE_IMG_RE = re.compile(
+    r"""<img\b[^>]*?\ssrc\s*=\s*(["'])((?:https?:)?//[^"']+)\1[^>]*>""", re.I)
+_ALT_TEXT_RE = re.compile(r"""\salt\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+
+def outside_copy(url):
+    """(staged path, mirror path) of the mirror's copy of an outside picture, or None."""
+    url = htmllib.unescape(url)
+    if url.startswith("//"):
+        url = "https:" + url
+    rel = wg.local_path_for(url, "", True)
+    path = os.path.join(os.path.dirname(SRC), rel.replace("/", os.sep))
+    return (OUTSIDE_DIR + "/" + rel, path) if os.path.isfile(path) else None
+
+
+def drop_outside_images(html):
+    """Serve outside pictures from the mirror or drop them.
+
+    Returns the page, {staged path: mirror path} to copy, and the dropped srcs.
+    """
+    copies, dropped = {}, []
+
+    def sub(m):
+        src = m.group(2)
+        host = urllib.parse.urlsplit(htmllib.unescape(src)).netloc.lower().split(":")[0]
+        if host in OWN_HOSTS:
+            return m.group(0)
+        found = outside_copy(src)
+        if found:
+            copies[found[0]] = found[1]
+            return m.group(0).replace(src, "/" + urllib.parse.quote(found[0]), 1)
+        dropped.append(src)
+        alt = _ALT_TEXT_RE.search(m.group(0))
+        return (alt.group(1) if alt.group(1) is not None else alt.group(2)) if alt else ""
+
+    return _OUTSIDE_IMG_RE.sub(sub, html), copies, dropped
+
+
+# Later galaxy score pages drew a chart with Google's chart loader
+# (www.google.com/jsapi), fed by charts/get_scores.php, which the archive never
+# captured. The loader, the chart script, the jQuery UI it ran on, its styles,
+# its onload call and its empty tabs all go; the final scores table stays.
+_JSAPI_RE = re.compile(
+    r"""[ \t]*<script\b[^>]*\bsrc\s*=\s*["'][^"']*//www\.google\.com/jsapi[^"']*["'][^>]*>\s*</script\s*>\n?""",
+    re.I)
+_CHART_SCRIPT_RE = re.compile(r"[ \t]*<script\b[^>]*>(?:(?!</script).)*?google\.load\(.*?</script\s*>\n?",
+                              re.I | re.S)
+_CHART_ASSET_RE = re.compile(
+    r"""[ \t]*<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["'][^"']*(?:jquery-ui-1\.10\.2/|css/chartelements\.css)[^"']*["'][^>]*>(?:\s*</script\s*>)?\n?""",
+    re.I)
+_CHART_ONLOAD_RE = re.compile(r"""(<body\b[^>]*?)\s+onload\s*=\s*(["'])\s*load_galaxy\(\d+\);?\s*\2""", re.I)
+_CHART_BOX_RE = re.compile(r"<div id=['\"]container['\"]\s*>", re.I)
+_DIV_TAG_RE = re.compile(r"<(/?)div\b[^>]*>", re.I)
+
+
+def drop_score_chart(html):
+    """Remove the jsapi score chart and everything that only serves it."""
+    if not _JSAPI_RE.search(html):
+        return html
+    html = _JSAPI_RE.sub("", html)
+    html = _CHART_SCRIPT_RE.sub("", html)
+    html = _CHART_ASSET_RE.sub("", html)
+    html = _CHART_ONLOAD_RE.sub(r"\1", html)
+    m = _CHART_BOX_RE.search(html)
+    if m and "select_empire" in html[m.end():m.end() + 400]:
+        depth = 0
+        for d in _DIV_TAG_RE.finditer(html, m.start()):
+            depth += -1 if d.group(1) else 1
+            if depth == 0:
+                html = html[:m.start()] + html[d.end():]
+                break
+    return html
+
+
 def rewrite_links(text, page_rel, staged):
     """Point every reference that has a staged target at that target."""
     base_dir = posixpath.dirname(page_rel)
@@ -467,6 +558,13 @@ _PAGER_BUTTON_RE = re.compile(
 _PAGER_RE = re.compile(r"<p\b[^>]*>\s*Pages \(\d+\):.*?</p>", re.I | re.S)
 
 
+# The mirror's rewriter turned some links to the old host into paths that climb
+# above the site's root: `../../../../cosmicsupremacy.com/forum/...`.
+_CLIMB_TO_HOST_RE = re.compile(r"^(?:\.\./)+(?:www\.)?%s/" % re.escape(HOST), re.I)
+# A wiki link to a picture another site held, which the archive never kept.
+_LOST_PICTURE_RE = re.compile(r"lib/exe/fetch\.php\?[^\"']*\bmedia=https?%3A", re.I)
+
+
 def unlink_dead_links(html, page_rel, staged):
     """Return the page and the target of each link it removed."""
     base = posixpath.dirname(page_rel)
@@ -476,7 +574,11 @@ def unlink_dead_links(html, page_rel, staged):
         href = _HREF_ATTR_RE.search(m.group(1))
         if not href:
             return m.group(0)
-        cands = candidates(href.group(1) or href.group(2) or "", base)
+        ref = _CLIMB_TO_HOST_RE.sub("/", href.group(1) or href.group(2) or "")
+        if _LOST_PICTURE_RE.search(ref):
+            dead.append("lost picture")
+            return m.group(2)
+        cands = candidates(ref, base)
         if not cands or any(c in staged for c in cands):
             return m.group(0)
         dead.append(next((c for c in cands if "sid=" not in c), cands[0]))
@@ -502,9 +604,10 @@ CONSENT_REGIONS = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "
                    "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO", "GB", "CH"]
 # Only these hosts load the tag, so local previews and test runs count nothing.
 ANALYTICS_HOSTS = ["cosmicresurgence.com", "www.cosmicresurgence.com"]
-ANALYTICS_MARK = "gtag('config'"
-ANALYTICS = """<script>
-if ({hosts}.indexOf(location.hostname) !== -1) {{
+# A page staged before the tag moved to its own file carries it inline.
+ANALYTICS_MARKS = ("/scripts/analytics.js", "gtag('config'")
+ANALYTICS_JS = "scripts/analytics.js"
+ANALYTICS = """if ({hosts}.indexOf(location.hostname) !== -1) {{
   var ga = document.createElement('script');
   ga.async = true;
   ga.src = 'https://www.googletagmanager.com/gtag/js?id={id}';
@@ -515,22 +618,102 @@ if ({hosts}.indexOf(location.hostname) !== -1) {{
     ad_personalization: 'denied', analytics_storage: 'granted'}});
   gtag('consent', 'default', {{analytics_storage: 'denied', region: {regions}}});
   gtag('js', new Date());
-  gtag('config', '{id}');
+  gtag('config', '{id}', {{cookie_flags: 'SameSite=Lax;Secure'}});
 }}
-</script>
 """
+
+
+def analytics_js():
+    """The tag's script, served from ANALYTICS_JS."""
+    return ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS),
+                            hosts=json.dumps(ANALYTICS_HOSTS))
 
 
 def analytics(html):
     """Add the analytics tag before </head>. Idempotent; nothing without an id."""
-    if not GA_MEASUREMENT_ID or ANALYTICS_MARK in html:
+    if not GA_MEASUREMENT_ID or any(mark in html for mark in ANALYTICS_MARKS):
         return html
     m = re.search(r"</head>", html, re.I)
     if not m:
         return html
-    tag = ANALYTICS.format(id=GA_MEASUREMENT_ID, regions=json.dumps(CONSENT_REGIONS),
-                           hosts=json.dumps(ANALYTICS_HOSTS))
+    tag = '<script src="/%s"></script>\n' % ANALYTICS_JS
     return html[:m.start()] + tag + html[m.start():]
+
+
+# The Content-Security-Policy allows no inline script, so a page's inline
+# script is served from a file of its own, named by its text: the same block on
+# many pages is one file.
+INLINE_DIR = "scripts/inline"
+# A `javascript:name()` link becomes `data-call`, which this script runs.
+CALLS_JS = "scripts/calls.js"
+CALLS = """document.addEventListener('click', function (e) {
+  var a = e.target.closest ? e.target.closest('[data-call]') : null;
+  if (!a) return;
+  e.preventDefault();
+  var f = window[a.getAttribute('data-call')];
+  if (typeof f === 'function') f();
+});
+"""
+_INLINE_SCRIPT_RE = re.compile(
+    r"<script\b(?![^>]*\bsrc\s*=)([^>]*)>(.*?)</script\s*>", re.I | re.S)
+_SCRIPT_TYPE_RE = re.compile(r"\btype\s*=\s*[\"']?([^\"'\s>]+)", re.I)
+_BODY_ONLOAD_RE = re.compile(
+    r"(<body\b[^>]*?)\s+onload\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
+_JS_HREF_RE = re.compile(
+    r"""href\s*=\s*(["'])\s*javascript:\s*([A-Za-z_$][\w$]*)\s*\(\s*\)\s*;?\s*\1""",
+    re.I)
+# What `externalize_scripts` cannot move: any other handler or script URL.
+_LEFT_INLINE_RE = re.compile(r"\son[a-z]+\s*=|javascript:", re.I)
+
+
+def _before_body_end(html, tag):
+    m = re.search(r"</body>", html, re.I)
+    return html[:m.start()] + tag + html[m.start():] if m else html + tag
+
+
+def externalize_scripts(html):
+    """Move a page's inline script into files. Returns (page, {path: text}).
+
+    Script blocks become `src` references, the body's `onload` a load listener
+    in a file of its own, and `javascript:name()` links `data-call` links run
+    by CALLS_JS. A block of another type, such as a template, is left alone.
+    Idempotent: a second pass finds nothing to move.
+    """
+    files = {}
+
+    def keep(text):
+        path = "%s/%s.js" % (INLINE_DIR,
+                             hashlib.sha256(text.encode("utf-8")).hexdigest()[:16])
+        files[path] = text
+        return "/" + path
+
+    def block(m):
+        attrs, body = m.group(1), m.group(2)
+        kind = _SCRIPT_TYPE_RE.search(attrs)
+        if not body.strip() or (kind and "javascript" not in kind.group(1).lower()):
+            return m.group(0)
+        return '<script%s src="%s"></script>' % (attrs, keep(body))
+
+    html = _INLINE_SCRIPT_RE.sub(block, html)
+    m = _BODY_ONLOAD_RE.search(html)
+    if m:
+        code = htmllib.unescape(m.group(2) if m.group(2) is not None else m.group(3))
+        html = html[:m.start()] + m.group(1) + html[m.end():]
+        src = keep("window.addEventListener('load', function () {\n  %s\n});\n"
+                   % code.strip())
+        html = _before_body_end(html, '<script src="%s"></script>\n' % src)
+    html, calls = _JS_HREF_RE.subn(
+        lambda m: 'href="#" data-call="%s"' % m.group(2), html)
+    if calls and ('src="/%s"' % CALLS_JS) not in html:
+        html = _before_body_end(html, '<script src="/%s"></script>\n' % CALLS_JS)
+    if calls:
+        files[CALLS_JS] = CALLS
+    return html, files
+
+
+def inline_left(html):
+    """How many handlers or script URLs a page still carries inline."""
+    return len(_LEFT_INLINE_RE.findall(html))
 
 
 NOTICE_MARK = "property of their original creator"
@@ -553,18 +736,27 @@ def disable_forms(html):
         return html
     html = FORM_OPEN_RE.sub(
         lambda m: (FORM_NOTE + m.group(1)[:-1] + " " + FORM_MARK
-                   + " onsubmit='return false'><fieldset disabled "
+                   + "><fieldset disabled "
                    "style='border:0;margin:0;padding:0'>"), html)
     return FORM_CLOSE_RE.sub(lambda m: "</fieldset>" + m.group(1), html)
 
 
-def inject(html):
+# A notice already on a page, from an override copied out of public/ or an
+# earlier pass. It holds no other <div>.
+_NOTICE_RE = re.compile(
+    r"\n?<div style=\"max-width:990px;margin:0 auto;padding:14px 18px;.*?</div>\n?",
+    re.S)
+CAPTURED = (" This page is from the original site, as the Internet Archive "
+            "captured it on {day}.")
+
+
+def inject(html, captured=None):
     """Strip stale robots tags, make archived forms inert, and add the attribution
-    before </body>.
+    before </body>, naming the day the archive captured the page when known.
 
     Must be idempotent. Overrides are made by copying a file out of public/,
-    which already carries the notice, and re-running the build would otherwise
-    stack a second copy onto every page each time.
+    which already carries a notice, so a notice found on the page is replaced
+    rather than stacked.
 
     Every robots tag is dropped, both the archived DokuWiki `index,follow` and
     the `noindex` this site used to inject. Nothing replaces them, so indexing
@@ -574,10 +766,60 @@ def inject(html):
     html = disable_forms(html)
     html = analytics(html)
 
-    if NOTICE_MARK not in html:
-        m = re.search(r"</body>", html, re.I)
-        html = html[:m.start()] + NOTICE + html[m.start():] if m else html + NOTICE
-    return html
+    html = _NOTICE_RE.sub("", html)
+    notice = NOTICE.replace("{captured}", CAPTURED.format(day=news.time_tag(captured))
+                            if captured else "")
+    m = re.search(r"</body>", html, re.I)
+    return html[:m.start()] + notice + html[m.start():] if m else html + notice
+
+
+_CAPTURES = None
+
+
+def captured_on(rel):
+    """The day the Internet Archive captured the mirror's copy of `rel`, or None."""
+    global _CAPTURES
+    if _CAPTURES is None:
+        _CAPTURES = {}
+        mirror = os.path.dirname(SRC)
+        try:
+            with open(os.path.join(mirror, "manifest.jsonl"), encoding="utf-8") as fh:
+                for line in fh:
+                    rec = json.loads(line)
+                    if rec.get("path") and rec.get("timestamp"):
+                        _CAPTURES[os.path.normcase(os.path.join(
+                            mirror, rec["path"].replace("/", os.sep)))] = rec["timestamp"]
+        except (OSError, ValueError):
+            pass
+    src = mirror_file(rel)
+    ts = _CAPTURES.get(os.path.normcase(src)) if src else None
+    if not ts or len(ts) < 8:
+        return None
+    return datetime.date(int(ts[:4]), int(ts[4:6]), int(ts[6:8]))
+
+
+# An override says when it was last changed where it holds this marker: the day
+# of the last commit to touch its file, else the file's own date.
+UPDATED_MARK = "<!-- last updated -->"
+
+
+def last_changed(path):
+    try:
+        out = subprocess.run(["git", "log", "-1", "--format=%cs", "--", path],
+                             cwd=HERE, capture_output=True, text=True, timeout=30)
+        if out.returncode == 0 and out.stdout.strip():
+            return datetime.date.fromisoformat(out.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return datetime.date.fromtimestamp(os.path.getmtime(path))
+
+
+def stamp_updated(text, path):
+    """Fill the marker with the day `path` last changed."""
+    if UPDATED_MARK not in text:
+        return text
+    return text.replace(UPDATED_MARK,
+                        "Last updated %s." % news.time_tag(last_changed(path)))
 
 
 _CANONICAL_RE = re.compile(r"<link\b[^>]*\brel=['\"]canonical['\"][^>]*>\s*", re.I)
@@ -637,6 +879,55 @@ _TITLE_RE = re.compile(r"<title>(.*?)</title>", re.I | re.S)
 _TITLE_DECOR_RE = re.compile(r"^Cosmic Supremacy Wiki\s*(&raquo;|»)\s*|\s*-\s*Cosmic Supremacy$")
 
 
+# Archived pages the menu left unmarked sit under the section that links them
+# (Opquast 157): galaxy history links the galaxies, getstarted the tutorial.
+SECTION_FOR = [("tutorialgalaxy", "/wiki/getstarted.html"),
+               (("galaxy", "premium", "voting"), "/community_halloffame.php.html")]
+
+
+def mark_section(html, rel):
+    if "id='menu'" not in html or re.search(r"\bid=['\"]active['\"]", html):
+        return html
+    for prefix, href in SECTION_FOR:
+        if rel.startswith(prefix):
+            return re.sub(r"(<li\b[^>]*?)(>\s*<a href=['\"]%s['\"])" % re.escape(href),
+                          r"\1 id='active'\2", html, count=1)
+    return html
+
+
+# Every font stack ends in a generic family (Opquast 190), so a reader without
+# the named fonts still gets the kind of type the site asked for.
+GENERIC_FAMILIES = {"serif", "sans-serif", "monospace", "cursive", "fantasy",
+                    "system-ui", "inherit", "initial", "unset"}
+_FONT_STACK_RE = re.compile(r"(font-family\s*:\s*|font\s*:[^;}]*?)([^;}:]*,[^;}]*?)(\s*(?:!important)?\s*)(?=[;}])", re.I)
+_STYLESHEET_RE = re.compile(r"(\.css|/css[^/]*\.php)$", re.I)
+
+
+def end_font_stack(css):
+    def fix(m):
+        last = m.group(2).rsplit(",", 1)[-1].strip().strip("'\"").lower()
+        if last in GENERIC_FAMILIES:
+            return m.group(0)
+        return m.group(1) + m.group(2).rstrip() + ", sans-serif" + m.group(3)
+    return _FONT_STACK_RE.sub(fix, css)
+
+
+def end_font_stacks(copied):
+    changed = 0
+    for rel in copied:
+        if not _STYLESHEET_RE.search(rel):
+            continue
+        full = os.path.join(DST, rel.replace("/", os.sep))
+        with open(full, encoding="utf-8", errors="replace") as fh:
+            css = fh.read()
+        new = end_font_stack(css)
+        if new != css:
+            with open(full, "w", encoding="utf-8") as fh:
+                fh.write(new)
+            changed += 1
+    return changed
+
+
 def page_title(rel):
     with open(os.path.join(DST, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as fh:
         m = _TITLE_RE.search(fh.read())
@@ -644,37 +935,145 @@ def page_title(rel):
     return _TITLE_DECOR_RE.sub("", title) or rel
 
 
-def write_site_map(path, pages, seed):
-    """Every staged page once, by title, grouped as the site is."""
+def site_pages(pages, seed):
+    """Each staged page once, as (title, href, site map group)."""
     paths = {}
     for r in pages:
         url = canonical_url(r, seed)
         paths.setdefault(url, url[len(SITE):] or "")
-    groups = {name: [] for name, _ in SITE_MAP_GROUPS}
+    out = []
     for rel in sorted(set(paths.values())):
         name = next(n for n, prefix in SITE_MAP_GROUPS if rel.startswith(prefix)
                     and (prefix or "/" not in rel))
         title = "Home" if rel == "" else page_title(urllib.parse.unquote(rel))
-        groups[name].append((title, "/" + rel))
+        out.append((title, "/" + rel, name))
+    return out
+
+
+def write_frame(path, title, description, heading, body, head=""):
+    """A page in the 404 page's frame, with the notice."""
     with open(os.path.join(HERE, "404.html"), encoding="utf-8") as fh:
         style = re.search(r"<style>.*?</style>", fh.read(), re.S).group(0)
-    body = []
+    page = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
+            '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
+            '<title>%s - Cosmic Supremacy</title>\n'
+            '<link rel="shortcut icon" href="/pageimages/favicon.ico" />\n'
+            '<meta name="description" content="%s" />\n%s\n%s'
+            '</head>\n<body>\n<div class="page" role="main">\n%s\n'
+            '<div class="card">\n<h1>%s</h1>\n%s\n</div>\n</div>\n</body>\n</html>\n'
+            % (title, description, style, head, HOME_HEADER + "\n" + SITE_MENU, heading, FRAME_BODY))
+    # The body goes in after inject, which would disable a live form as archived.
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(inject(page).replace(FRAME_BODY, body))
+
+
+FRAME_BODY = "<!-- frame body -->"
+
+
+# The banner leads home (Opquast 155).
+HOME_HEADER = '<a class="header" href="/"><span class="sr">Cosmic Supremacy home page</span></a>'
+
+# The archive's menu, under the banner of the 404 page and its frame (Opquast 225).
+SITE_MENU = ('<nav class="menu" aria-label="Site menu"><ul><li><a href="/game_news.php.html">The game</a></li><li><a href="/download_client.php.html">Download</a></li><li><a href="/screenshots.php.html">Screenshots</a></li><li><a href="/community_halloffame.php.html">Community</a></li><li><a href="/wiki/getstarted.html">Support</a></li><li><a href="/wiki/manual.html">Wiki / manual</a></li><li><a href="https://www.facebook.com/groups/145339627564">Facebook</a></li></ul></nav>')
+
+
+def write_site_map(path, pages, seed):
+    """Every staged page once, by title, grouped as the site is."""
+    groups = {name: [] for name, _ in SITE_MAP_GROUPS}
+    for title, href, name in site_pages(pages, seed):
+        groups[name].append((title, href))
+    body = ['<p><a href="/">Back to the home page</a> &middot; <a href="/search.html">Search the site</a></p>']
     for name, _ in SITE_MAP_GROUPS:
         if groups[name]:
             body.append('<h2>%s</h2>\n<ul>' % name)
-            body += ['  <li><a href="%s">%s</a></li>' % (href.replace("&", "&amp;"), t)
+            body += ['  <li><a href="%s"%s>%s</a></li>'
+                     % (href.replace("&", "&amp;"),
+                        ' hreflang="it"' if href.startswith("/wiki/it/") else "", t)
                      for t, href in sorted(groups[name], key=lambda x: x[0].lower())]
             body.append("</ul>")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
-                 '<meta name="viewport" content="width=device-width, initial-scale=1" />\n'
-                 '<title>Site map - Cosmic Supremacy</title>\n%s\n'
-                 '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
-                 'li { line-height: 24px; } a { text-decoration: underline; }</style>\n'
-                 '</head>\n<body>\n<div class="page" role="main">\n<div class="header"></div>\n'
-                 '<div class="card">\n<h1>Site map</h1>\n<p><a href="/">Back to the home page</a></p>\n'
-                 '%s\n</div>\n</div>\n</body>\n</html>\n' % (style, "\n".join(body)))
+    write_frame(path, "Site map", "Every page of the Cosmic Supremacy site, its manual "
+                "and its archive, by section.", "Site map", "\n".join(body),
+                '<style>h2 { font-size: 16px; color: #fff; margin: 22px 0 8px; } '
+                'li { line-height: 24px; } a { text-decoration: underline; }</style>\n')
     return sum(len(v) for v in groups.values())
+
+
+# Site search (Opquast 168 to 170): the browser searches a text index of every
+# page; results have their own address and keep the box filled in.
+SEARCH = "search.html"
+SEARCH_INDEX = "search_index.json"
+SEARCH_TEXT_LIMIT = 6000  # characters of text kept per page
+_NOTICE_START = NOTICE.strip().split("\n")[0]
+_UNSEARCHED_RE = re.compile(
+    r"<(script|style|noscript|head)\b.*?</\1>|<ul id=['\"](?:menu|tab)['\"].*?</ul>"
+    r"|<div class=\"breadcrumbs\">.*?</div>|<div class=\"plugin_translation\">.*?</ul></div>"
+    r"|<div class=\"toc\">.*?(?=<h1\b)|<a class=['\"](?:home-link|header)['\"].*?</a>", re.I | re.S)
+_TAG_RE = re.compile(r"<[^>]+>")
+# The wiki's own page column, or else the main landmark.
+_WIKI_PAGE_RE = re.compile(r"<div class=\"page\"")
+_MAIN_START_RE = re.compile(r"<[a-z]+\b[^>]*\brole=['\"]main['\"]", re.I)
+# A manual page opens with a section of links to its neighbours ("Map Window
+# Links"); the search skips it, and the page's own first heading names it.
+_LINKS_SECTION_RE = re.compile(r"<h1\b[^>]*>(?:(?!</h1>).)*?\sLinks(?:</a>)?</h1>.*?(?=<h1\b|$)", re.I | re.S)
+_H1_RE = re.compile(r"<h1\b[^>]*>(.*?)</h1>", re.I | re.S)
+
+
+def plain(html):
+    return " ".join(htmllib.unescape(_TAG_RE.sub(" ", html)).split())
+
+
+def page_text(rel):
+    """The page's own heading and the text of its main column."""
+    with open(os.path.join(DST, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as fh:
+        html = fh.read()
+    html = html.split(_NOTICE_START)[0]
+    main = _WIKI_PAGE_RE.search(html) or _MAIN_START_RE.search(html)
+    if main:
+        html = html[main.start():]
+    html = _LINKS_SECTION_RE.sub(" ", _UNSEARCHED_RE.sub(" ", html))
+    h1 = _H1_RE.search(html)
+    return (plain(h1.group(1)) if h1 else ""), plain(html)[:SEARCH_TEXT_LIMIT]
+
+
+def write_search(dst, pages, seed):
+    entries = []
+    for title, href, name in site_pages(pages, seed):
+        rel = urllib.parse.unquote(href[1:]) or "index.html"
+        heading, text = page_text(rel)
+        entries.append([href, title, name, text, heading])
+    seen = {}
+    for e in entries:
+        seen[e[4]] = seen.get(e[4], 0) + 1
+    index = []
+    for href, title, name, text, heading in entries:
+        # A wiki page's title is its address ("manual:ship-commands", "faq"); its
+        # heading reads better, with its own name added where guide pages share one.
+        if ":" in title or (" " not in title and title == title.lower()):
+            own = title.split(":")[-1].replace("-", " ").capitalize()
+            title = (own if not heading else heading if seen[heading] == 1
+                     else "%s (%s)" % (heading, own.lower()))
+        index.append([href, title, name, text])
+    with open(os.path.join(dst, SEARCH_INDEX), "w", encoding="utf-8") as fh:
+        json.dump(index, fh, ensure_ascii=False, separators=(",", ":"))
+    body = ('<form action="/search.html" method="get" role="search">\n'
+            '<label for="q">Words to find</label>\n'
+            '<input type="search" id="q" name="q" />\n'
+            '<button type="submit">Search</button>\n</form>\n'
+            '<p id="status" role="status"></p>\n<ol id="results"></ol>\n'
+            '<noscript><p>Search needs JavaScript. The <a href="/site_map.html">site map</a> '
+            'lists every page.</p></noscript>\n'
+            '<p class="more">Every page is also listed by section on the '
+            '<a href="/site_map.html">site map</a>.</p>\n'
+            '<script src="/scripts/search.js"></script>')
+    write_frame(os.path.join(dst, SEARCH), "Search", "Search every page of the Cosmic "
+                "Supremacy site, its manual and its archive.", "Search the site", body,
+                '<style>form { margin: 18px 0; } input { font: inherit; padding: 4px 6px; width: 60%; } '
+                'button { font: inherit; padding: 4px 12px; } label { display: block; margin-bottom: 6px; } '
+                '#results li { margin: 0 0 14px; } #results a { text-decoration: underline; font-size: 14px; } '
+                '.section { color: #8a9fb8; font-size: 11px; margin-left: 6px; } '
+                '.snippet { margin: 2px 0 0; } mark { background: #4a3a10; color: #fff; } '
+                '.more { margin-top: 22px; }</style>\n')
+    return len(index)
 
 
 # --------------------------------------------------------------------------
@@ -815,7 +1214,8 @@ def main():
             continue
         with open(os.path.join(DST, rel.replace("/", os.sep)),
                   "r", encoding="utf-8", errors="replace") as fh:
-            collect_assets(fh.read(), posixpath.dirname(rel),
+            # The chart's jQuery UI and styles are not staged with it.
+            collect_assets(drop_score_chart(fh.read()), posixpath.dirname(rel),
                            copied, missing, css_queue)
 
     # CSS pulls in its own backgrounds; without these the pages render bare.
@@ -836,6 +1236,7 @@ def main():
 
     # Hand-written pages win over whatever came out of the archive.
     override_count = 0
+    overridden = set()
     if os.path.isdir(OVERRIDES):
         for dirpath, _dirs, files in os.walk(OVERRIDES):
             for fn in files:
@@ -846,7 +1247,15 @@ def main():
                 dst = os.path.join(DST, rel.replace("/", os.sep))
                 os.makedirs(os.path.dirname(dst) or DST, exist_ok=True)
                 shutil.copy2(full, dst)
+                if os.path.splitext(rel)[1].lower() in PAGE_EXT:
+                    with open(full, encoding="utf-8", errors="replace") as fh:
+                        text = fh.read()
+                    stamped = stamp_updated(text, full)
+                    if stamped != text:
+                        with open(dst, "w", encoding="utf-8") as fh:
+                            fh.write(stamped)
                 copied[rel] = os.path.getsize(full)
+                overridden.add(rel)
                 override_count += 1
 
     # The home page's news items (site/news/), before the seed is copied to /.
@@ -854,6 +1263,9 @@ def main():
     news_page = os.path.join(DST, args.seed.replace("/", os.sep))
     if os.path.isfile(news_page):
         news_count = news.render_into(news_page)
+    # The archived feed stopped in 2021; the news page names this one.
+    feed_count = news.write_feed(os.path.join(DST, "rssfeed.php"))
+    copied["rssfeed.php"] = os.path.getsize(os.path.join(DST, "rssfeed.php"))
 
     # The seed is also served at /. Copied after overrides so that editing the
     # seed page updates the front page too, rather than only its own URL.
@@ -869,18 +1281,25 @@ def main():
     dead_links = {}
     patch_hits = {}
     image_todos = {}
+    outside_copies, outside_dropped = {}, []
+    charts = 0
+    scripts = {}
+    inline_pages = []
     for rel in sorted(copied):
         if os.path.splitext(rel)[1].lower() not in PAGE_EXT:
             continue
         full = os.path.join(DST, rel.replace("/", os.sep))
         with open(full, "r", encoding="utf-8", errors="replace") as fh:
             text = fh.read()
-        text, n = rewrite_links(text, rel, staged)
+        charted = drop_score_chart(text)
+        charts += charted != text
+        text, n = rewrite_links(charted, rel, staged)
         rewritten += n
         text, n = unlink_red_links(text, rel, staged)
         red_links += n
         # Patches run first: they strip the indexer beacon, which would
         # otherwise be counted and marked as a missing image on every page.
+        text = mark_section(text, rel)
         text, hit = patches.apply_all(text)
         # After the patches, which repoint some links that would otherwise go.
         text, gone = unlink_dead_links(text, rel, staged)
@@ -891,10 +1310,28 @@ def main():
         text, missing_imgs = mark_missing_images(text, rel, staged)
         for src in missing_imgs:
             image_todos.setdefault(src, []).append(rel)
+        text, found, gone = drop_outside_images(text)
+        outside_copies.update(found)
+        outside_dropped += gone
         for name in hit:
             patch_hits[name] = patch_hits.get(name, 0) + 1
+        text, files = externalize_scripts(
+            canonical(heads.retitle(inject(text, None if rel in overridden
+                                           or (rel == "index.html"
+                                               and args.seed in overridden)
+                                           else captured_on(rel)), rel),
+                      rel, args.seed))
+        scripts.update(files)
+        if inline_left(text):
+            inline_pages.append(rel)
         with open(full, "w", encoding="utf-8") as fh:
-            fh.write(canonical(heads.retitle(inject(text), rel), rel, args.seed))
+            fh.write(text)
+
+    for rel, src in sorted(outside_copies.items()):
+        out = os.path.join(DST, rel.replace("/", os.sep))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        shutil.copy2(src, out)
+        copied[rel] = os.path.getsize(src)
 
     # Release binaries are not staged here. The client zip is attached to the
     # GitHub release for its tag, which serves the download and counts it, and
@@ -909,9 +1346,22 @@ def main():
     sitemap_count = write_sitemap(os.path.join(DST, "sitemap.xml"), pages, args.seed)
     print("  sitemap.xml: %d pages" % sitemap_count)
     print("  %s: %d pages" % (SITE_MAP, write_site_map(os.path.join(DST, SITE_MAP), pages, args.seed)))
+    print("  %s: %d pages" % (SEARCH_INDEX, write_search(DST, pages, args.seed)))
     with open(os.path.join(DST, "robots.txt"), "w", encoding="utf-8") as fh:
         fh.write("User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n" % SITE)
-    shutil.copy2(os.path.join(HERE, "404.html"), os.path.join(DST, "404.html"))
+    with open(os.path.join(HERE, "404.html"), encoding="utf-8") as fh:
+        text, files = externalize_scripts(fh.read())
+    scripts.update(files)
+    with open(os.path.join(DST, "404.html"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    print("  stylesheets given a generic font family: %d" % end_font_stacks(copied))
+    if GA_MEASUREMENT_ID:
+        scripts[ANALYTICS_JS] = analytics_js()
+    for path, body in sorted(scripts.items()):
+        out = os.path.join(DST, path.replace("/", os.sep))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(body)
 
     page_count = sum(1 for r in copied
                      if os.path.splitext(r)[1].lower() in PAGE_EXT)
@@ -925,6 +1375,14 @@ def main():
     print("  red links to unwritten wiki pages unlinked: %d" % red_links)
     print("  links to unpublished targets unlinked: %d" % sum(dead_links.values()))
     print("  empty wiki stubs not staged:     %d" % len(STUBS))
+    print("  inline scripts moved to files:   %d" % len(scripts))
+    print("  news feed items:                 %d" % feed_count)
+    print("  score charts removed with jsapi: %d pages" % charts)
+    print("  outside pictures served from the mirror: %d, dropped: %d"
+          % (len(outside_copies), len(outside_dropped)))
+    if inline_pages:
+        print("  pages still carrying inline handlers or script URLs: %d (%s)"
+              % (len(inline_pages), ", ".join(inline_pages[:5])))
     if override_count:
         print("  hand-written overrides applied:  %d" % override_count)
     if news_count is None:

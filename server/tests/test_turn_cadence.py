@@ -55,6 +55,21 @@ class Clock:
         self.t += max(float(seconds), 0.01)
 
 
+class SleepyClock(Clock):
+    """A Clock on a PC that sleeps once: the first sleep at or after `at`
+    wakes `hours` later, as a laptop lid closed through a boundary would."""
+
+    def __init__(self, at, seconds, start=1000.0):
+        super().__init__(start)
+        self.at, self.gone = start + at, float(seconds)
+
+    def sleep(self, seconds):
+        super().sleep(seconds)
+        if self.gone and self.t >= self.at:
+            self.t += self.gone
+            self.gone = 0.0
+
+
 class Store:
     """Just enough of a TurnStore for one turn, recording every write."""
 
@@ -129,7 +144,8 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
              seconds=600.0, edits_at=(), close_at=None, ask_at=None,
              prior=None, orders=True, poll=2.0, poll_max=None, rounds=1,
              reopen_at=None, next_turn_at=None, loses_orders=False,
-             stop_after=None, check_at=None, ahead_at=None):
+             stop_after=None, check_at=None, asleep=None,
+             ahead_at=None):
     """One whole turn against a fake clock. Returns what it did.
 
     `ahead_at` is when the game runs past the served turn (a turn the player
@@ -151,8 +167,11 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
 
     `check_at` is the launcher asking for a read outside the schedule, as a
     clock time like `ask_at`.
+
+    `asleep` is (seconds in, seconds gone): the PC sleeping through part of
+    the turn.
     """
-    clock = Clock()
+    clock = SleepyClock(*asleep) if asleep else Clock()
     store = Store(clock, seconds=seconds)
     start = clock.now()
     base = store.blob
@@ -553,6 +572,21 @@ def test_a_turn_published_late_is_not_waited_out():
           r.reads, lambda n: n <= 300)
 
 
+def test_a_pc_asleep_through_the_boundary():
+    """A PC asleep through a turn boundary serves the new turn on waking (M11).
+
+    The loop's naps are measured on the wall clock, so the wait that was due
+    is over when the PC wakes, and the store is read at once.
+    """
+    print('a PC asleep through the boundary')
+    r = run_turn(seconds=600.0, close_at=100.0, next_turn_at=630.0,
+                 rounds=2, orders=carries, edits_at=(30.0,),
+                 asleep=(300.0, 4 * 3600.0))
+    woke = 300.0 + 4 * 3600.0           # from the start of the turn
+    check('the new turn is served within seconds of waking',
+          r.serve_times[1], lambda t: woke <= t <= woke + 5.0)
+
+
 def test_the_wide_gap_does_not_stretch_the_capture_cadence():
     """A wide store-read gap leaves the capture cadence at five seconds."""
     print('a wide gap and a five-second capture')
@@ -662,6 +696,7 @@ if __name__ == '__main__':
     test_the_read_schedule()
     test_reads_across_a_whole_turn()
     test_a_turn_published_late_is_not_waited_out()
+    test_a_pc_asleep_through_the_boundary()
     test_the_wide_gap_does_not_stretch_the_capture_cadence()
     test_stop_and_send_survive_the_long_sleep()
     test_guards_survive()

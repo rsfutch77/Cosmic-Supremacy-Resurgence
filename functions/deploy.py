@@ -2,7 +2,13 @@
 deploy.py: the only deploy this directory is allowed to do
 
     python functions/deploy.py --check          say what would run
-    python functions/deploy.py                  run it
+    python functions/deploy.py                  test, then deploy
+    python functions/deploy.py --skip-tests     deploy untested, for an outage
+
+Every deploy first runs `predeploy_tests.py` against the Local Emulator Suite
+and refuses to deploy if a suite fails (Operations Checklist FB-GBPF-1).
+`--skip-tests` is for a relay already down, when a fix cannot wait for the
+suites; say so in the incident review.
 
     firebase deploy --only functions:relay --project cs-resurgence
 
@@ -59,10 +65,19 @@ def refuse_unless_scoped(command) -> None:
                              f'functions')
 
 
+def run_suites() -> int:
+    """`predeploy_tests.py` under freshly started emulators."""
+    script = f'"{sys.executable}" "{os.path.join(HERE, "predeploy_tests.py")}"'
+    return subprocess.call([sys.executable, os.path.join(HERE, 'emulators.py'),
+                            '--exec', script], cwd=HERE)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('--check', action='store_true',
                     help='print the command and the config, and run nothing')
+    ap.add_argument('--skip-tests', action='store_true',
+                    help='deploy without the emulator suites first')
     a = ap.parse_args()
     refuse_unless_scoped(COMMAND)
     print(' '.join(COMMAND))
@@ -76,6 +91,10 @@ def main():
             raise SystemExit('refused: this firebase.json has a hosting key')
         print('  no hosting key, so this config cannot deploy the website')
         return 0
+    if a.skip_tests:
+        print('  the emulator suites are skipped')
+    elif run_suites() != 0:
+        raise SystemExit('refused: a suite failed, so nothing was deployed')
     # On Windows the CLI is `firebase.cmd`, which `CreateProcess` does not find
     # from the bare name, so the executable is resolved first.
     import shutil

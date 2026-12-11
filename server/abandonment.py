@@ -181,7 +181,8 @@ def reclaim_note(civ: str, missed: int, turn: int) -> list:
         f'row.',
         'Its planets are uncolonised and its ships are gone, and the seat is '
         'no longer on this galaxy\'s roster.',
-        'Ask whoever runs the galaxy for a new seat if you want to play again.',
+        'To play again, join this galaxy again from the launcher. You start '
+        'with a fresh empire and can keep the same name.',
     ]
 
 
@@ -240,6 +241,8 @@ def reclaim(store, civ: str, blob: bytes, turn: int, missed: int, log=print):
     state = store.state()
     if turn_store.BLOCKS_KEY in state:
         fields[turn_store.BLOCKS_KEY] = turn_store.blocks_without(state, civ)
+    if turn_store.MUTED_KEY in state:
+        fields[turn_store.MUTED_KEY] = turn_store.muted_without(state, civ)
     store.update_state(fields)
     _append_note(store, civ, turn, reclaim_note(civ, missed, turn), log=log)
     log(f'  abandonment: reclaimed {civ} after {missed} missed turns, '

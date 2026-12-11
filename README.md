@@ -68,11 +68,7 @@ with the reference and what you were doing.
 
 The Tutorial, the Demo and Single Player run entirely on your own PC. Single
 Player is played against the Resurgence AI, a rules-based opponent written for
-this project.
-
-Multiplayer is in beta on one sandbox galaxy. Fleets, production queues,
-governors, admirals, diplomacy and the market all go through. Messages between
-players do not yet.
+this project. Multiplayer is also back to operating as the original game did with a new server.
 
 ## Help bring it back
 
@@ -92,7 +88,7 @@ I'm a fan of the original game. GenAI will not be used to create new art assets,
 ## Licence
 
 Cosmic Supremacy was created by Erwin, and the original game assets remain their
-property. I have tried to reach out to involve them in the project, and would be happy to turn over the assets so that they can restore the server that was lost. 
+property. Permission was granted to re-publish them.
 
 This is an unofficial restoration, not affiliated with or endorsed by the
 original author. It is free, in the spirit of the original game, it will never

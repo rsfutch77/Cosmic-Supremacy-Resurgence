@@ -311,10 +311,38 @@ check("a galaxy the player is in is never asked for an answer",
 check("and shows no refusal, whatever the record holds",
       L.join_refusal(granted, recs), None)
 calls = []
-L.read_join_answers([granted, g], {"sandbox": dict(recs["sandbox"],
-                                                   answer=None)},
+old_seat = granted._replace(turn=40)
+L.read_join_answers([old_seat, g], {"sandbox": dict(recs["sandbox"],
+                                                    answer=None)},
                     lambda gg, rr: calls.append(gg.joined))
-check("read_join_answers asks only the row not yet joined", calls, [False])
+check("read_join_answers asks no long-held seat", calls, [False])
+calls = []
+L.read_join_answers([granted], {"sandbox": dict(recs["sandbox"], answer=None)},
+                    lambda gg, rr: calls.append(gg.joined))
+check("but asks a seat granted last turn, for its welcome", calls, [True])
+
+print("\n6b. what the hint line says while joining (M3, M4)")
+now = 1_000_000.0
+waiting = galaxy_directory.Galaxy("sandbox", "Sandbox", "open", 4, now + 3600,
+                                  3, False, g.store)
+recs = {"sandbox": {"answer": {"outcome": "refused", "reason": "Too long.",
+                               "turn": 5}, "requested_turn": 4}}
+check("a refusal is shown with its reason, no click needed",
+      L.refused_hint(waiting, recs),
+      "Your request to join Sandbox was refused. Too long. Press Review on "
+      "its row to ask again or clear it.")
+seated = waiting._replace(turn=5, joined=True)
+got = {"outcome": "granted", "name": "Ada", "planet": 17, "system": "Vega",
+       "turn": 5}
+recs = {"sandbox": {"answer": got, "requested_turn": 4}}
+check("a new seat is welcomed in its first turn",
+      L.first_turn_welcome(seated, recs), got)
+check("with its homeworld and system",
+      L.welcome_hint(seated, got),
+      "Welcome to Sandbox. Your homeworld is Ada's HQ, planet #17, in Vega. "
+      "Press Play to take your first turn.")
+check("and not in its second turn",
+      L.first_turn_welcome(seated._replace(turn=6), recs), None)
 
 
 def run_emulator():

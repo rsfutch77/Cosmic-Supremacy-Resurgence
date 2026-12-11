@@ -47,6 +47,7 @@ import end_vote
 import activity
 import fog
 import joins
+import moderation
 import turn_store
 from turn_store import TurnStore, open_store
 
@@ -600,6 +601,11 @@ def seat_early(store: TurnStore, log=print, dry_run: bool = False,
     return granted
 
 
+# The note a player gets when an admin holds their submission out of a turn.
+HELD_NOTE = ("submission DROPPED by an admin: the turn could not be processed "
+             "with it, so your empire stood still this turn")
+
+
 def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     """Close the current turn and publish the next one. Returns the new turn.
 
@@ -619,6 +625,11 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     notes, refused = {}, {}
     submitted = read_submissions(store, turn, roster, log=log, notes=notes,
                                  dropped=refused)
+    for civ in turn_store.held_civs(store.state(), turn):
+        if submitted.pop(civ, None) is not None:
+            refused[civ] = HELD_NOTE
+            notes.setdefault(civ, []).append(HELD_NOTE)
+            log(f"  referee: {civ}: held out of turn {turn} by an admin")
 
     taken, ignored = [], []
     served_id = galaxy_id(blob) if submitted else None
@@ -653,7 +664,7 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     log(f"  referee: closing turn {turn} with {len(taken)} submission(s)"
         + (f", {len(refused)} dropped" if refused else ""))
     arms = arms_of(store, [civ for civ, _sub in taken], log=log)
-    blocks = turn_store.blocks_of(store.state())
+    blocks = turn_store.message_blocks(store.state(), turn)
     scans = delivered_scans(store, turn)
     if scans:
         log(f"  referee: {len(scans)} scan(s) delivered this turn")
@@ -691,6 +702,10 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     # abandonment runs first so a join can use the planets a reclaim frees.
     nxt = abandonment.enforce(store, turn, nxt, log=log, new_turn=new_turn)
 
+    # What an admin removed since the last boundary.
+    removals = moderation.pending(store.state())
+    nxt, removed = moderation.apply(removals, nxt, log=log)
+
     # `joins.apply` changes only bytes; `joins.commit` must follow the publish.
     if early is None:
         nxt, joined = joins.apply(store, turn, new_turn, nxt, log=log)
@@ -701,6 +716,7 @@ def resolve_turn(store: TurnStore, save_dir=None, log=print) -> int:
     held = views(nxt, [o['name'] for o in icv.owner_records(nxt)], log=log)
     store.publish(new_turn, nxt, views=published_views(nxt, held))
     joins.commit(store, turn, new_turn, joined, log=log)
+    moderation.commit(store, removals, removed, new_turn, blob=nxt, log=log)
     store.archive(turn, {
         "turn": turn,
         "published": new_turn,

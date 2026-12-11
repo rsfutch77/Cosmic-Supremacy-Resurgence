@@ -325,13 +325,14 @@ offensive or otherwise objectionable.
 		<tr>
 			<td valign='top' colspan='2'>
 				<p>
+<p class='small'><!-- last updated --></p>
 <p>
 Cosmic Supremacy: Resurgence is a volunteer revival of the game, run without
 profit. This section says what the game and this site keep about you, who can see
 it, and how long it is kept. It is meant for players aged 13 and up.
 </p>
 
-<p><b>Playing on your own PC</b></p>
+<p><b>Playing on your own <abbr title='personal computer'>PC</abbr></b></p>
 <p>
 The Tutorial, the Demo and Single Player run entirely on your PC.
 </p>
@@ -348,18 +349,23 @@ of the galaxy's turns and in the copies of the players you sent it to;</li>
 <li>your turns, of which the server keeps only your last 18, and the galaxy's own
 turns, which every player in it receives;</li>
 <li>your request to join a galaxy, and any warning or penalty the galaxy's
-operator records.</li>
+operator records;</li>
+<li>the coat of arms you upload, which the project's operators check before the
+players in your galaxy see it;</li>
+<li>your Fame, the points your account earns when a ranked galaxy ends, which
+only you see.</li>
 </ul>
 
-<p><b>An account, if you make one</b></p>
+<p><b>Your account</b></p>
 <p>
-If you create an account, or log in with Google, the account holds your email address. 
-It is used to log you in and to send you account emails, such as the link that verifies your
-address or resets your password. Other players never see it.
-Your password is held by Google's sign-in service, Firebase Authentication,
-and never reaches us. With a Google login, Google gives the sign-in service
-your email address and basic profile, such as your name. The launcher uses
-only the email address.
+To play, you need an account: create one with your email address, or log in with Google.
+The account holds your email address. It is used to log you in and to send you account
+emails, such as the link that verifies your address or resets your password. Other players
+never see it. Your password is held by Google's sign-in service, Firebase Authentication,
+and never reaches us. With a Google login, the launcher asks Google only for your email
+address. Before version 1.0 it also asked for your name and picture, which the sign-in
+service may still hold for accounts that logged in with Google then; the launcher never
+used them.
 </p>
 
 <p><b>Your launcher's log</b></p>
@@ -370,17 +376,34 @@ holds first. Your Windows user name and your email address are taken out of
 it. A sent log is deleted after 14 days.
 </p>
 
+<p><b>How long it is kept</b></p>
+<p>
+Your account, your seats in galaxies, your join requests, your coat of arms and
+your Fame are kept until you ask for them to be deleted. A galaxy's turns, with
+the names and messages in them, are kept for as long as the galaxy is, after it
+ends too.
+</p>
+
+<p><b>Backups</b></p>
+<p>
+The server keeps backup copies for up to 98 days, so something deleted, a sent
+log included, can stay in a backup for up to 98 days before it is gone.
+</p>
+
 <p><b>Visiting this website</b></p>
 <p>
 This website uses Google Analytics to count visits: which pages are viewed, how
 far down a page you scroll, which links and downloads you click, the site that
 sent you here, your browser and type of device, and your rough
 location, such as your country and city, worked out by Google from your
-internet address. In most places it sets a cookie so that repeat visits can be
-told apart. In the European Union, the wider European Economic Area, the United
-Kingdom and Switzerland it sets no analytics cookie. Nothing is used for
+internet address. In most places it sets cookies whose names start with <code>_ga</code>, so that
+repeat visits can be told apart. In the European Union, the wider European Economic
+Area, the United Kingdom and Switzerland it sets no analytics cookie. You can block or
+delete these cookies in your browser: every page works the same without them, and
+each visit is then counted as a new visitor. The site sets no other cookie. Nothing is used for
 advertising, and the launcher and the game send nothing to Google Analytics.
-Google keeps this data for two months.
+Google keeps the details of each visit for two months, and the code that tells your
+visits apart for 14 months after your last visit.
 </p>
 
 <p><b>Counting turns sent</b></p>
@@ -389,13 +412,14 @@ When a turn is stored, our server tells Google Analytics that a turn was sent,
 so we can see how many players are active. The report holds the turn number
 and a code made from your account id that cannot be turned back into it. It
 holds no name, civilisation, email address or location, and Google sees the
-server's address, not yours. Google keeps this data for two months.
+server's address, not yours. Google keeps the details for two months, and the
+code for 14 months after the last turn you sent.
 </p>
 
 <p><b>What we do not collect</b></p>
 <p>
 No age and no payment details, and the game and the launcher do not collect
-your location. There is no advertising on this site or in the game.
+your location. There is no advertising or sponsorship on this site or in the game.
 </p>
 
 <p><b>Who can see it</b></p>
@@ -408,11 +432,29 @@ also record the internet address each request comes from, as every web
 service does.
 </p>
 
-<p><b>Asking for your data, or for it to be deleted</b></p>
+<p><b>Why we keep it</b></p>
+<p>
+We keep what runs the galaxies you join, your account and what you make in the
+game because you asked to play: the law calls this a contract. For a player too
+young to agree to a contract, we rely instead on our legitimate interest in
+running the game they chose to join.
+</p>
+<p>
+Warnings and penalties, the logs you send, the internet addresses Google records,
+our backups, the website's visit counts and the count of turns sent rely on our
+legitimate interests: keeping galaxies fair and safe, fixing problems you report,
+keeping the server secure and able to recover, and knowing how many people visit
+and play. Each uses as little as it can. You can object to any of them by the same
+private message as below.
+</p>
+
+<p><b>Seeing, correcting or deleting your data</b></p>
 <p>
 Send a private message to an admin of the
 <a href="https://www.facebook.com/groups/145339627564" target="_blank">Cosmic Supremacy Facebook group</a>
-with your player code, and say what you would like. Do not post it in the
+with your player code, which the launcher shows under its title, and say whether
+you would like a copy of what is kept about you, something corrected, or it
+deleted. Do not post your request in the
 group, and never send your password. Your civilisation's name
 and messages are part of past turns that every player in the galaxy already
 has, so they cannot be taken back out of those; they can be renamed in turns
@@ -562,7 +604,7 @@ If you are dissatisfied with this web site or any aspect of it, please <a href="
 </div>
 <div class='section galaxies'>
 	<div class='section_header galaxies'>
-		Galaxies
+		Active Galaxies
 	</div>
 	<div class='section_content'>
 	    <p><a href="/demogalaxy.php?sid=bf970e1905a6f6df4c1eda638bceee2a"><b>Demo Galaxy</b></a><br><span class='small'>Demonstrates the game at an advanced stage</span></p><p><a href="/galaxy.php.html"><b>Newbie Sandbox Galaxy 1</b></a><br><span class='small'>Make your first steps and try your skills against real players</span></p><p>Currently there are no Regular Galaxies available for sign-up. Please check back again soon.</p><p><b>19469 registered Players<br>2 Players in 2 active Galaxies</b></p>

@@ -65,6 +65,7 @@ for _d in (HERE, os.path.join(HERE, 'dev_tools')):
     if _d not in sys.path:
         sys.path.insert(0, _d)
 
+import arms_notice
 import public_listing
 import referee
 import turn_store
@@ -116,6 +117,8 @@ STUB_PORT = 8888
 OPERATOR_PAGE = 'operator.html'   # file name in the work directory
 
 FAILURE_PAGE_EVERY = 900.0   # shortest gap, in seconds, between failure pages
+REPEAT_ALERT = 3             # identical failures in a row before the operator is told
+REPEAT_LOG = 'referee-repeat'  # the log whose WARNING entries a log-based alert emails
 
 
 class AnotherWorker(RuntimeError):
@@ -605,8 +608,9 @@ def make_log(path: str = None, work_dir: str = WORK_DIR, echo: bool = True):
     logger.setLevel(logging.INFO)
     logger.propagate = False
     if not logger.handlers:
+        # Local time with its UTC offset, as 2026-12-09 01:40:00-0700.
         fmt = logging.Formatter('%(asctime)s %(message)s',
-                                datefmt='%Y-%m-%d %H:%M:%S')
+                                datefmt='%Y-%m-%d %H:%M:%S%z')
         fh = logging.handlers.RotatingFileHandler(
             path, maxBytes=LOG_BYTES, backupCount=LOG_KEEP, encoding='utf-8')
         fh.setFormatter(fmt)
@@ -712,9 +716,41 @@ class Watched:
         self.fails = 0
         self.retry_in = 0.0
         self.failure_page_at = None
+        self.last_error = None
+        self.same_fails = 0
+        self.alerted = False
         self.said_closed = False
         self.turn = None
         self.seated_at = None
+
+
+def alert_repeat(g, error: str, log=print, send=None) -> bool:
+    """Tell the operator a turn keeps failing the same way. Returns whether
+    it was told, so a failed send is tried at the next failure.
+
+    On a Firebase store the alert is a WARNING entry in the project's
+    `REPEAT_LOG` log, which a log-based alert emails. A folder store has only
+    the worker's log.
+    """
+    project = getattr(g.store, 'project', None)
+    text = (f'turn {g.turn} has failed {g.same_fails} times in a row the same '
+            f'way: {error}')
+    log(f'  worker: {g.tag}WARNING {text}')
+    if not project:
+        return True
+    if send is None:
+        import end_vote
+
+        def send(payload):
+            end_vote.write_warning(project, REPEAT_LOG, payload)
+    try:
+        send({'galaxy': getattr(g.store, 'galaxy', None) or g.spec,
+              'turn': g.turn, 'failures': g.same_fails, 'error': error})
+        return True
+    except Exception as exc:                                # noqa: BLE001
+        log(f'  worker: {g.tag}the operator was not told ({type(exc).__name__}'
+            f': {exc}); trying again at the next failure')
+        return False
 
 
 def seat_early(g, now: float, log=print) -> None:
@@ -739,6 +775,7 @@ def seat_early(g, now: float, log=print) -> None:
 
 
 IDLE, WAITING, CLOSED_TURN, FAILED = 'idle', 'waiting', 'closed', 'failed'
+REPEAT_SEND = None   # tests replace the repeat alert's send
 
 
 def tend(g, save_dir=None, grace: float = GRACE, poll: float = POLL,
@@ -784,6 +821,7 @@ def tend(g, save_dir=None, grace: float = GRACE, poll: float = POLL,
         published = referee.resolve_turn(g.store, save_dir=save_dir, log=log)
         g.fails = 0
         g.failure_page_at = None
+        g.last_error, g.same_fails, g.alerted = None, 0, False
         heartbeat(g.store, g.fails, log=log)
         event = (f'after closing turn {turn}' if published != turn else
                  f'after holding turn {turn}: no civ holds a planet and '
@@ -802,6 +840,12 @@ def tend(g, save_dir=None, grace: float = GRACE, poll: float = POLL,
                           last_error=f'{type(exc).__name__}: {exc}',
                           last_error_at=time.time())
         heartbeat(g.store, g.fails, log=log)
+        error = f'{type(exc).__name__}: {exc}'
+        if error != g.last_error:
+            g.last_error, g.same_fails, g.alerted = error, 0, False
+        g.same_fails += 1
+        if g.same_fails >= REPEAT_ALERT and not g.alerted:
+            g.alerted = alert_repeat(g, error, log=log, send=REPEAT_SEND)
         now = clock()
         if (g.failure_page_at is None
                 or now - g.failure_page_at >= FAILURE_PAGE_EVERY):
@@ -880,7 +924,8 @@ def wait_answering(galaxies, gap, save_dir=None, log=print,
 
 def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
              once: bool = False, stop=None, log=print, server=None,
-             sleeper=time.sleep, clock=time.time, scans=False) -> int:
+             sleeper=time.sleep, clock=time.time, scans=False,
+             chores=None) -> int:
     """Close each galaxy's turn as its deadline passes, one at a time.
 
     `watch()` returns the `Watched` galaxies for this pass. The client and the
@@ -890,6 +935,9 @@ def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
 
     With `once`, each galaxy is looked at until it is idle, closed a turn or
     failed, and the result is 1 if any failed.
+
+    `chores(galaxies, now)` runs once a pass, after the turns, for work that
+    is not a galaxy's own (`arms_notice.ArmsSummary`).
     """
     settled, failed = set(), False
     while True:
@@ -919,6 +967,8 @@ def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
                 failed = failed or outcome == FAILED
         if once and all(g.spec in settled for g in galaxies):
             return 1 if failed else EXIT_OK
+        if chores is not None:
+            chores(galaxies, clock())
         gap = min(gaps) if gaps else max(poll, POLL_CEILING)
         if gap > 0 and scans:
             wait_answering(galaxies, gap, save_dir=save_dir, log=log,
@@ -933,7 +983,7 @@ def run_many(watch, save_dir=None, grace: float = GRACE, poll: float = POLL,
 def run(store, save_dir=None, grace: float = GRACE, poll: float = POLL,
         once: bool = False, stop=None, guard=None, log=print,
         server=None, sleeper=time.sleep, page=None, gid=None,
-        clock=time.time, scans=False) -> int:
+        clock=time.time, scans=False, chores=None) -> int:
     """Close each turn of one galaxy as its deadline passes, for as long as
     the machine is up.
 
@@ -949,7 +999,8 @@ def run(store, save_dir=None, grace: float = GRACE, poll: float = POLL,
                    page=page, gid=gid)]
     return run_many(lambda: one, save_dir=save_dir, grace=grace, poll=poll,
                     once=once, stop=stop, log=log, server=server,
-                    sleeper=sleeper, clock=clock, scans=scans)
+                    sleeper=sleeper, clock=clock, scans=scans,
+                    chores=chores)
 
 
 def expand(specs) -> list:
@@ -1226,7 +1277,9 @@ def main(argv=None) -> int:
 
         return run(store, save_dir=save_dir, grace=a.grace, poll=a.poll,
                    once=a.once, guard=guard, log=log, server=server,
-                   page=page, gid=gid, scans=not a.once)
+                   page=page, gid=gid, scans=not a.once,
+                   chores=None if a.once else
+                   arms_notice.ArmsSummary(log=log))
     except KeyboardInterrupt:
         log('  worker: stopped from the console')
         return EXIT_OK
@@ -1293,7 +1346,9 @@ def main_many(a) -> int:
 
         return run_many(roster, save_dir=save_dir, grace=a.grace,
                         poll=a.poll, once=a.once, log=log, server=server,
-                        scans=not a.once)
+                        scans=not a.once,
+                        chores=None if a.once else
+                        arms_notice.ArmsSummary(log=log))
     except KeyboardInterrupt:
         log('  worker: stopped from the console')
         return EXIT_OK

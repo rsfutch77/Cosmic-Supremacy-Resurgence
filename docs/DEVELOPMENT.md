@@ -243,7 +243,12 @@ and merge `main` in first if it is not.
    dirty tree.
 4. Read the signatures back with `Get-AuthenticodeSignature`.
 5. Run `release\tests\run_all.ps1`, all green, from the main checkout at the
-   tag: the clean checkout has no `server\.venv`.
+   tag: the clean checkout has no `server\.venv`. Then
+   `server\.venv\Scripts\python.exe release\supply_chain.py --out <the clean checkout>\dist\sbom`:
+   pip-audit on each pinned dependency file, and a CycloneDX SBOM for each.
+   A known vulnerability stops the release until the pin is raised (the
+   command at the top of the file) and the build is repeated. Attach the
+   SBOMs to the GitHub release.
 6. Run the staged launcher, click through every visible mode, and confirm
    `data/` is created next to the launcher and both logs appear, with no
    `window:` traceback in `launcher.log`.
@@ -279,11 +284,13 @@ and merge `main` in first if it is not.
 11. Deploy the relay from the clean checkout of the tag when `functions/`, or
     a file `functions/bundle.py` copies from `server/`, changed since the last
     deploy: `server\.venv\Scripts\python.exe functions\deploy.py --check`,
-    then without `--check`. Firebase needs `functions\venv`; when it is
+    then without `--check`, which runs the relay and store suites against
+    the emulators first and deploys only if they pass. Firebase needs `functions\venv`; when it is
     missing or empty the deploy fails with "An unexpected error", and
     `py -3.12 -m venv functions\venv` with
     `functions\venv\Scripts\python.exe -m pip install -r functions\requirements.txt`
-    builds it. Done when
+    builds it. `functions\requirements.txt` is pinned from
+    `functions\requirements.in` by `uv pip compile`; edit the `.in` file. Done when
     `gcloud run revisions list --service relay --region us-west1 --project cs-resurgence`
     shows a revision created after the tag serving all traffic, and the
     relay's log shows signed-in requests answered 200 after it. The relay is

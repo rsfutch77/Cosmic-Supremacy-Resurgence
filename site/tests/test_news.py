@@ -45,8 +45,11 @@ def main():
         check('newest first, the later file first on the same day',
               [t for _d, t, _b in rows],
               ['Later the same day', 'Patch <b>day</b>', 'Welcome'])
-        check('the date reads as the old site wrote it', rows[-1][0], '13.09.2026')
+        check('the date names its month, so it reads one way only',
+              news.spelled(rows[-1][0]), '13 September 2026')
         html = news.render(rows)
+        check('the date is machine-readable too',
+              "<time datetime='2026-09-13'>13 September 2026</time>" in html, True)
         check('a title is text, so markup in it is escaped',
               'Patch &lt;b&gt;day&lt;/b&gt;' in html, True)
         check('a body is HTML, kept as written', '<p>second</p>' in html, True)
@@ -62,6 +65,19 @@ def main():
         check('a page without the marker is left alone',
               news.render_into(page, folder), None)
         check('a missing folder renders no items', news.items(os.path.join(work, 'x')), [])
+
+        print('\nthe feed')
+        rss = news.feed(folder)
+        check('it is RSS 2.0', rss.startswith('<?xml') and '<rss version="2.0">' in rss)
+        check('it carries every item', rss.count('<item>'), 3)
+        check('newest first', rss.index('Later the same day') < rss.index('Welcome'))
+        check('a title is escaped', 'Patch &lt;b&gt;day&lt;/b&gt;' in rss)
+        check('a body travels as HTML', '<![CDATA[<p>second</p>]]>' in rss)
+        check('each item is dated the day of its file',
+              'Sun, 13 Sep 2026 12:00:00 +0000' in rss)
+        check('none links to the old site', 'cosmicsupremacy.com' in rss, False)
+        path = os.path.join(work, 'rssfeed.php')
+        check('writing it counts the items', news.write_feed(path, folder), 3)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')

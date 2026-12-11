@@ -135,6 +135,18 @@ for raw, want in (
 check("this machine's own profile is scrubbed",
       L.USER_MARK in L.scrub_paths(os.path.expanduser("~")), True)
 
+check("an ID token is scrubbed",
+      L.scrub("refused eyJhbGciOiJSUzI1NiJ9.eyJ1c2VyX2lkIjoiYWJjIn0.c2lnbmF0dXJl ok"),
+      "refused <token> ok")
+check("and a signed URL's signature",
+      L.scrub("GET https://storage.googleapis.com/b/o?X-Goog-Expires=600"
+              "&X-Goog-Signature=0a1b2c3d4e5f&x=1"),
+      "GET https://storage.googleapis.com/b/o?X-Goog-Expires=600"
+      "&X-Goog-Signature=<token>&x=1")
+check("ordinary text is left alone",
+      L.scrub("eyJ is short, and keys like X-Goog-Date=2026 stay"),
+      "eyJ is short, and keys like X-Goog-Date=2026 stay")
+
 print("\n7. body dumps become a byte count")
 LOG = "\n".join([
     "=== launcher started ===",

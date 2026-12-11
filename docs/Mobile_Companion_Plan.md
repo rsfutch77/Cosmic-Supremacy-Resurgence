@@ -347,6 +347,9 @@ Robert has a personal Play developer account, and FPS LLC may own the app later.
   key, or Google sign-in fails on installed builds. The Operations Checklist marks this
   (**FB-A-6**) and the other mobile Firebase items N/A today; they become live, edited in
   `build_ops_checklist.py`.
+- [ ] **Restrict the Android API key.** The key the console made for the app still allows its
+  default 25 APIs; restrict it to the ones the app calls (Identity Toolkit, Secure Token, and FCM
+  once the turn alert is built). Moved here from the Operations Checklist **FB-MSYF-10** for v1.0.
 - [ ] **Target API level 36** (Android 16). Google requires it for new apps and updates
   from 31 August 2026.
 

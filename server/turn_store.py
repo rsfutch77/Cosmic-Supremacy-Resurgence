@@ -44,6 +44,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import struct
 import sys
 import threading
@@ -71,6 +72,12 @@ STATE_SECONDS = 1.5
 # module; the two must agree.
 MAX_DECODED_BYTES = 8 * 1024 * 1024
 
+# The most read of one answer from the relay or Storage: an uncompressed turn
+# at the cap above, in base64, with room to spare.
+MAX_ANSWER_BYTES = 2 * MAX_DECODED_BYTES
+# The most read of a refusal's body, which holds one sentence.
+MAX_ERROR_BYTES = 64 * 1024
+
 # A galaxy's status key and values. A state with no status is open.
 STATUS_KEY = 'status'
 OPEN, CLOSED = 'open', 'closed'
@@ -87,6 +94,26 @@ RECLAIMED_KEY = 'reclaimed'
 JOINED_KEY = 'joined'
 MIN_BUILD_KEY = 'min_build'
 
+
+def build_parts(build) -> tuple:
+    """The orderable part of a build name: "0.1.10+dev" gives (0, 1, 10).
+    As `launcher.build_parts`."""
+    lead = re.match(r'\d+(?:\.\d+)*', str(build or '').strip())
+    return tuple(int(p) for p in lead.group(0).split('.')) if lead else ()
+
+
+def build_below_minimum(build, state) -> bool:
+    """Whether `build` is older than the galaxy's `min_build`, as
+    `launcher.build_is_below` decides. A minimum that is not a build holds
+    nobody back; a build with no number is below every minimum."""
+    want = build_parts((state or {}).get(MIN_BUILD_KEY))
+    if not want:
+        return False
+    have = build_parts(build)
+    width = max(len(have), len(want))
+    return (have + (0,) * (width - len(have))
+            < want + (0,) * (width - len(want)))
+
 # The civs served their own view of a turn (`fog.project`), as
 # `{"<turn>": [civ, ...]}`, for the current turn and the one before it. A
 # roster civ not named is served the turn itself, which is its view; see
@@ -102,16 +129,36 @@ WARN_KEY, RECLAIM_KEY = 'warn_after_misses', 'reclaim_after_misses'
 # Kept for the referee only, never served.
 COPIES_KEY = 'copies'
 
+# Where `rewind` sets aside the turns it takes back, under the galaxy, as
+# `rewound/<stamp>/` with the layout the galaxy had. Never served.
+REWOUND_DIR = 'rewound'
+
 # Whose messages each civ refuses, as `{civ: [sender civ, ...]}`; an empty list
 # blocks nobody. Written by `block_tool.py`, read by the referee, never served.
 BLOCKS_KEY = 'blocks'
+
+# Civs whose messages nobody receives, as `{civ: last turn}`: a penalty an admin
+# gives for a set number of turns. Messages sent in turns up to and including
+# the last are withheld. Written by `block_tool.py mute`, never served.
+MUTED_KEY = 'muted'
 
 # The end-galaxy majority the operator was told of, as `{turn, voted, of, at}`,
 # or None. Written by `end_vote.check`, never served.
 END_NOTICE_KEY = 'end_vote_notice'
 
+# Content an admin removed, waiting for the next boundary, as
+# `{"messages": [key], "civ_names": [civ]}`. Written by
+# `moderation_tool.py`, read by the referee (`moderation.py`), never served.
+MODERATION_KEY = 'moderation'
+
+# Submissions an admin holds out of a turn, as `{"<turn>": [civ, ...]}`, for a
+# turn the referee cannot process with them. Written by `submission_tool.py`,
+# read by the referee, never served.
+HELD_KEY = 'held_submissions'
+
 # State fields only the referee reads.
-REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY)
+REFEREE_ONLY_KEYS = (BLOCKS_KEY, END_NOTICE_KEY, MODERATION_KEY,
+                     MUTED_KEY, HELD_KEY)
 
 # What kind of galaxy this is. A Sandbox never ends, earns no Fame, and is the
 # only kind that takes back a seat its player stopped using. Absent is
@@ -180,6 +227,19 @@ class SubmissionTooLarge(ValueError):
 
     A `ValueError` so the referee's per-civ fallback drops just that submission.
     """
+
+
+class AnswerTooLarge(ValueError):
+    """An answer longer than its reader allows. Reading stopped at the cap."""
+
+
+def read_capped(response, limit: int = MAX_ANSWER_BYTES) -> bytes:
+    """A response's body, read one byte past `limit` and refused past it."""
+    body = response.read(limit + 1)
+    if len(body) > limit:
+        raise AnswerTooLarge(f'the answer was over {limit // (1024 * 1024)} MB, '
+                             f'so it was not read')
+    return body
 
 
 def decode_capped(raw, limit: int = MAX_DECODED_BYTES) -> bytes:
@@ -313,6 +373,21 @@ def serve(store, state, civ: str, turn: int) -> bytes:
     return blob
 
 
+def before_seat(state, civ: str, turn: int) -> str:
+    """Why `turn` is not `civ`'s to read, or ''.
+
+    A civ that joined holds nothing from before the turn it was seated, so a
+    player who takes a reclaimed name never reads the earlier holder's turns,
+    orders or notes. A civ with no joined record was on the roster from the
+    start.
+    """
+    joined = (((state or {}).get(JOINED_KEY) or {}).get(civ) or {}).get('turn')
+    if isinstance(joined, int) and not isinstance(joined, bool) \
+            and int(turn) < joined:
+        return f'{civ} was seated at turn {joined}'
+    return ''
+
+
 def replay_problem(state, civ: str, turn: int) -> str:
     """Why `civ` may not replay `turn`, or ''.
 
@@ -331,16 +406,13 @@ def replay_problem(state, civ: str, turn: int) -> str:
     if turn < 1 or turn > int(state.get('turn') or 0):
         return f'turn {turn} has not been played; the current turn is ' \
                f'{state.get("turn")}'
-    joined = ((state.get(JOINED_KEY) or {}).get(civ) or {}).get('turn')
-    if joined is not None and turn < int(joined):
-        return f'{civ} was seated at turn {joined}'
-    return ''
+    return before_seat(state, civ, turn)
 
 
 def _error_of(exc) -> str:
     """The `error` of a refusal's JSON body, or ''."""
     try:
-        return str(json.loads(exc.read()).get('error') or '')
+        return str(json.loads(exc.read(MAX_ERROR_BYTES)).get('error') or '')
     except (OSError, ValueError, AttributeError):
         return ''
 
@@ -385,6 +457,43 @@ def blocks_of(state) -> dict:
             if got:
                 out[civ] = got
     return out
+
+
+def muted_of(state, turn: int) -> set:
+    """The civs muted for messages sent in `turn`."""
+    raw = (state or {}).get(MUTED_KEY) or {}
+    if not isinstance(raw, dict):
+        return set()
+    return {civ for civ, last in raw.items()
+            if isinstance(last, int) and not isinstance(last, bool)
+            and turn <= last}
+
+
+def held_civs(state, turn: int) -> list:
+    """The civs whose submissions an admin holds out of `turn`."""
+    held = (state or {}).get(HELD_KEY) or {}
+    return list(held.get(str(int(turn))) or [])
+
+
+def message_blocks(state, turn: int) -> dict:
+    """`blocks_of` with every muted civ blocked by every other civ, for the
+    merge that closes `turn`."""
+    out = blocks_of(state)
+    muted = muted_of(state, turn)
+    if muted:
+        for civ in (state or {}).get('civs') or []:
+            got = out.get(civ, set()) | (muted - {civ})
+            if got:
+                out[civ] = got
+    return out
+
+
+def muted_without(state, civ: str) -> dict:
+    """The `MUTED_KEY` field with `civ`'s mute ended, for a seat taken back."""
+    raw = (state or {}).get(MUTED_KEY) or {}
+    if not isinstance(raw, dict):
+        return {}
+    return {c: (0 if c == civ else last) for c, last in raw.items()}
 
 
 def blocks_without(state, civ: str) -> dict:
@@ -838,6 +947,61 @@ class TurnStore:
         return [(n, sp.load_any(self.copy_path(turn, n)))
                 for n in range(1, count + 1)]
 
+    def rewind(self, turn: int, views: dict, keep_orders: bool = False,
+               aside: str = None) -> dict:
+        """Make `turn`, already published, the current turn again.
+
+        Everything after it moves to `REWOUND_DIR/<aside>`: later turns,
+        views and copies, the archive records and notes from `turn` on, the
+        submissions from `turn` on (from the next turn with `keep_orders`),
+        and later scans. `views` replaces this turn's views. The clock
+        restarts and the status is left as it is. Running it again finishes
+        an interrupted run. Returns `{what: count}` set aside.
+        """
+        import canonical
+        turn = int(turn)
+        state = self.state()
+        if not self.has_turn(turn):
+            raise FileNotFoundError(f'no turn {turn} in {self.root}')
+        if turn > int(state['turn']):
+            raise ValueError(f'turn {turn} is after the current turn, '
+                             f'{state["turn"]}')
+        aside = aside or time.strftime('%Y%m%d-%H%M%S')
+        dest = os.path.join(self.root, REWOUND_DIR, aside)
+        for civ, view in views.items():
+            _atomic_write(self.view_path(civ, turn), sp.encode_save(view))
+        state.update(turn=turn,
+                     deadline=time.time() + int(state['turn_seconds']),
+                     hash=canonical.canonical_hash(self.turn_blob(turn)))
+        state[VIEWS_KEY] = {str(turn): sorted(views)}
+        state[COPIES_KEY] = {k: v for k, v in
+                             (state.get(COPIES_KEY) or {}).items()
+                             if int(k) <= turn}
+        if int((state.get(END_NOTICE_KEY) or {}).get('turn') or 0) > turn:
+            state.pop(END_NOTICE_KEY)
+        self._put_state(state)
+        orders = turn + 1 if keep_orders else turn
+        moved = {}
+        for sub, first in (('turns', turn + 1), ('views', turn + 1),
+                           ('copies', turn + 1), ('archive', turn),
+                           ('notes', turn), ('submissions', orders)):
+            where = os.path.join(self.root, sub)
+            if not os.path.isdir(where):
+                continue
+            for entry in sorted(os.listdir(where)):
+                src = os.path.join(where, entry)
+                if (entry[:4].isdigit() and int(entry[:4]) >= first
+                        and not (os.path.isdir(src) and not os.listdir(src))):
+                    os.renames(src, os.path.join(dest, sub, entry))
+                    moved[sub] = moved.get(sub, 0) + 1
+        for rec in self._scans():
+            if int(rec.get('turn', 0)) > turn:
+                os.renames(self.scan_path(rec['id']),
+                           os.path.join(dest, SCAN_DIR, f'{rec["id"]}.json'))
+                moved['scans'] = moved.get('scans', 0) + 1
+        os.makedirs(self.submission_dir(turn), exist_ok=True)
+        return moved
+
     def kept_view(self, civ: str, turn: int):
         """`civ`'s own view of any published turn, or None (`replay_problem`)."""
         try:
@@ -1260,6 +1424,15 @@ class HttpTurnStore:
         return {'Authorization': f'Bearer {tok}'} if tok else {}
 
     def _open(self, req):
+        import urllib.error
+        try:
+            return self._open_once(req)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401 and self._renewed(req):
+                return self._open_once(req)
+            raise
+
+    def _open_once(self, req):
         import urllib.request
         if self._opener is None:
             self._opener = urllib.request.build_opener(
@@ -1271,6 +1444,25 @@ class HttpTurnStore:
             url = getattr(req, 'cs_last_url', None) or req.full_url
             exc.cs_host = urllib.parse.urlparse(url).hostname
             raise
+
+    def _renewed(self, req) -> bool:
+        """Whether `req` now carries a fresh token, after a 401.
+
+        A held token is renewed by its expiry on this machine's clock, so one
+        the relay calls expired (a clock set wrong, a token revoked) is renewed
+        here, once. Only a token whose identity has `renew` can be.
+        """
+        renew = getattr(getattr(self.token, '__self__', None), 'renew', None)
+        if renew is None or not _same_host(req.full_url, self.base):
+            return False
+        try:
+            tok = renew()
+        except Exception:                                   # noqa: BLE001
+            return False
+        if not tok:
+            return False
+        req.add_header('Authorization', f'Bearer {tok}')
+        return True
 
     def _get(self, path, want_json=True, headers=None, answer=None):
         """One GET, None for a 404.
@@ -1286,7 +1478,7 @@ class HttpTurnStore:
             req.add_header(k, v)
         try:
             with self._open(req) as r:
-                body = r.read()
+                body = read_capped(r)
                 if answer is not None:
                     answer['status'] = r.status
                     answer['etag'] = r.headers.get('ETag')
@@ -1308,8 +1500,8 @@ class HttpTurnStore:
     def _blob(self, path, limit: int = None):
         """A blob route's bytes, in whichever form the far end serves them.
 
-        None for a 404. `limit` caps decompression; it is passed for
-        submissions (player uploads) and not for turns.
+        None for a 404. `limit` caps decompression, `MAX_DECODED_BYTES` when
+        not given.
         """
         return self._decode_blob(self._get(path, want_json=False), limit)
 
@@ -1322,9 +1514,14 @@ class HttpTurnStore:
                 raise SubmissionTooLarge(
                     f'this submission is over the {limit:,} byte limit')
             return data
-        if limit is None:
-            return sp.decode_save(data.strip())
-        return decode_capped(data.strip(), limit)
+        if limit is not None:
+            return decode_capped(data.strip(), limit)
+        try:
+            return decode_capped(data.strip(), MAX_DECODED_BYTES)
+        except SubmissionTooLarge:
+            raise AnswerTooLarge(
+                f'the turn was over {MAX_DECODED_BYTES // (1024 * 1024)} MB '
+                f'unpacked, so it was not read') from None
 
     def _send(self, path, body=b'', method='POST', headers=None,
               want_json=True):
@@ -1340,7 +1537,7 @@ class HttpTurnStore:
         # landed.
         try:
             with self._open(req) as r:
-                out = r.read()
+                out = read_capped(r)
         finally:
             self._forget_state()
         return json.loads(out) if want_json and out else out
@@ -1702,3 +1899,115 @@ def check_save(blob: bytes, turn: int = None) -> int:
     if turn is not None and carried != turn:
         raise ValueError(f'this save is turn {carried}, not turn {turn}')
     return carried
+
+
+# A PNG is rewritten from its critical chunks before another player's client
+# decodes it.
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
+              4: (8, 16), 6: (8, 16)}
+PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+# Adam7 passes: (x start, y start, x step, y step).
+PNG_ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+             (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+
+
+def _png_rows(width, height, bits, interlace):
+    """(rows, bytes per row without its filter byte) for each pass."""
+    if not interlace:
+        return [(height, (width * bits + 7) // 8)]
+    out = []
+    for x0, y0, dx, dy in PNG_ADAM7:
+        w = (width - x0 + dx - 1) // dx if width > x0 else 0
+        h = (height - y0 + dy - 1) // dy if height > y0 else 0
+        if w and h:
+            out.append((h, (w * bits + 7) // 8))
+    return out
+
+
+def _png_chunk(kind: bytes, data: bytes) -> bytes:
+    import zlib
+    return (struct.pack('>I', len(data)) + kind + data
+            + struct.pack('>I', zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+
+def clean_png(png: bytes, max_side: int = 4096) -> bytes:
+    """`png` rewritten from IHDR, PLTE, tRNS and its image data, or ValueError.
+
+    Every chunk's length and CRC is checked, an unknown critical chunk is
+    refused, every other chunk is dropped, and the image data must inflate to
+    exactly the size IHDR gives, with a valid filter byte on every row.
+    """
+    import zlib
+    if not png.startswith(PNG_SIGNATURE):
+        raise ValueError('not a PNG')
+    pos, ihdr, plte, trns, idat, ended = len(PNG_SIGNATURE), None, None, \
+        None, [], False
+    while pos < len(png):
+        if pos + 12 > len(png):
+            raise ValueError('a chunk runs past the end')
+        size, kind = struct.unpack('>I4s', png[pos:pos + 8])
+        if not kind.isalpha() or pos + 12 + size > len(png):
+            raise ValueError('a chunk runs past the end')
+        data = png[pos + 8:pos + 8 + size]
+        crc, = struct.unpack('>I', png[pos + 8 + size:pos + 12 + size])
+        if zlib.crc32(kind + data) & 0xFFFFFFFF != crc:
+            raise ValueError(f'chunk {kind!r} fails its CRC')
+        pos += 12 + size
+        if ihdr is None and kind != b'IHDR':
+            raise ValueError('IHDR is not first')
+        if kind == b'IHDR':
+            if ihdr is not None or size != 13:
+                raise ValueError('IHDR is not one 13-byte chunk')
+            ihdr = data
+        elif kind == b'PLTE':
+            if plte is not None or idat or size % 3 or not 3 <= size <= 768:
+                raise ValueError('PLTE is out of place or the wrong size')
+            plte = data
+        elif kind == b'tRNS':
+            if trns is not None or idat:
+                raise ValueError('tRNS is out of place')
+            trns = data
+        elif kind == b'IDAT':
+            idat.append(data)
+        elif kind == b'IEND':
+            ended = True
+            break
+        elif kind[:1].isupper():
+            raise ValueError(f'unknown critical chunk {kind!r}')
+    if not ended or pos != len(png):
+        raise ValueError('IEND is missing or is not last')
+    width, height, depth, ctype, comp, filt, interlace = \
+        struct.unpack('>IIBBBBB', ihdr)
+    if not (0 < width <= max_side and 0 < height <= max_side):
+        raise ValueError(f'{width} by {height} pixels')
+    if depth not in PNG_DEPTHS.get(ctype, ()) or comp or filt \
+            or interlace not in (0, 1):
+        raise ValueError('IHDR names a format PNG does not have')
+    if (ctype == 3) != (plte is not None) and not (plte and ctype in (2, 6)):
+        raise ValueError('the palette does not match the colour type')
+    if trns is not None and (ctype in (4, 6) or (ctype == 0 and len(trns) != 2)
+                             or (ctype == 2 and len(trns) != 6)
+                             or (ctype == 3 and len(trns) > len(plte) // 3)):
+        raise ValueError('tRNS does not match the colour type')
+    if not idat:
+        raise ValueError('there is no image data')
+    passes = _png_rows(width, height, depth * PNG_CHANNELS[ctype], interlace)
+    want = sum(h * (1 + n) for h, n in passes)
+    inflater = zlib.decompressobj()
+    raw = inflater.decompress(b''.join(idat), want + 1)
+    if len(raw) != want or inflater.unconsumed_tail or not inflater.eof:
+        raise ValueError('the image data is not the size IHDR gives')
+    at = 0
+    for h, n in passes:
+        for _ in range(h):
+            if raw[at] > 4:
+                raise ValueError('a row has an unknown filter')
+            at += 1 + n
+    out = PNG_SIGNATURE + _png_chunk(b'IHDR', ihdr)
+    if plte is not None:
+        out += _png_chunk(b'PLTE', plte)
+    if trns is not None:
+        out += _png_chunk(b'tRNS', trns)
+    return out + _png_chunk(b'IDAT', zlib.compress(raw, 9)) \
+        + _png_chunk(b'IEND', b'')

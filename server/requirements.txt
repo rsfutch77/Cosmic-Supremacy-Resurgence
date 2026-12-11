@@ -1,3 +1,7 @@
+# The source of requirements.lock, which setup.ps1 installs with hashes.
+# After an edit: uv pip compile server/requirements.txt --generate-hashes
+#   --python-version 3.12 --python-platform windows -o server/requirements.lock
+
 # cs_server.py is stdlib only, http.server and urllib, so nothing here is
 # needed to run the stub server or play locally. These are the multiplayer
 # turn store's dependencies.

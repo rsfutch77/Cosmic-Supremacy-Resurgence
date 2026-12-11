@@ -49,7 +49,7 @@ def fresh_store(turn=2):
     return s
 
 
-def run_follow(on_serve, on_sleep, max_serves=2, max_sleeps=400):
+def run_follow(on_serve, on_sleep, max_serves=3, max_sleeps=400, close=None):
     """Run `follow` with every serve failing. Returns (serves, kinds, lines).
 
     `on_serve(n)` runs inside the n-th serve, before it raises. `on_sleep(n)`
@@ -77,7 +77,7 @@ def run_follow(on_serve, on_sleep, max_serves=2, max_sleeps=400):
 
     kept = (player_turn.serve, player_turn.close)
     player_turn.serve = serve
-    player_turn.close = lambda: None
+    player_turn.close = close or (lambda force=False: None)
     try:
         player_turn.follow(s, 'Neighbor', poll=0.01, poll_max=5.0, stop=stop,
                            reopen=reopen,
@@ -97,8 +97,11 @@ def test_retry():
             reopen.set()
 
     serves, kinds, lines = run_follow(lambda n, r: None, ask_once)
-    check('the turn is served again', len(serves), 2)
-    check('the same turn both times', serves[0] == serves[1], True)
+    check('the turn is served three times: first, auto retry, asked',
+          len(serves), 3)
+    check('the same turn each time', serves[0] == serves[1] == serves[2], True)
+    check('the first failure is retried by the loop itself',
+          any('trying the game once more' in x for x in lines), True)
     check('the loop says it is reopening',
           kinds, lambda _: 'reopening' in kinds
           and kinds.index('serve_failed') < kinds.index('reopening'))
@@ -108,8 +111,26 @@ def test_retry():
     print('a reopen request made while the game was loading')
     serves, kinds, _ = run_follow(lambda n, r: r.set(), lambda n, r: None,
                                   max_sleeps=200)
-    check('is not taken as a request to retry', len(serves), 1)
-    check('so no reopen is reported', 'reopening' in kinds, False)
+    check('is not taken as a request to retry: only the one auto retry',
+          len(serves), 2)
+    check('and the turn is not retried a second time on its own',
+          kinds.count('reopening'), 1)
+
+    print('a failed serve')
+    shut = []
+    _, _, lines = run_follow(lambda n, r: None, lambda n, r: None,
+                             max_serves=1,
+                             close=lambda force=False: shut.append(force))
+    check('closes the client by force', shut[:1], [True])
+
+    def refuses(force=False):
+        raise SystemExit('the client is held by pid 1')
+
+    _, _, lines = run_follow(lambda n, r: None, lambda n, r: None,
+                             max_serves=1, close=refuses)
+    check('logs a refusal to close instead of hiding it',
+          any('could not close the client, the client is held by pid 1' in x
+              for x in lines), True)
 
 
 def test_hold():
@@ -129,7 +150,7 @@ def test_hold():
 
     kept = (player_turn.serve, player_turn.close)
     player_turn.serve = serve
-    player_turn.close = lambda: None
+    player_turn.close = lambda force=False: None
     try:
         player_turn.follow(s, 'Neighbor', poll=0.01, stop=lambda: bool(serves),
                            hold=lambda: sleeps[0] < 10,
@@ -230,7 +251,42 @@ def test_launch():
           why or '', lambda _: 'never appeared' in (why or ''))
 
 
+def test_timeouts():
+    print('a process list that stalls')
+    import subprocess
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd[0], kw.get('timeout')))
+        if cmd[0] == 'powershell':
+            raise subprocess.TimeoutExpired(cmd, kw['timeout'])
+        rows = ['"CosmicSupremacy_Player.exe","111","Console","1","1 K"',
+                '"CosmicSupremacyLauncher.exe","222","Console","1","1 K"',
+                '"explorer.exe","333","Console","1","1 K"']
+        out = chr(10).join(rows)
+        return types.SimpleNamespace(stdout=out)
+
+    kept = (gc.subprocess.run, gc.LOG_SINK)
+    gc.subprocess.run, gc.LOG_SINK = run, lambda m: None
+    try:
+        pids = gc.client_pids()
+        gc.subprocess.run = lambda cmd, **kw: (
+            calls.append((cmd[0], kw.get('timeout'))),
+            (_ for _ in ()).throw(subprocess.TimeoutExpired(cmd, 1))
+            if cmd[0] == 'powershell' else None)[1]
+        calls.clear()
+        gc._kill(111)
+    finally:
+        gc.subprocess.run, gc.LOG_SINK = kept
+    check('is read from tasklist, without the launcher', pids, [111])
+    check('every query carries a timeout',
+          all(t for _, t in calls), True)
+    check('a stalled kill falls back to taskkill',
+          [c for c, _ in calls], ['powershell', 'taskkill'])
+
+
 if __name__ == '__main__':
+    test_timeouts()
     test_retry()
     test_hold()
     test_launch()

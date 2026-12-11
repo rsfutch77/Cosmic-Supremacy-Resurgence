@@ -652,7 +652,7 @@ if (-not (Test-Path $VenvPy)) {
     Write-Ok "release\.venv-build already exists"
 }
 
-& uv pip install --python $VenvPy --quiet pyinstaller pywebview
+& uv pip install --python $VenvPy --quiet --require-hashes -r (Join-Path $ReleaseDir 'build-requirements.lock')
 if ($LASTEXITCODE -ne 0) { throw 'pyinstaller and pywebview install failed' }
 $piVer = & $VenvPy -c "import PyInstaller; print(PyInstaller.__version__)"
 Write-Ok "PyInstaller $piVer"

@@ -50,16 +50,57 @@ def log(msg):
         print(msg, flush=True)
 
 
+# How long one process query or kill may take. A machine that was idle for hours
+# can stall a PowerShell start, and a query with no limit blocks the serve loop.
+QUERY_TIMEOUT = 30
+
+
+def _client_pids_tasklist():
+    """The client pids from `tasklist`, the same set `client_pids` returns."""
+    out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"],
+                         capture_output=True, text=True,
+                         timeout=QUERY_TIMEOUT, creationflags=no_window()).stdout
+    pids = []
+    for line in out.splitlines():
+        cells = [c.strip('"') for c in line.split('","')]
+        if len(cells) < 2 or not cells[1].isdigit():
+            continue
+        name = cells[0].strip('"').lower()
+        if (name.startswith("cosmicsupremacy")
+                and not name.startswith("cosmicsupremacylauncher")):
+            pids.append(int(cells[1]))
+    return pids
+
+
 def client_pids():
     # The wildcard also matches CosmicSupremacyLauncher.exe, which hosts the stub
     # server and must never be returned: close_client() kills every pid here.
-    out = subprocess.run(
-        ["powershell", "-NoProfile", "-Command",
-         "Get-Process -Name 'CosmicSupremacy*' -ErrorAction SilentlyContinue "
-         "| Where-Object { $_.ProcessName -ne 'CosmicSupremacyLauncher' } "
-         "| Select-Object -ExpandProperty Id"],
-        capture_output=True, text=True, creationflags=no_window()).stdout
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-Process -Name 'CosmicSupremacy*' -ErrorAction SilentlyContinue "
+             "| Where-Object { $_.ProcessName -ne 'CosmicSupremacyLauncher' } "
+             "| Select-Object -ExpandProperty Id"],
+            capture_output=True, text=True, timeout=QUERY_TIMEOUT,
+            creationflags=no_window()).stdout
+    except subprocess.TimeoutExpired:
+        log("  [!] the process list timed out, reading it another way")
+        return _client_pids_tasklist()
     return [int(x) for x in out.split() if x.strip().isdigit()]
+
+
+def _kill(pid):
+    """Stop one process, by PowerShell and then by `taskkill` if that stalls."""
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        f"Stop-Process -Id {pid} -Force"],
+                       capture_output=True, timeout=QUERY_TIMEOUT,
+                       creationflags=no_window())
+    except subprocess.TimeoutExpired:
+        log(f"  [!] stopping pid {pid} timed out, using taskkill")
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)],
+                       capture_output=True, timeout=QUERY_TIMEOUT,
+                       creationflags=no_window())
 
 
 def close_client(timeout=20, force=False):
@@ -87,9 +128,7 @@ def close_client(timeout=20, force=False):
         log("  client is not running")
         return True
     for pid in pids:
-        subprocess.run(["powershell", "-NoProfile", "-Command",
-                        f"Stop-Process -Id {pid} -Force"],
-                       capture_output=True, creationflags=no_window())
+        _kill(pid)
     deadline = time.time() + timeout
     while time.time() < deadline:
         if not client_pids():
@@ -169,6 +208,48 @@ def _remove_lock():
         pass
 
 
+# Seconds an unreadable lock file is left alone, since a new holder writes
+# its pid just after creating the file.
+UNREADABLE_LOCK_SECONDS = 10.0
+
+
+def _lock_text():
+    try:
+        return open(CLIENT_LOCK, encoding="utf-8").read()
+    except OSError:
+        return None
+
+
+def _clear_stale_lock(seen):
+    """Remove the lock file if it still reads `seen`. True when it is gone.
+
+    The file is renamed aside first, so a holder that replaced it in the
+    meantime gets its own lock back instead of losing it.
+    """
+    aside = f"{CLIENT_LOCK}.{os.getpid()}"
+    try:
+        os.rename(CLIENT_LOCK, aside)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    try:
+        taken = open(aside, encoding="utf-8").read()
+    except OSError:
+        taken = None
+    if taken == seen:
+        try:
+            os.remove(aside)
+        except OSError:
+            pass
+        return True
+    try:
+        os.rename(aside, CLIENT_LOCK)
+    except OSError:
+        pass
+    return False
+
+
 def record_client(pid):
     """Note on our lock the pid of the client we started."""
     state = lock_state()
@@ -196,16 +277,24 @@ def take_client_lock(purpose, wait=0.0, poll=2.0):
             time.sleep(poll)
             continue
         if held is None or not _pid_alive(held[0]):
+            seen = _lock_text()
             if held is not None:
                 log(f"  clearing a stale client lock from pid {held[0]} "
                     f"({held[1]})")
+                if seen is not None and not _clear_stale_lock(seen):
+                    continue
             try:
                 fd = os.open(CLIENT_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             except FileExistsError:
+                # Another taker got there first, or the file is unreadable.
                 try:
-                    os.remove(CLIENT_LOCK)
+                    age = time.time() - os.path.getmtime(CLIENT_LOCK)
                 except OSError:
-                    pass
+                    age = 0.0
+                if lock_state() is None and age > UNREADABLE_LOCK_SECONDS:
+                    _clear_stale_lock(_lock_text())
+                else:
+                    time.sleep(min(poll, 0.2))
                 continue
             with os.fdopen(fd, "w") as f:
                 f.write(f"{os.getpid()} {purpose}")

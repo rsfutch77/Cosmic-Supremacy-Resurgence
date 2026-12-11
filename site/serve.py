@@ -12,6 +12,7 @@ any Firebase account exists.
 
 import argparse
 import http.server
+import json
 import os
 import sys
 
@@ -19,9 +20,25 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "public")
 
 
+def site_headers():
+    """The headers firebase.json sends on every path, the Content-Security-Policy
+    among them, so the preview enforces what the live site does."""
+    with open(os.path.join(HERE, "firebase.json"), encoding="utf-8") as fh:
+        rules = json.load(fh)["hosting"].get("headers", [])
+    return [(h["key"], h["value"]) for r in rules if r.get("source") == "**"
+            for h in r.get("headers", [])]
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    HEADERS = site_headers()
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
+
+    def end_headers(self):
+        for key, value in self.HEADERS:
+            self.send_header(key, value)
+        super().end_headers()
 
     def send_error(self, code, message=None, explain=None):
         if code != 404:

@@ -5,6 +5,8 @@
 <meta name="robots" content="noindex, nofollow" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Not archived - Cosmic Supremacy</title>
+<link rel="shortcut icon" href="/pageimages/favicon.ico" />
+<meta name="description" content="This page of the original Cosmic Supremacy site was not kept by the web archives it was rebuilt from.">
 <!-- Styles are inlined and image paths are root-absolute on purpose: this page
      is served for URLs at any depth, so relative paths would not resolve. -->
 <style>
@@ -20,8 +22,12 @@
   a:hover { text-decoration: underline; }
   .page { width: 990px; max-width: 92%; margin: 0 auto; text-align: left; }
   .header {
-    width: 100%; height: 144px;
+    display: block; width: 100%; height: 144px;
     background: url(/pageimages/page_header.jpg) no-repeat center 0;
+  }
+  .sr {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
   }
   .card {
     background: rgba(255,255,255,0.04);
@@ -43,12 +49,17 @@
     color: #8a9fb8; font-size: 11px; line-height: 1.6;
   }
   .notice a { text-decoration: underline; }
+  .menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap;
+    border-bottom: 1px solid rgba(255,255,255,0.12); }
+  .menu a { display: block; padding: 10px 14px; text-transform: uppercase;
+    font-size: 11px; letter-spacing: 1px; }
   .nav { margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); }
 </style>
 </head>
 <body>
   <div class="page" role="main">
-    <div class="header"></div>
+    <a class="header" href="/"><span class="sr">Cosmic Supremacy home page</span></a>
+    <nav class="menu" aria-label="Site menu"><ul><li><a href="/game_news.php.html">The game</a></li><li><a href="/download_client.php.html">Download</a></li><li><a href="/screenshots.php.html">Screenshots</a></li><li><a href="/community_halloffame.php.html">Community</a></li><li><a href="/wiki/getstarted.html">Support</a></li><li><a href="/wiki/manual.html">Wiki / manual</a></li><li><a href="https://www.facebook.com/groups/145339627564">Facebook</a></li></ul></nav>
     <div class="card">
       <h1>This page is not in the archive</h1>
       <p class="sub">HTTP 404 &middot; cosmicsupremacy.com archive</p>
@@ -73,10 +84,16 @@
         Cosmic Supremacy and the original contents of this site are the work and
         property of their original creator. This is an unofficial preservation of
         a site that went offline, rebuilt from public web archives so the work is
-        not lost. No ownership is claimed and nothing here is sold. If you are the
+        not lost. No ownership is claimed and nothing here is sold. The revival's
+        own code is free to reuse under the
+        <a href="https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence/blob/main/LICENSE">MIT
+        License</a>; the original text and art are not ours to license. If you are the
         original owner and would like this taken down or handed over, contact
         us in the <a href="https://www.facebook.com/groups/145339627564">Facebook
         group</a>.
+        <br><a href="/">Home</a> &middot; <a href="/search.html">Search</a> &middot;
+        <a href="/support_terms.php.html#privacy">Privacy</a> &middot;
+        <a href="/site_map.html">Site map</a>
       </div>
     </div>
   </div>

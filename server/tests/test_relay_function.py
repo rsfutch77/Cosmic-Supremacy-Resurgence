@@ -239,6 +239,7 @@ def main():
         run_views(referee, galaxy, token_a, token_b)
         run_first_use_views(referee, galaxy, base, token_a)
         run_fame(referee, galaxy, player_a, player_c, uid_a, uid_c, token_a)
+        run_hardening(galaxy, token_a)
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -655,6 +656,23 @@ def run(referee, galaxy, base, player_a, player_b, player_c, anonymous, ids):
     check('asked with another tag, it sends the bytes',
           (code, sp.decode_save(body) if code == 200 else None),
           (200, MINE8))
+
+    print('a name taken over after a reclaim reads nothing from before its seat')
+    referee.put_note('DemoPlayer', 8, ['an earlier holder\'s note'])
+    code, _h, _b = call('GET', '/note/8/DemoPlayer', token_a)
+    check('a seat reads its own note', code, 200)
+    referee.update_state({turn_store.JOINED_KEY: {'DemoPlayer': {'turn': 9}}})
+    check('seated at turn 9, its turn 8 note is not served',
+          call('GET', '/note/8/DemoPlayer', token_a)[0], 404)
+    check('nor its turn 8 submission',
+          call('GET', '/submission/8/DemoPlayer', token_a)[0], 404)
+    check('nor its turn 8 archive lines',
+          call('GET', '/archive/8', token_a)[0], 404)
+    from google.cloud import firestore
+    referee.update_state({turn_store.JOINED_KEY: firestore.DELETE_FIELD})
+    check('and a seat from the start reads it again',
+          call('GET', '/note/8/DemoPlayer', token_a)[0], 200)
+
     # The turn blob grows with the galaxy, so it is served from Storage by
     # redirect.
     code, headers, body = call('GET', '/turn/8', token_a)
@@ -734,6 +752,114 @@ def run_scans(referee, call, ids, player_a):
           [r['id'] for r in referee.delivered_scans(turn)], [sid])
     check('a path that is not a scan id is missing',
           call('GET', '/scan/not-a-scan', token_a)[0], 404)
+
+    print('a civ may have only so many scans waiting')
+    held = [player_a.ask_scan('DemoPlayer', turn, 0, [384])
+            for _ in range(relay.SCANS_WAITING_PER_CIV)]
+    code, _h, body = call('POST', f'/scan/{turn}/DemoPlayer', token_a, request)
+    check('one more is refused', code, 429)
+    check('and says why', json.loads(body)['error'], relay.SCANS_WAITING)
+    check('and filed nothing', sorted(waiting()), sorted(held))
+    player_a.move_scan(held[0], 'cancelled')
+    check('once one is cancelled another may be asked',
+          call('POST', f'/scan/{turn}/DemoPlayer', token_a, request)[0], 200)
+    for sid in [r['id'] for r in referee.scans_waiting()]:
+        player_a.move_scan(sid, 'cancelled')
+
+
+def run_hardening(galaxy, token_a):
+    """Headers, errors and the unsigned-token path."""
+    print('\nhardening')
+    headers = {'Authorization': f'Bearer {token_a}'}
+    code, out, _body = relay.handle('GET', f'/{galaxy}/state', headers, b'')
+    check('a JSON answer says nosniff',
+          (code, out.get('X-Content-Type-Options')), (200, 'nosniff'))
+    code, out, _body = relay.handle('GET', f'/{galaxy}/turn/{TURN}', headers,
+                                    b'')
+    check('a redirect says nosniff', out.get('X-Content-Type-Options'),
+          'nosniff')
+
+    for name in ('..', '.', '_catalog', 'a\\b', 'x' * 2000, 'no-such-galaxy'):
+        code, _out, body = relay.handle('GET', f'/{name}/state', headers, b'')
+        check(f'a galaxy named {name[:12]!r} is a 404', code, 404)
+        check('whose answer is short', len(body) < 200, True)
+    check('a galaxy that does not exist is not kept',
+          'no-such-galaxy' in relay._STORES, False)
+    check('nor a name that cannot be a galaxy',
+          [g for g in relay._STORES if not relay.galaxy_id_ok(g)],
+          [relay.CATALOG] if relay.CATALOG in relay._STORES else [])
+    check('a real galaxy is kept', galaxy in relay._STORES, True)
+
+    route = relay._route
+
+    def broken(*_a):
+        raise KeyError('seats of uid-secret')
+    relay._route = broken
+    try:
+        code, _h, body = relay.handle('GET', f'/{galaxy}/state', headers, b'')
+    finally:
+        relay._route = route
+    error = json.loads(body)['error']
+    check('an unexpected error is a 500', code, 500)
+    check('which names no exception and no detail',
+          ('KeyError' in error, 'uid-secret' in error), (False, False))
+    check('and carries a reference',
+          error.startswith(relay.UNEXPECTED.split('{')[0]), True)
+
+    import contextlib
+    import io
+
+    def logged(*request):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = relay.handle(*request)[0]
+        return code, [json.loads(line) for line in err.getvalue().splitlines()
+                      if line.startswith('{')]
+
+    code, lines = logged('POST', f'/{galaxy}/submission/{TURN - 1}/DemoPlayer',
+                         headers, b'x')
+    check('a refusal writes one log line',
+          (code, [(r['message'], r['status']) for r in lines]),
+          (code, [('refused', code)]))
+    check('naming the caller by player code, the route and the reason',
+          (lines[0]['caller'], lines[0]['path'].startswith(f'/{galaxy}/'),
+           bool(lines[0]['reason'])),
+          (lines[0]['caller'], True, True))
+    check('the player code is eight characters', len(lines[0]['caller']), 8)
+    check('and the line holds no token', token_a in json.dumps(lines), False)
+    code, lines = logged('GET', f'/{galaxy}/state',
+                         {'Authorization': 'Bearer not-a-token'}, b'')
+    check('a refused token is logged with no caller', (code, lines[0]['caller']),
+          (401, ''))
+    code, lines = logged('GET', f'/{galaxy}/turn/{TURN + 50}', headers, b'')
+    check('a turn not out yet (404) is not logged', (code, lines), (404, []))
+
+    def answered(method, path, headers, body):
+        relay._CALLER.set('abcd1234')
+        return 200, {}, b''
+    relay._route = answered
+    try:
+        code, lines = logged('POST', f'/{galaxy}/arms', headers, b'x')
+        _c, read = logged('GET', f'/{galaxy}/state', headers, b'')
+    finally:
+        relay._route = route
+    check('an accepted write writes one log line',
+          [(r['message'], r['severity'], r['status'], r['method'], r['caller'])
+           for r in lines],
+          [('accepted', 'INFO', 200, 'POST', 'abcd1234')])
+    check('and an accepted read writes none', read, [])
+
+    saved = os.environ['CS_RELAY_PROJECT']
+    os.environ['CS_RELAY_PROJECT'] = 'cs-resurgence'
+    try:
+        relay.verify_claims(token_a)
+        refused = None
+    except relay.Refused as exc:
+        refused = exc.code
+    finally:
+        os.environ['CS_RELAY_PROJECT'] = saved
+    check('unsigned tokens are not read for a project that is not demo-',
+          refused, 500)
 
 
 def run_views(referee, galaxy, token_a, token_b):
@@ -1036,6 +1162,11 @@ def run_guests():
               {k: after['seats_rebound']['Alpha'].get(k)
                for k in ('from', 'to', 'by')},
               {'from': guest_uid, 'to': acct_uid, 'by': 'relay'})
+        served = call('GET', f'/{one}/state', account)[2].decode('utf-8')
+        check('the move is not served with the state (M15)',
+              'seats_rebound' in served, False)
+        check('and the state names neither sign-in',
+              (guest_uid in served, acct_uid in served), (False, False))
         check('and the seat now reads as the account\'s provider',
               (after[relay.PROVIDERS_KEY].get(acct_uid),
                guest_uid in after[relay.PROVIDERS_KEY]),
@@ -1193,6 +1324,20 @@ def run_joins(referee, galaxy, call, ids):
           400)
     check('one with no token at all is refused',
           call('POST', '/join', None, b'{"name": "Nobody"}')[0], 401)
+    referee.update_state({'min_build': '0.9.0'})
+    code, _h, body = lodge(token_d, name='Newcomer3', build='0.8.9')
+    check('one from a build below the galaxy\'s min_build is refused',
+          (code, '0.9.0' in json.loads(body)['error']), (426, True))
+    check('as is one that names no build', lodge(token_d, name='Newcomer3')[0],
+          426)
+    check('a build at the minimum may ask',
+          relay.turn_store.build_below_minimum('0.9', {'min_build': '0.9.0'}),
+          False)
+    check('and the relay and the launcher agree on the order',
+          [relay.turn_store.build_below_minimum(b, {'min_build': '0.1.10'})
+           for b in ('0.1.9+dev', '0.1.10', '0.2', 'x')],
+          [True, False, False, True])
+    referee.update_state({'min_build': None})
     check('and none of them changed what is waiting',
           [r['name'] for r in referee.join_requests()
            if r['key'] == uid_d], ['Newcomer2'])
@@ -1311,6 +1456,18 @@ def run_me(referee, galaxy, ids):
         row = row_for(mine(token_c)[1], other.galaxy)
         check('a seat no longer on the roster is listed as reclaimed',
               (row or {}).get('reclaimed'), True)
+        # a is seated in `galaxy`, not here.
+        auth = {'Authorization': f'Bearer {token_a}'}
+        here = other.current()[0]
+        for civ in ('Kept', 'DemoPlayer'):
+            got = [relay.handle(m, f'/{other.galaxy}/{p}', auth, b)[0]
+                   for m, p, b in (
+                       ('POST', f'submission/{here}/{civ}', b'x'),
+                       ('GET', f'note/{here}/{civ}', b''),
+                       ('GET', f'submission/{here}/{civ}', b''),
+                       ('GET', f'archive/{here}', b''))]
+            check(f'a seat in one galaxy reads and writes nothing as {civ} '
+                  f'in another', [c for c in got if c < 400], [])
         # Every token here is a guest's, so the galaxy turns this one away.
         other.doc.set({relay.GUESTS_KEY: relay.GUESTS_REFUSE}, merge=True)
         check('a galaxy that refuses guests leaves a guest\'s seat out',

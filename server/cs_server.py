@@ -209,7 +209,10 @@ def _persist_save(gameid: str, gamename: str, turn: str, version: str,
     os.makedirs(SAVE_DIR, exist_ok=True)
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     seq   = _next_seq(os.listdir(SAVE_DIR))
-    base  = f'save_{seq:03d}_{stamp}_g{gameid}_t{turn}'
+    # Only digits reach the file name; the client's own text stays in the index.
+    turn_part = turn if str(turn).isdigit() else 'x'
+    gid_part  = gameid if str(gameid).isdigit() else 'x'
+    base  = f'save_{seq:03d}_{stamp}_g{gid_part}_t{turn_part}'
     path  = os.path.join(SAVE_DIR, base + '.b64')
 
     raw_data = _raw_data_field(raw_body) if raw_body else None
@@ -877,6 +880,9 @@ class CSHandler(http.server.BaseHTTPRequestHandler):
         self._send(status, ctype, resp_bytes)
 
     def _send(self, status, ctype, body_bytes):
+        # Text replies are encoded latin-1; the client reads no Content-Type.
+        if ctype == 'text/plain':
+            ctype = 'text/plain; charset=iso-8859-1'
         self.send_response(status)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body_bytes)))

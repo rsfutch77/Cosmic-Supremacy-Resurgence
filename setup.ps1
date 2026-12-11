@@ -37,7 +37,7 @@ $RepoRoot   = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ServerDir  = Join-Path $RepoRoot 'server'
 $VenvDir    = Join-Path $ServerDir '.venv'
 $VenvPython = Join-Path $VenvDir 'Scripts\python.exe'
-$Reqs       = Join-Path $ServerDir 'requirements.txt'
+$Reqs       = Join-Path $ServerDir 'requirements.lock'
 $PinFile    = Join-Path $RepoRoot '.python-version'
 
 function Write-Step { param($m) Write-Host "`n==> $m" -ForegroundColor Cyan }
@@ -110,13 +110,13 @@ if (-not (Test-Path $VenvPython)) {
     Write-Ok "already exists (use -Recreate to rebuild)"
 }
 
-Write-Step "Installing dependencies from server\requirements.txt"
+Write-Step "Installing dependencies from server\requirements.lock"
 if (Test-Path $Reqs) {
-    & uv pip install --python $VenvPython -r $Reqs
+    & uv pip install --python $VenvPython --require-hashes -r $Reqs
     if ($LASTEXITCODE -ne 0) { throw "dependency install failed" }
     Write-Ok "dependencies installed"
 } else {
-    Write-Warn2 "requirements.txt not found - skipping"
+    Write-Warn2 "requirements.lock not found - skipping"
 }
 
 Write-Step "Verifying"

@@ -15,6 +15,51 @@ div.dokuwiki div.page p a:not(:has(img)), div.dokuwiki div.page td a:not(:has(im
   text-decoration: underline;
 }
 
+/* A link that leaves the site says so, by an arrow and to screen readers in
+   words (Opquast 142). The wiki's own globe icon gives way to it. */
+a[href^="http"]:not(:has(img))::after {
+  content: "\00a0\2197";
+  content: "\00a0\2197" / " (leaves the site)";
+}
+div.dokuwiki a.urlextern { background: none; padding-left: 0; }
+
+/* Visited links in text turn lilac (Opquast 141). */
+div.dokuwiki div.breadcrumbs a:visited, div.dokuwiki div.page a:visited,
+.content_pane a:visited, div#right_content .section_content a:visited,
+a[style*="underline"]:visited {
+  color: #c9a8ff !important;
+}
+
+/* The banner leads home (Opquast 155): its name is read, the banner shows. */
+div#page_header { position: relative; }
+div#page_header a.home-link {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  overflow: hidden; white-space: nowrap; text-indent: 110%;
+}
+
+/* The menu shows in capitals, typed in words (Opquast 192). */
+ul#menu li a { text-transform: uppercase; }
+
+/* Text is ragged right, never justified (Opquast 191). */
+div.dokuwiki div.page { text-align: left; }
+
+/* Printed pages keep the text and drop the menus, banner and sidebar, in
+   black on white (Opquast 195, 196). */
+@media print {
+  div#page_header, ul#menu, ul#tab, div#right_content, div.social,
+  div.stylehead, div.breadcrumbs, div.plugin_translation, form[role="search"],
+  video, .preview-length { display: none !important; }
+  * { color: #000 !important; background: none !important; box-shadow: none !important; }
+  html, body { background: #fff !important; }
+  div#centered_page, div#content_tile, div#left_content, .content .content_pane {
+    width: auto !important; float: none !important;
+  }
+  a { text-decoration: underline; }
+}
+
+/* Underline means a link (Opquast 139): the wiki's underlined words show bold. */
+div.dokuwiki em.u { text-decoration: none; font-style: normal; font-weight: bold; }
+
 /* Target size (2.5.8): links in the wiki's lists sit a 24px line apart. */
 div.dokuwiki li, div.dokuwiki div.li { line-height: 24px; }
 div.plugin_translation li { margin: 0 4px; }
@@ -67,6 +112,13 @@ table#list th { padding: 0; }
 }
 
 /* Text read out but not shown: the trailer's description (1.2.1). */
+/* The Game Preview's length under it (Opquast 123). */
+.preview-length { margin: 2px 0 0; font-size: 11px; }
+
+/* The current page tab, marked with a class so the menu's id stays the only one (Opquast 236). */
+ul#tab li.current { background-position: 0px -33px; }
+ul#tab li.current a { color: #444; background-position: 100% -33px; }
+
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;

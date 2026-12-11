@@ -265,8 +265,12 @@ def galaxy_report(store, gid: str = None, name: str = None, status: str = None,
     reclaimed_of = getattr(turn_store, 'reclaimed_of', None)
     if reclaimed_of is not None:
         out['reclaimed'] = reclaimed_of(state) or {}
-    # Bots and reclaimed seats do not vote, so they are not counted.
-    out['voters'] = end_vote.voters(state)
+    # Bots, reclaimed seats and idle seats do not vote, so they are not counted.
+    try:
+        idle = end_vote.idle_civs(store, state, int(state.get('turn') or 0) - 1)
+    except Exception:                                       # noqa: BLE001
+        idle = []
+    out['voters'] = end_vote.voters(state, idle)
     # The bot worker plays these civs, so they need no sign-in.
     out['bots'] = turn_store.bots_of(state)
 

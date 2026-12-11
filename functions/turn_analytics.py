@@ -5,18 +5,22 @@ The relay reports a `turn_submitted` event to a GA4 data stream through the
 Measurement Protocol, so the stream's Active users counts players who sent a
 turn recently. Nothing is sent from the launcher or the game.
 
-Two environment variables turn it on; either one empty turns it off:
+Three environment variables turn it on; any one empty turns it off:
 
     CS_GA_MEASUREMENT_ID    the stream's id, G-XXXXXXXXXX
     CS_GA_API_SECRET        the stream's Measurement Protocol API secret
+    CS_GA_ID_KEY            the key the client id is hashed with
 
-The secret belongs in the function's environment, never in the repo.
+The secret and the key belong in the function's environment, never in the
+repo.
 
-The event carries the turn number and a client id that is a salted hash of the
-player's uid. It carries no name, no civilisation, no email and no address, and
-Google sees only the relay's own address.
+The event carries the turn number and a client id that is a keyed hash of the
+player's uid, so nobody without the key can link a uid to it. It carries no
+name, no civilisation, no email and no address, and Google sees only the
+relay's own address.
 """
 import hashlib
+import hmac
 import json
 import os
 import urllib.request
@@ -28,13 +32,11 @@ TIMEOUT = float(os.environ.get('CS_GA_TIMEOUT', '2'))
 
 EVENT = 'turn_submitted'
 
-# Keeps a client id from being a bare hash of the uid.
-SALT = 'cs-resurgence-turn-analytics'
-
-
-def client_id(uid: str) -> str:
+def client_id(uid: str, key: str = None) -> str:
     """A stable id for one player that is not their uid."""
-    return hashlib.sha256(f'{SALT}:{uid}'.encode()).hexdigest()[:32]
+    key = os.environ.get('CS_GA_ID_KEY', '') if key is None else key
+    return hmac.new(key.encode(), uid.encode(),
+                    hashlib.sha256).hexdigest()[:32]
 
 
 def payload(uid: str, turn: int) -> dict:
@@ -54,7 +56,8 @@ def payload(uid: str, turn: int) -> dict:
 
 def enabled() -> bool:
     return bool(os.environ.get('CS_GA_MEASUREMENT_ID')
-                and os.environ.get('CS_GA_API_SECRET'))
+                and os.environ.get('CS_GA_API_SECRET')
+                and os.environ.get('CS_GA_ID_KEY'))
 
 
 def turn_submitted(uid: str, turn: int, opener=urllib.request.urlopen) -> bool:

@@ -366,6 +366,29 @@ check("the roster refusal is given this player's own record",
 check("and the record is read for one name",
       "reclaimed_seat(state, civ)" in mp, True)
 
+print("\nJoin names what could not be reached (M9)")
+import socket                                                   # noqa: E402
+import urllib.error                                             # noqa: E402
+down = urllib.error.HTTPError("https://relay.test/state", 503,
+                              "Service Unavailable", {}, None)
+check("a relay answering 503 is the galaxy server, not the network",
+      L.join_unreachable("Sandbox", down),
+      "Could not reach Sandbox: the galaxy server is not answering.\n\n"
+      "Nothing has changed. Try again in a few minutes.")
+check("a refused connection is the galaxy server too",
+      "galaxy server is not answering" in
+      L.join_unreachable("Sandbox", ConnectionRefusedError(10061, "x")), True)
+said = L.join_unreachable("Sandbox",
+                          urllib.error.URLError(socket.gaierror(11001, "x")))
+check("no internet says so, and to press Join again",
+      "no internet connection" in said and "press Join again" in said, True)
+check("anything else says what failed",
+      "bad answer" in L.join_unreachable("Sandbox", ValueError("bad answer")),
+      True)
+check("a galaxy listing that fails on a 503 names the galaxy server",
+      L.listing_problem(down),
+      f"Could not list galaxies: {L.OUTAGE_NOTES['service']}.")
+
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))

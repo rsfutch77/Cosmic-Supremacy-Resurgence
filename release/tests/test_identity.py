@@ -160,6 +160,41 @@ check("a name in it plays", L.roster_problem("Bob", store.civs()), None)
 check("a name not in it does not",
       bool(L.roster_problem("Bobby", store.civs())), True)
 
+print("\n9. the launcher and the server hold names to the same rules (M14)")
+import turn_store                                               # noqa: E402
+names = ["Ada", "Ada Lovelace", "A", "x" * 15, "x" * 16, "Zo\u00eb", "Ada.",
+         "A.da", "a/b", "a\\b", "a:b", "a*b", "a?b", 'a"b', "a<b", "a>b",
+         "a|b", "~!@#$%^&()_+", "tab\there", "caf\u00e9", "\u65e5\u672c",
+         "O'Brien", "#1", "-dash-", "Ada \u2014 B", "\u00a0Ada"]
+for raw in names:
+    launcher_ok = L.validate_player_name(raw)[1] is None
+    server_ok = turn_store.name_problem(raw.strip()) == ""
+    check(f"{ascii(raw)} is judged the same by both", launcher_ok, server_ok)
+check("the rules shown at the button say English letters",
+      "English letters" in L.NAME_RULES, True)
+
+print("\n10. a data folder with spaces and non-English letters in its path (M14)")
+odd = os.path.join(fresh_dir(), "Zo\u00eb's Games", "data folder")
+os.makedirs(odd)
+L.save_identity(odd, "Ada")
+check("the player name is kept and read back", L.player_name(odd), "Ada")
+L.save_joined(odd, {"galaxy": "sandbox", "store": "https://relay.test/sandbox",
+                    "name": "Ada"})
+check("a joined galaxy is kept and read back",
+      list(L.load_joined(odd)), ["sandbox"])
+import fb_auth                                                  # noqa: E402
+
+
+def signed_up(url, body, timeout=None):
+    return {"idToken": "id-token", "refreshToken": "refresh-token",
+            "localId": "uid-zoe", "expiresIn": "3600"}
+
+
+first = fb_auth.FirebaseIdentity(odd, transport=signed_up)
+check("the guest signs up there", first.token(), "id-token")
+again = fb_auth.FirebaseIdentity(odd, transport=signed_up)
+check("and the next launch reads the same sign-in back", again.uid, "uid-zoe")
+
 for d in dirs:
     shutil.rmtree(d, ignore_errors=True)
 print("\n" + ("ALL PASSED" if not fails else f"FAILURES: {fails}"))

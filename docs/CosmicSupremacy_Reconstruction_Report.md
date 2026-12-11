@@ -1132,9 +1132,23 @@ Two things follow:
   civ does not own whole, and a change to a rival ship's crew is refused and named
   (`test_fog.py`: 3 of BadGuy's citizens on GoodGuy's planet 265). No fixture holds a civ's
   citizens on another civ's planet.
-- [ ] **The design editor's space and cloaking checks are not encoded.** Its OK (`0x004A5D40`)
+- [x] **The design editor's space and cloaking checks are not encoded.** Its OK (`0x004A5D40`)
   refuses a design over its hull's space and a cloaked heavy design; the merge takes a new or
   modified design without either check.
+  **Encoded** (2 December 2026), read from the OK routine. It refuses a design whose free space
+  (`0x00547700`) is below zero, "This ship-design exceeds its available space"; then one whose
+  first chassis is 3 or above (`0x004A3EE0`) and whose modules hold a Cloaking Device, id 3
+  (`0x005495B0`), "Only light ships may be cloaked"; then asks before saving one with no
+  engines. Free space is the first chassis's space, plus round(that x trait 16 / 100), plus
+  round(that x trait 20 / 100) on a Battleship, less the space of every scanner, engine,
+  weapon, module and shield, rounded half away from zero. Both traits come from `GetTrait`
+  (`0x00516180`) with no base the civ-trait dialog sets, so from research alone: trait 16 from
+  Doctrine: Versatility (+5) and Invisibility (+25), trait 20 from Invisibility (-50) and Titan
+  (+25). The merge refuses a new design, or a change to a design's parts, that fails either
+  check or names a part with no record (`design_fit_refusal`, `test_design_edits_merge.py`).
+  Every design on disk passes: 637 distinct designs in 892 readable saves (the October save
+  archive, the v0.8 release data, both referees' work folders), 197 of them filling their space
+  to exactly zero, 20 under a trait 16 grant, none cloaked and heavy.
 
 #### The engine is deterministic (September 2026)
 
@@ -3268,7 +3282,20 @@ hurries, trades and treaty sums itself. Checking every order type is not planned
   soon after the next turn opens. A stopped galaxy still reads "time is up" and keeps Play.
   Play on another galaxy while one processes switches the loop without asking, as before the
   greying.
-  - [ ] See it on screen: one galaxy processing, another with time left keeps Play.
+
+  A galaxy is switched only from a closed game (Robert, 3 December 2026): Play on sandbox
+  follows sandbox, which closes and reopens the game at each of its turns; with that game
+  closed, Play on galaxy-one switches to it, and a sandbox turn processing while galaxy-one is
+  open leaves galaxy-one alone. While the followed galaxy's game is open, every other row's
+  Play is greyed out and the line under the table says to close the game; nothing is asked.
+  A switch with no game open asks nothing either. Each turn loop has its own stop, and a
+  stopped loop still finishing its turn after the 20 s wait holds every Play until it ends.
+  Before this the stop was one shared flag that the next loop's start cleared, so a loop told
+  to stop mid-turn carried on beside the new one and could open its own galaxy's game over the
+  one being played. `test_turn_busy.py` section 8, `test_galaxies_page.py` section 14.
+  - [x] Built and tested (Robert, 3 December 2026). Seen on screen with the v1.0 build in its
+    release pass (Release Checklist REL-5): one galaxy processing, another with time left
+    keeping Play, and with a game open every other galaxy's Play greyed out.
 
 - [x] **The website's Galaxies panel lists the open galaxies.** Every archived page's panel
   shows a "Coming soon" note in place of the 2023 list (`replace_galaxy_list` in
@@ -3650,12 +3677,62 @@ layout read off the client above held.
   again among its raw `u32` values. `STLS`'s four `u32`s after its id are another id and three
   floats, which read as a position.
 
-- [ ] **What each admiral rule's fields mean.** The layouts are confirmed (above), but most
+- [x] **What each admiral rule's fields mean.** The layouts are confirmed (above), but most
   fields are named only by their type. Done when each rule's fields are matched to the editor's
   choices, one choice changed at a time, and any value the merge should bound is bounded.
-  Left for a future milestone (Robert, 25 November 2026): the merge already refuses a
-  rule at another version, cut short or with bytes past its fields, and bounding the
-  values is order legality, which stays open on purpose.
+  Left for a future milestone (Robert, 25 November 2026), and taken up in v1.0.
+
+  **Matched from the code** (2 December 2026). Each rule class's vtable holds its sentence
+  builder (slot 3), its link-click handler (4), writer (5) and validator (6); the reader is a
+  separate factory. The sentence names each choice as a clickable link, the click handler
+  shows which field each link edits and the menu values it writes, and the validator says
+  which link is wrong ("CL3|..." is link 3). The choice tables were read from the client
+  (`0x819B0C`, `0x819B28`, `0x819B04`, `0x7863A8`). Every captured rule in `ar1` and `ar2`
+  reads as the choices made in the editor. Fields in writer order; a design id of 0 is "any
+  ship-design", and -1 is a number not yet entered.
+
+  | Rule | Editor's sentence | Fields |
+  |---|---|---|
+  | `ASAD` | Assign ships of [design] produced on [planets] to this Admiral | design; own planets; 1 = all of my planets, 0 = the list |
+  | `ASFL` | Add ships of [design] to [existing fleet / a new fleet named] [fleet or name] if at same location | design; fleet; new fleet's name; 1 = new fleet, 0 = existing. The rule sets 0 and the fleet once it has made it |
+  | `ATPL` | Attack [planets] | hostile planets |
+  | `ATSH` | Attack [ships] | hostile ships or fleets; a copy of their ids, kept to follow a target into a fleet |
+  | `DFPL` | Defend [planets] | own planets |
+  | `FSHP` | Don't follow ships to hostile planet | none |
+  | `ICSH` | Intercept [single hostile ships only / any hostile ship or fleet / single hostile ships of class] within [n units] | range; mode 0, 1 or 2; class 0 Shuttle to 5 Battleship, used in mode 2 |
+  | `LSSL` | Make sure speed of Lead-Ship is reduced to that of the slowest ship within lead ship-cluster | none |
+  | `MASH` | [Fully / Sufficiently] man ships of [design] in orbit of [planets] with Stationed Military, if rank level is [at least / at most] [rank] | design; own planets; rank; 0 at least, 1 at most; 1 all of my planets, 0 the list; 0 Fully, 1 Sufficiently |
+  | `RECQ` | Re-conquer planets of your 'attack planets' list, if they were lost | none |
+  | `RLYP` | Set rally point [place] | point x, y, z and its reference planet's x, y, z, as floats (the angles and distance are worked out again from them); one planet or sun; 1 = the point, 0 = the planet or sun |
+  | `RTCN` | Retreat [individual ships / entire lead-ship-cluster] to [place / nearest friendly planet with a shipyard] when [condition] is lower than [value] | one planet, sun, ship or fleet; 1 = nearest shipyard; 0 individual ships, 1 the cluster; condition 1 to 8 (`0x7863A8`); a percentage for 4, a number for 5 to 8 |
+  | `RZPT` | Set rally point [place], and wait until [n] ships / [n%] of the assigned ships reached this rally point | as `RLYP`; 1 a number of ships, 2 a percentage; n |
+  | `SCRG` | Scout all solar-systems within [n units] of [place] | as `RLYP`; range |
+  | `SCSP` | Scout [suns] | suns |
+  | `SPTS` | Make sure one Transport Ship is sent to a [target / source / destination] - then, [hold position / begin to double up] | 0 to 2; 1 = double up |
+  | `STLS` | Set [ship or fleet] as lead-ship, and make all other ships follow it | the lead; its id again; its last known x, y, z as floats, which `WLSL` uses to pick the next |
+  | `STPF` | Transport to [choice] first | 1 to 6: lowest population-count, lowest stationed-military count, lowest population percentage, closest not at its population limit, closest, lowest military to population ratio |
+  | `TMMR` | Only transport Stationed Military with a rank of [at least / at most] [rank] | rank; 0 at least, 1 at most |
+  | `TMSC` | Do not transport to planets with a Stationed Military count [above / below] [n] | n; 0 above, 1 below |
+  | `TRSM` | Transport Stationed Military from [planets] to [planets] | own source planets; destination planets |
+  | `TSCQ` | When conquering transfer [n] Stationed Military to the planet | n |
+  | `WLSL` | When lead-ship is lost, automatically [pick closest ship to last known position] as new lead-ship | 0, the one choice |
+  | `WUFL` | Wait until Transport Ship is fully manned | none |
+
+  **Bounded** (2 December 2026). The editor's OK runs every rule's validator and saves
+  nothing while one fails (`0x5A4B40`, `0x4937A2`), so the merge refuses what it would refuse
+  (`rule_value_refusal`, `rule_needs_refusal`):
+  - a list the rule needs is empty, or `TRSM` names a planet as both source and destination;
+  - a rank outside 0 to 9, a percentage outside 0 to 100, a range or count not entered;
+  - a point in space never picked;
+  - `RTCN` with no condition, or one the menu does not offer individual ships (only 4 and 8);
+  - any value a menu cannot write (an unknown choice, class or switch);
+  - a ticked optional rule without its main rule (`RECQ` without `ATPL`; `LSSL`, `WLSL` and a
+    cluster `RTCN` without `STLS`; `SPTS`, `STPF`, `TMMR`, `TMSC` and `WUFL` without `TRSM`).
+  Whose planets and ships a rule names, and `STPF`'s choices 1, 3 and 4 being offered only
+  in galaxies numbered below 150, depend on the game's state, and the engine judges them.
+  Every admiral in the saves on disk passes (13 distinct, in 22,049 readable saves, holding
+  all 24 rules; no player has made one yet), and `test_admirals_diplomacy_merge.py` covers each
+  refusal.
 
 **Measured in one Single Player session on 27 and 28 October 2026
 (`server/tests/fixtures/diplomacy`):** diplomacy on `control_fork_played.dat` written with
@@ -3823,6 +3900,16 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   it (the launcher, the website or the client), and that a player sees only what their own civ
   saw on each turn. Done when a player in the sandbox opens its history and steps through it.
 
+- [ ] **A newcomer cannot have war declared on them for 50 turns.** A player who joins a
+  galaxy in progress is protected only by placement, as far from the other empires as the map
+  allows (Robert, 6 December 2026). The client already has a build-up protection: with the
+  `GSET` `sandbox` option on, its declare-war validator (`0x004BDE50`) refuses war on a civ for
+  300 turns from its join turn (`0x52AC40`, `0x0076F378`), but only in its UI, and the option
+  turns on other Sandbox rules too (planet caps, the term warning). Decide whether the referee
+  enforces 50 turns on its own, refusing a war declared through the merge with a note, and how a
+  player learns a civ is protected. Done when a war declared on a civ seated fewer than 50 turns
+  ago is refused in a local test, and the newcomer and the attacker are both told.
+
 - [ ] **Players can play from a phone.** The mobile screens are designed and approved in the
   Claude Design canvas "CS Mobile Interface" (https://claude.ai/artifact/Kg5qZ1kk8v2ZQajjynfxwL),
   built from a player's Google Doc of map ideas
@@ -3879,7 +3966,7 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   The operator page counts against the same voters (`test_end_vote.py`). Live since the
   referee was restaged on 28 November 2026 (9ae0157), whose tick calls `end_vote.check`.
 
-- [ ] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
+- [x] **The bots answer treaties.** BadGuy and the bot civs answer no treaty or message
   (Singleplayer UI Checklist, section K). A fair trade is hard to judge, so a bot refuses any
   treaty that trades credits, resources, planets or technology, and accepts an alliance or
   shared line of sight (Robert, 26 November 2026). The bot answers through the client's own
@@ -3900,8 +3987,8 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   sharing and line of sight between allies accepted and merged Binding, a metal trade and an
   alliance paying credits declined. Section K's note and rows K7 to K9 say what BadGuy answers.
   Live since the referee was restaged from v0.9.0 on 2 December 2026 (c9a1341), which no longer
-  holds the bots' answers back. Left: one proposal of each from a human, in Single Player and to
-  a bot civ on the sandbox.
+  holds the bots' answers back. Seen working from a human's proposals (Robert, 2 December
+  2026).
 
 - [x] **A coat of arms cannot be changed after the empire is named.** A known issue in the
   v0.7.2 to v0.8.2 release notes. Done when a player can pick new arms in a galaxy where their
@@ -3915,7 +4002,7 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   a different problem, a galaxy offering arms uploaded in another galaxy (`4434561`). The v0.9
   release notes leave it out of Known issues.
 
-- [ ] **Coats of arms have an approval process, not only a tool** (Robert, 28 November 2026).
+- [x] **Coats of arms have an approval process, not only a tool** (Robert, 28 November 2026).
   `arms_tool.py` approves and refuses uploads, but nothing tells the operator one is waiting:
   on 28 November four uploads were pending, the oldest since 9 November (ids 2 to 5), while
   their owners saw them and nobody else did. Decide, and then build: how the operator hears of
@@ -3924,3 +4011,22 @@ with `set_blob_player.py` to answer. Every capture's `waronly` bytes read `01 00
   the player is told while it is pending, once approved, and when refused, with the reason.
   Done when an upload reaches the operator without them looking, the guidelines say what is
   accepted, and a player learns the outcome.
+  **Decided** (Robert, 2 December 2026): a daily summary, not a notice per upload; an image
+  follows the rules for names, and may not show a real person's photo or likeness or anyone's
+  personal information; no decision time is promised; the player is told nothing more than
+  they see now (their own upload while it waits, every approved one, never a refused one). So
+  the last clause of the done-when is dropped.
+  **Built** (2 December 2026): the referee worker calls `arms_notice.ArmsSummary` once a pass.
+  At most once an hour it reads the pending uploads, and when any wait and no summary went out
+  in the last day it writes one WARNING entry to the project's `arms` log naming each by id,
+  galaxy and empire as `arms_tool.py list` does (`6 galaxy-one/tmog66`) with its upload date, and records the time in `<prefix>_arms_meta/summary`; a send that
+  fails is tried at the next look (`test_arms_notice.py`). `end_vote.write_warning` writes both
+  logs. The Community Guidelines page says what a coat of arms may not show, and that each is
+  checked by hand before other players see it. The Cloud Monitoring policy "Coats of arms wait
+  for approval" emails the Operator email channel on the `arms` log (2 December 2026), with the
+  summary in its `waiting` label. The email is a reminder (Robert, 2 December 2026): the
+  operator pastes the uploads to approve into Claude Code, which shows each image with
+  `arms_tool.py show` and approves them with `arms_tool.py approve`;
+  `cs-referee` already writes logs for the end vote. A test entry was written to the log the
+  same day. Done (Robert, 3 December 2026); it goes live with the v1.0 release's site deploy
+  and referee restage.

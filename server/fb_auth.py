@@ -67,7 +67,7 @@ GOOGLE_CLIENT_ID = ("520820100135-tu8j8tlke98jruudr2n7st0nb2c0028h"
                     ".apps.googleusercontent.com")
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-GOOGLE_SCOPES = "openid email profile"
+GOOGLE_SCOPES = "openid email"   # no profile: the game never uses the Google name or photo
 GOOGLE_WAIT = 300.0     # seconds the browser has to come back
 
 # signInWithIdp refusals meaning the Google login belongs to an account
@@ -81,10 +81,15 @@ REFRESH_MARGIN = 300.0   # seconds before the one-hour ID token expiry to renew 
 
 TIMEOUT = 15.0
 
-# The project's password policy, checked here before anything is sent.
+# The most read of one answer from the login services; a token answer is a
+# few kilobytes. A longer one is a ValueError, a failed call.
+MAX_ANSWER_BYTES = 1024 * 1024
+
+# The project's password policy, checked here before anything is sent. Length
+# only: any character counts, and no mix of kinds is asked for.
 PASSWORD_MIN = 8
-PASSWORD_RULES = (f"At least {PASSWORD_MIN} characters, with an upper case letter, "
-                  "a lower case letter and a digit.")
+PASSWORD_RULES = f"At least {PASSWORD_MIN} characters."
+COMMON_PASSWORD = "That password is one of the most common. Choose another."
 
 # Identity Toolkit errors meaning the refresh token is dead and a new identity
 # is needed. Any other error is a failure of this attempt only.
@@ -127,6 +132,14 @@ class AuthError(Exception):
         super().__init__(text or SAID.get(code) or f"Login failed ({code}).")
 
 
+def read_capped(response) -> bytes:
+    """A response's body, refused past `MAX_ANSWER_BYTES`."""
+    body = response.read(MAX_ANSWER_BYTES + 1)
+    if len(body) > MAX_ANSWER_BYTES:
+        raise ValueError("the login service's answer was too long")
+    return body
+
+
 def post_json(url: str, payload: dict, timeout: float = TIMEOUT) -> dict:
     """One JSON POST, raising on anything that is not a 2xx. The default
     transport, which a test replaces."""
@@ -134,7 +147,7 @@ def post_json(url: str, payload: dict, timeout: float = TIMEOUT) -> dict:
     req = urllib.request.Request(url, data=body, method="POST")
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        return json.loads(read_capped(r).decode("utf-8"))
 
 
 def error_code(exc) -> str:
@@ -144,7 +157,8 @@ def error_code(exc) -> str:
     if read is None:
         return ""
     try:
-        return str(json.loads(read()).get("error", {}).get("message", ""))
+        return str(json.loads(read(MAX_ANSWER_BYTES)).get("error", {})
+                   .get("message", ""))
     except (ValueError, OSError):
         return ""
 
@@ -174,23 +188,26 @@ def check_credentials(email: str, password: str, new: bool = False):
         missing = password_missing(password)
         if missing:
             raise AuthError("WEAK_PASSWORD", "Your password needs " + missing + ".")
+        if password_common(password):
+            raise AuthError("WEAK_PASSWORD", COMMON_PASSWORD)
     return email, password
+
+
+def password_common(password: str) -> bool:
+    """Whether `password` is a common one, or only a word about this game
+    with digits or symbols around it. Case is ignored."""
+    import common_passwords
+    low = password.lower()
+    letters = "".join(c for c in low if c.isalpha())
+    return low in common_passwords.COMMON or \
+        letters in common_passwords.GAME_WORDS
 
 
 def password_missing(password: str) -> str:
     """What `password` lacks under PASSWORD_RULES, as a phrase, or ''."""
-    lacks = []
     if len(password) < PASSWORD_MIN:
-        lacks.append(f"at least {PASSWORD_MIN} characters")
-    if not any(c.isupper() for c in password):
-        lacks.append("an upper case letter")
-    if not any(c.islower() for c in password):
-        lacks.append("a lower case letter")
-    if not any(c.isdigit() for c in password):
-        lacks.append("a digit")
-    if len(lacks) > 1:
-        return ", ".join(lacks[:-1]) + " and " + lacks[-1]
-    return "".join(lacks)
+        return f"at least {PASSWORD_MIN} characters"
+    return ""
 
 
 def post_form(url: str, fields: dict, timeout: float = TIMEOUT) -> dict:
@@ -199,7 +216,7 @@ def post_form(url: str, fields: dict, timeout: float = TIMEOUT) -> dict:
     req = urllib.request.Request(url, data=body, method="POST")
     req.add_header("Content-Type", "application/x-www-form-urlencoded")
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        return json.loads(read_capped(r).decode("utf-8"))
 
 
 # What the browser tab shows once Google sends the player back.

@@ -34,7 +34,8 @@ sys.path.insert(0, os.path.join(HERE, "dev_tools"))
 
 import save_parser as sp
 import set_blob_player
-from turn_store import TurnStore, open_store, outage_of, turn_of
+from turn_store import (MAX_ERROR_BYTES, TurnStore, open_store, outage_of,
+                        turn_of)
 
 HOLD_SECONDS = 86400          # a day; long enough that no boundary arrives
 PLAYER_BUILD = "player"       # see game_cycle.resolve_exe for why
@@ -230,9 +231,9 @@ def collect(name="player", save_dir=None, log=print, announce=True) -> str:
     return path
 
 
-def close():
+def close(force=False):
     import game_cycle as gc
-    gc.close_client()
+    return gc.close_client(force=force)
 
 
 def report_refusals(store: TurnStore, civ: str, turn: int, log=print,
@@ -342,7 +343,7 @@ def failure_text(exc) -> str:
     if isinstance(code, int) and callable(read):
         try:
             import json
-            body = json.loads(read() or b"{}")
+            body = json.loads(read(MAX_ERROR_BYTES) or b"{}")
             said = body.get("error") if isinstance(body, dict) else None
         except Exception:                                   # noqa: BLE001
             said = None
@@ -453,6 +454,7 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
         return got
 
     played = 0
+    auto_retried = None             # the turn already retried after a failed serve
     while not halted():
         def current_or_wait():
             """(turn, deadline), retrying while the store cannot be read.
@@ -508,13 +510,23 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
             # A failed serve costs this turn only; the loop must keep going.
             log(f"[{civ}] turn {turn}: COULD NOT SERVE, {exc}")
             emit("serve_failed", turn=turn, civ=civ, error=str(exc))
+            # The client that failed to load is this loop's own, so it is
+            # stopped by force, and a refusal is logged rather than hidden.
             try:
-                close()
-            except BaseException:                           # noqa: BLE001
-                pass
+                if close(force=True) is False:
+                    log(f"[{civ}] turn {turn}: the client did not close")
+            except BaseException as shut:                   # noqa: BLE001
+                log(f"[{civ}] turn {turn}: could not close the client, {shut}")
             # A request made before the failure is not a request to retry.
             if reopen is not None:
                 reopen.clear()
+            # A launch that hangs is often a one-off after a long idle, so the
+            # turn is tried once more before waiting for the player.
+            if auto_retried != turn:
+                auto_retried = turn
+                log(f"[{civ}] turn {turn}: trying the game once more")
+                emit("reopening", turn=turn, civ=civ)
+                continue
             # Wait for the next turn, or for the player to ask for this one
             # again (the launcher's Play).
             retry = False

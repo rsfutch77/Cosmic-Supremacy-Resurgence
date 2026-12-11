@@ -75,6 +75,13 @@ def when(ts) -> str:
         return '?'
 
 
+def printable(text: str) -> str:
+    """`text` with control characters other than newline and tab shown as
+    `\\xNN`, so an uploaded log cannot drive the operator's terminal."""
+    return ''.join(c if c in '\n\t' or not (ord(c) < 32 or 127 <= ord(c) < 160)
+                   else f'\\x{ord(c):02x}' for c in text)
+
+
 def summary_line(log_id: str, rec: dict) -> str:
     """One line about one log, for `list`."""
     uid = str(rec.get('uid') or '')
@@ -85,9 +92,10 @@ def summary_line(log_id: str, rec: dict) -> str:
         where += f' turn {rec["turn"]}'
     size = rec.get('bytes')
     size = f'{size:,} bytes' if isinstance(size, int) else '? bytes'
-    return (f'{log_id}  {when(rec.get("received_at"))}  code {uid[:8] or "?"}'
-            f'  {rec.get("why") or "?"}  v{rec.get("build") or "?"}  {where}'
-            f'  {size}')
+    return printable(
+        f'{log_id}  {when(rec.get("received_at"))}  code {uid[:8] or "?"}'
+        f'  {rec.get("why") or "?"}  v{rec.get("build") or "?"}  {where}'
+        f'  {size}').replace('\n', '\\n')
 
 
 def list_logs(fs, prefix: str, limit: int = 20, code: str = None) -> list:
@@ -173,6 +181,7 @@ def main(argv=None, out=None) -> int:
                       file=out)
             else:
                 print(summary_line(args.id, rec), file=out)
+                text = printable(text)
                 print(text, file=out, end='' if text.endswith('\n') else '\n')
             return 0
         logs, counts = prune(fs, prefix, args.days, args.dry_run)

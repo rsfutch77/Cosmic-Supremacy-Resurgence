@@ -16,7 +16,11 @@ touched, which is the quickest way to notice a patch that has silently stopped
 matching after the archive is re-staged.
 """
 
+import html as _html
+import json
+import os
 import re
+import urllib.parse
 
 GITHUB = "https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence"
 GITHUB_ISSUES = GITHUB + "/issues"
@@ -402,6 +406,8 @@ GALAXIES_PANEL = (
 _GALAXIES_RE = re.compile(r"<div\s+class=['\"]section galaxies['\"]\s*>", re.I)
 _SECTION_CONTENT_RE = re.compile(
     r"<div\s+class=['\"]section_content['\"]\s*>", re.I)
+# The panel's title; it lists only the galaxies running now.
+_GALAXIES_HEADER_RE = re.compile(r"(>\s*)Galaxies(\s*<)")
 
 
 def replace_galaxy_list(html):
@@ -412,7 +418,8 @@ def replace_galaxy_list(html):
     that either 404 or show a snapshot of a game from 2023. Each page was
     captured on a different day, so the counts disagree with each other as well
     as with reality. `galaxies.js` fills the panel with the open galaxies'
-    titles and turns, and the coming-soon note stays until it does.
+    titles and turns, and the coming-soon note stays until it does. The
+    header reads "Active Galaxies".
 
     Only the panel's content is replaced. The header and footer divs carry the
     panel's background art, so the box keeps its place in the column.
@@ -427,8 +434,11 @@ def replace_galaxy_list(html):
     for tag in _DIV_TAG_RE.finditer(html, content.end()):
         depth += -1 if tag.group(0).startswith("</") else 1
         if depth == 0:
-            return (html[:content.end()] + "\n\t    " + GALAXIES_PANEL
-                    + "\n\t" + html[tag.start():])
+            header = _GALAXIES_HEADER_RE.sub(
+                r"\1Active Galaxies\2", html[m.end():content.start()])
+            return (html[:m.end()] + header
+                    + html[content.start():content.end()] + "\n\t    "
+                    + GALAXIES_PANEL + "\n\t" + html[tag.start():])
     # Unbalanced markup: leave the page alone rather than truncate it.
     return html
 
@@ -478,7 +488,8 @@ PREVIEW_DESCRIPTION = (
     "<p id='preview-description' class='visually-hidden'>Game preview, a silent two-minute "
     "tour of the game: the galaxy map with its suns and planets, the empire rankings, a "
     "planet's production list and statistics, a fleet moving between systems, the ship "
-    "design screen, a planet in orbit, a battle report, and the research tree.</p>")
+    "design screen, a planet in orbit, a battle report, and the research tree.</p>"
+    "<p class='preview-length' aria-hidden='true'>2:00, silent</p>")
 
 
 def describe_preview(html):
@@ -496,13 +507,18 @@ def declare_language(html):
     return _HTML_TAG_RE.sub(lambda m: f'<html lang="en"{m.group(1)}>', html, count=1)
 
 
-# A video that starts by itself needs a way to pause it (WCAG 2.2.2): the
-# Game Preview loops for two minutes. Muted, so browsers allow the autoplay.
-_AUTOPLAY_RE = re.compile(r"<video\b(?![^>]*\bcontrols)([^>]*\bautoplay\b[^>]*?)\s*>", re.I)
+# The Game Preview plays only when the visitor starts it (Opquast 124), from
+# a still of its first scene, and loads nothing until then. Its controls
+# pause it (WCAG 2.2.2).
+PREVIEW_POSTER = "/images/preview_poster.jpg"
+_AUTOPLAY_RE = re.compile(r"<video\b([^>]*\bautoplay\b[^>]*?)\s*>", re.I)
+_PLAY_ATTR_RE = re.compile(r"\s+(autoplay|controls|muted)\b", re.I)
 
 
-def pausable_video(html):
-    return _AUTOPLAY_RE.sub(lambda m: f"<video{m.group(1)} controls muted>", html)
+def video_on_request(html):
+    return _AUTOPLAY_RE.sub(
+        lambda m: f"<video{_PLAY_ATTR_RE.sub('', m.group(1))} controls muted "
+                  f"preload='none' poster='{PREVIEW_POSTER}'>", html)
 
 
 # Each page's main column is its main landmark (WCAG 1.3.1): the archive and
@@ -550,6 +566,44 @@ def describe_images(html):
     return _NO_ALT_IMG_RE.sub(alt, html)
 
 
+# The wiki gave each picture its file name, or nothing, as alt text.
+# `image_alts.json` holds the text each one should have, by its media name
+# (Opquast 116, 118).
+IMAGE_ALTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "image_alts.json")
+with open(IMAGE_ALTS, encoding="utf-8") as _fh:
+    _WIKI_ALTS = json.load(_fh)
+_FILE_ALT_IMG_RE = re.compile(
+    r"<img\b[^>]*\balt=(['\"])([^'\"<>]*\.(?:png|jpe?g|gif|bmp))?\1[^>]*>", re.I)
+_ALT_ATTR_RE = re.compile(r"\balt=(['\"])[^'\"]*\1")
+_TITLE_ATTR_RE = re.compile(r"\s+title=(['\"])[^'\"]*\.(?:png|jpe?g|gif|bmp)\1", re.I)
+_MEDIA_PATH_RE = re.compile(r"/wiki/_media/(.+?)(?:@[^.]*)?((?:\.\w+)+)$")
+# The wiki's own rendering of a picture; an empty alt elsewhere is decoration.
+_WIKI_RENDERED_RE = re.compile(r"/wiki/_media/[^'\"]*@|/wiki/lib/exe/fetch\.php")
+
+
+def media_name(src):
+    """The wiki's name for a picture: `guides/frig.jpg`, or the address it came from."""
+    src = _html.unescape(src)
+    m = _MEDIA_PATH_RE.search(src.split("?")[0])
+    if m:
+        return m.group(1) + m.group(2)
+    return urllib.parse.parse_qs(urllib.parse.urlparse(src).query).get("media", [src])[0]
+
+
+def name_wiki_images(html):
+    def named(m):
+        tag = m.group(0)
+        src = _SRC_RE.search(tag)
+        if not src or (not m.group(2) and not _WIKI_RENDERED_RE.search(src.group(1))):
+            return tag
+        text = _WIKI_ALTS.get(media_name(src.group(1)))
+        if text is None:
+            return tag
+        text = _html.escape(text)
+        return _TITLE_ATTR_RE.sub("", _ALT_ATTR_RE.sub(lambda _a: f'alt="{text}"', tag, count=1))
+    return _FILE_ALT_IMG_RE.sub(named, html)
+
+
 # A link whose only content is a picture takes its name from the picture's
 # text (WCAG 2.4.4, 4.1.2). The wiki gives its pictures an empty alt, and most
 # of them link to the picture at full size.
@@ -559,7 +613,20 @@ _LINK_TEXT_FOR = [
     (re.compile(r"/button5-start\.png"), "Get started"),
     (re.compile(r"/button5-download\.png"), "Download"),
     (re.compile(r"/button5-screenshots\.png"), "Screenshots"),
-]
+] + [(re.compile(r"/images/News%d\.png" % n), "Full size: " + text) for n, text in enumerate([
+    "An orange planet beside a grey nebula, a small moon above",
+    "A bright sun with its planets' orbits",
+    "A rust-coloured planet over a small solar system",
+    "A glaring white sun behind two green planets",
+    "A purple and yellow planet, a small nebula behind it",
+    "A grey planet below a blue-white sun and its orbits",
+    "A ringed purple planet with a green ringed moon",
+    "A pink nebula among stars",
+    "A blue and green planet with continents and seas",
+    "A blazing sun with a brown planet in front of it",
+    "A pale green planet under a hazy nebula",
+    "A pale planet in close-up beside a grey nebula",
+], 1)]
 _PICTURE_HREF_RE = re.compile(r"/_detail/|/_media/|\.(png|jpe?g|gif|svg)\b", re.I)
 
 
@@ -602,17 +669,38 @@ def drop_empty_toc_links(html):
     return _EMPTY_TOC_LINK_RE.sub("", html)
 
 
-# The wiki's Italian pages are in Italian (WCAG 3.1.1). DokuWiki names a page's
-# namespace first in its keywords; its index and backlink pages, not indexed,
-# keep the English interface.
+# The wiki's Italian pages sit in the English site: the menu, notice and
+# sidebar stay English and the wiki text is marked Italian (WCAG 3.1.2,
+# Opquast 132). In that text, the English contents heading and links to
+# English pages say so (Opquast 131). DokuWiki names a page's namespace first
+# in its keywords; its index and backlink pages, not indexed, are all English.
 _ITALIAN_RE = re.compile(r'<meta name="keywords" content="it,')
 _NOINDEX_RE = re.compile(r'<meta name="robots" content="noindex', re.I)
+_WIKI_TEXT_RE = re.compile(r'(<div class="page")(>.*?)(<div class="meta">)', re.S)
+_OUT_LINK_RE = re.compile(r'<a\b(?![^>]*\bhreflang=)([^>]*\bhref="(?!#|/wiki/it/|/wiki/_detail/|/wiki/_media/)[^"]*"[^>]*)>([^<]*)', re.I)
+_URL_TEXT_RE = re.compile(r"^\s*(https?://\S*)?\s*$")
+
+
+def _english_link(m):
+    lang = "" if _URL_TEXT_RE.match(m.group(2)) else ' lang="en"'
+    return f'<a{m.group(1)} hreflang="en"{lang}>{m.group(2)}'
 
 
 def mark_italian(html):
-    if not _ITALIAN_RE.search(html) or _NOINDEX_RE.search(html):
+    if not _ITALIAN_RE.search(html) or _NOINDEX_RE.search(html) or ' lang="it"' in html:
         return html
-    return html.replace('xml:lang="en" lang="en"', 'xml:lang="it" lang="it"', 1)
+    def text(m):
+        body = m.group(2).replace('<div class="tocheader', '<div lang="en" class="tocheader', 1)
+        return f'{m.group(1)} lang="it" xml:lang="it"{_OUT_LINK_RE.sub(_english_link, body)}{m.group(3)}'
+    return _WIKI_TEXT_RE.sub(text, html, count=1)
+
+
+# A link into the Italian wiki says its page is Italian (Opquast 131).
+_ITALIAN_LINK_RE = re.compile(r'<a\b(?![^>]*\bhreflang=)([^>]*\bhref="/wiki/it/[^"]*")', re.I)
+
+
+def mark_italian_links(html):
+    return _ITALIAN_LINK_RE.sub(r'<a\1 hreflang="it"', html)
 
 
 # A final-score table's first row holds its column headings (WCAG 1.3.1). The
@@ -675,12 +763,160 @@ def plain_back_to_top(html):
 # copy its width needs (overrides/wiki/_media/manual/karei-s-art-*.jpg).
 _ART = '/wiki/_media/manual/karei-s-art'
 _FRONT_ART = f'<img src="{_ART}.jpg" alt="" border="0" width="640" height="480"'
+# The archived first news page shows the full-size file, shrunk by the browser.
+_FRONT_ART_SHRUNK = f'<img src="{_ART}.jpg" alt="" border="0" class="resizeImage"'
 FRONT_ART = (f'<img src="{_ART}-640.jpg" srcset="{_ART}-640.jpg 640w, {_ART}-960.jpg 960w, '
              f'{_ART}-1280.jpg 1280w" sizes="(max-width: 989px) 100vw, 640px" alt="" border="0" '
              f'width="640" height="480"')
 
 
+# A wiki page whose author wrapped DokuWiki heading markup in a colour span
+# shows the equals signs as text (Opquast 14). They become the bold label
+# the author meant.
+_RAW_HEADING_RE = re.compile(r"(?<![=\w])(={4,6})[ \t]*([^=<>\n]{1,80}?)[ \t]*\1(?![=\w])")
+
+
+def render_raw_headings(html):
+    return _RAW_HEADING_RE.sub(r"<strong>\2</strong>", html)
+
+
+# The manual's contents page links the glossary, which the revival added
+# (Opquast 7).
+_MANUAL_WELCOME = "<p>\nWelcome to the Manual of Cosmic Supremacy.\n</p>"
+GLOSSARY_LINK = ("<p>\nNew to a term? The <a href=\"/wiki/manual/glossary.html\" "
+                 "class=\"wikilink1\" title=\"manual:glossary\">Glossary</a> explains "
+                 "the game's terms and abbreviations.\n</p>")
+
+
+def link_glossary(html):
+    if GLOSSARY_LINK in html:
+        return html
+    return html.replace(_MANUAL_WELCOME, _MANUAL_WELCOME + "\n\n" + GLOSSARY_LINK, 1)
+
+
+# The banner at the top of every page leads home (Opquast 155).
+_EMPTY_HEADER = "<div id='page_header'></div>"
+HOME_LINK = ("<div id='page_header'><a class='home-link' href='/'>"
+             "Cosmic Supremacy home page</a></div>")
+
+
+def link_banner_home(html):
+    return html.replace(_EMPTY_HEADER, HOME_LINK)
+
+
+# The menu tab and page tab for where the visitor is say so to screen readers
+# (Opquast 157); the archive's styles already show them.
+_ACTIVE_TAB_RE = re.compile(r"""(<li\b[^>]*\bid=['"]active['"][^>]*>\s*<a\b)(?![^>]*aria-current)""", re.I)
+
+
+def mark_current_tab(html):
+    return _ACTIVE_TAB_RE.sub(r'\1 aria-current="true"', html)
+
+
+# The page tabs mark their current tab with a class, so the menu's
+# id='active' is the page's only one (Opquast 236).
+_TAB_LIST_RE = re.compile(r"<ul id='tab'>.*?</ul>", re.S)
+_TAB_ACTIVE_RE = re.compile(r"class='([^']*)' id='active'")
+
+
+def unique_active_ids(html):
+    def tabs(m):
+        return _TAB_ACTIVE_RE.sub(lambda n: "class='%s'" % (n.group(1) + " current").strip(), m.group(0))
+    return _TAB_LIST_RE.sub(tabs, html)
+
+
+# The archive's pages are stored as UTF-8 but declared ISO-8859-15 (Opquast 233).
+_LATIN_CHARSET_RE = re.compile(r"charset=iso-8859-15", re.I)
+
+
+def declare_utf8(html):
+    return _LATIN_CHARSET_RE.sub("charset=utf-8", html)
+
+
+# Archive news dates are day first, 05.04.2015 (Opquast 231).
+_NEWS_DATE_RE = re.compile(r"(<span class='newsdate'>Posted on )(\d\d)\.(\d\d)\.(\d{4})(</span>)")
+
+
+def machine_news_dates(html):
+    return _NEWS_DATE_RE.sub(r"\1<time datetime='\4-\3-\2'>\2.\3.\4</time>\5", html)
+
+
+# A wiki table with column headings is named after the heading above it; one
+# with a single heading or none is a box of links (Opquast 242, 243).
+_WIKI_TABLE_RE = re.compile(r'<table class="inline">(.*?)</table>', re.S)
+_HEADING_RE = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.S)
+
+
+def label_wiki_tables(html):
+    def label(m):
+        body = m.group(1)
+        if body.count("<th") < 2:
+            return '<table class="inline" role="presentation">%s</table>' % body
+        heads = list(_HEADING_RE.finditer(html, 0, m.start()))
+        if not heads:
+            return m.group(0)
+        name = " ".join(re.sub(r"<[^>]+>", "", heads[-1].group(2)).split())
+        return '<table class="inline"><caption class="visually-hidden">%s</caption>%s</table>' % (name, body)
+    return _WIKI_TABLE_RE.sub(label, html)
+
+
+# Pictures players hosted elsewhere load over https (Opquast 200); the ones
+# their hosts no longer serve say so (checked 5 December 2026).
+LOST_OUTSIDE_IMAGES = {
+    "i922.photobucket.com/albums/ad67/raf7/Macadamia_zpsgt9o1vyp.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/PlainVanillaTG_zpscb686a16.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/Water_Element_Symbol_zpsoyqbvqqz.png",
+    "i922.photobucket.com/albums/ad67/raf7/Zebra1_zpsvknsymmd.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/aprilfoolsday_zpsf77d97ee.jpg",
+    "i922.photobucket.com/albums/ad67/raf7/lucky_charm_pik_zpsb0lnfgdb.jpg",
+    "store.isons.com/content/220634/product_images/Nuts/Carpathian_English_Walnut.jpg",
+    "www.natlong.com/1ss.jpg",
+    "www.natlong.com/yah.jpg",
+}
+LOST_IMAGE_NOTE = ('<span style="display:inline-block;padding:4px 8px;margin:10px;'
+                   'border:1px dashed #888;color:#ccc;font:11px Verdana,sans-serif;">'
+                   'picture no longer online</span>')
+_HTTP_IMG_RE = re.compile(r"""<img\b[^>]*?\ssrc=(["'])http://([^"']+)\1[^>]*>""", re.I)
+
+
+def secure_outside_images(html):
+    def fix(m):
+        if m.group(2) in LOST_OUTSIDE_IMAGES:
+            return LOST_IMAGE_NOTE
+        return m.group(0).replace("http://" + m.group(2), "https://" + m.group(2), 1)
+    return _HTTP_IMG_RE.sub(fix, html)
+
+
+# The archive's feed link lost its host; the feed is on this site.
+def local_feed_link(html):
+    return html.replace("href='http:///rssfeed.php", "href='/rssfeed.php")
+
+
+# The menu's capitals come from the stylesheet (Opquast 192), so screen readers
+# read words, not letters.
+MENU_WORDS = {"THE GAME": "The game", "DOWNLOAD": "Download", "SCREENSHOTS": "Screenshots",
+              "COMMUNITY": "Community", "SUPPORT": "Support", "WIKI / MANUAL": "Wiki / manual",
+              "FACEBOOK": "Facebook"}
+_MENU_LIST_RE = re.compile(r"<ul id=['\"]menu['\"].*?</ul>", re.S)
+_MENU_LABEL_RE = re.compile(r"(>)(%s)(</a>)" % "|".join(re.escape(k) for k in MENU_WORDS))
+
+
+def menu_case(html):
+    return _MENU_LIST_RE.sub(lambda m: _MENU_LABEL_RE.sub(
+        lambda n: n.group(1) + MENU_WORDS[n.group(2)] + n.group(3), m.group(0)), html)
+
+
+# Links open in the same window (Opquast 146); the browser's own controls
+# open a new one when the visitor wants it.
+_NEW_WINDOW_RE = re.compile(r"""\s+target\s*=\s*(["']?)_blank\1""", re.I)
+
+
+def same_window(html):
+    return _NEW_WINDOW_RE.sub("", html)
+
+
 def size_front_art(html):
+    html = html.replace(_FRONT_ART_SHRUNK, FRONT_ART + ' class="resizeImage"')
     return html.replace(_FRONT_ART, FRONT_ART)
 
 
@@ -703,20 +939,34 @@ PATCHES = [
     ("remove the wiki's engine buttons", remove_wiki_buttons),
     ("play the Game Preview without Flash", replace_flash_preview),
     ("declare the page's language", declare_language),
-    ("let an autoplaying video be paused", pausable_video),
+    ("start the Game Preview only on request", video_on_request),
     ("describe the silent trailer", describe_preview),
     ("mark the main column as the main landmark", mark_main),
     ("give every image a text alternative", describe_images),
+    ("say what each wiki picture shows", name_wiki_images),
     ("name every link that is only a picture", name_image_links),
     ("show the animated banner still", still_banner),
     ("drop the wiki's empty contents links", drop_empty_toc_links),
-    ("mark the wiki's Italian pages as Italian", mark_italian),
+    ("mark the wiki's Italian text as Italian", mark_italian),
+    ("say a link leads to an Italian page", mark_italian_links),
     ("give the score tables column headings", label_score_tables),
     ("mark the galaxy history grid as layout", mark_galaxy_grid),
     ("replace the wiki's back-to-top button with a link", plain_back_to_top),
     ("serve the front page's art at the size drawn", size_front_art),
     ("fit the page to the screen", fit_the_screen),
     ("link the accessibility stylesheet", link_access_css),
+    ("render wiki headings left as text", render_raw_headings),
+    ("link the glossary from the manual", link_glossary),
+    ("open links in the same window", same_window),
+    ("link the banner home", link_banner_home),
+    ("tell screen readers the current tab", mark_current_tab),
+    ("type the menu in words, capitalised by the stylesheet", menu_case),
+    ("load outside pictures over https", secure_outside_images),
+    ("point the feed link at this site", local_feed_link),
+    ("mark the current page tab with a class", unique_active_ids),
+    ("declare the archive pages UTF-8", declare_utf8),
+    ("give archive news dates a machine-readable form", machine_news_dates),
+    ("name the wiki's data tables and mark its link boxes as layout", label_wiki_tables),
 ]
 
 

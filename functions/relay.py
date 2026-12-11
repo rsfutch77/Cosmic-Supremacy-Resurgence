@@ -72,9 +72,11 @@ reclaim leaves the uid's entry in place, so a write from it is refused as
 reclaimed. A read never takes a seat.
 """
 import base64
+import contextvars
 import datetime
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.parse
@@ -106,6 +108,10 @@ MAX_JOIN_BYTES = int(os.environ.get('CS_RELAY_MAX_JOIN_BYTES', '4096'))
 
 # The longest `DOSC` payload: a count, every target and the type.
 MAX_SCAN_BYTES = 8 + 4 * turn_store.MAX_SCAN_TARGETS
+
+# Scans one civ may have waiting for the referee. The launcher waits for each
+# answer before it sends another, so a player has one waiting at a time.
+SCANS_WAITING_PER_CIV = int(os.environ.get('CS_RELAY_SCANS_WAITING', '3'))
 
 # Longest build string a join request may carry; read by the minimum-build gate.
 MAX_BUILD_CHARS = 64
@@ -175,9 +181,10 @@ def _now() -> float:
 class Refused(Exception):
     """A refusal with a status code, so every one of them reads the same."""
 
-    def __init__(self, code, why):
+    def __init__(self, code, why, detail=''):
         super().__init__(why)
         self.code = code
+        self.detail = detail        # logged, never sent to the caller
 
 
 def project() -> str:
@@ -205,22 +212,27 @@ def _jwt_claims(token: str) -> dict:
         raise Refused(401, 'not an ID token')
 
 
-def verify(token: str) -> str:
+def verify(token: str, revoked: bool = False) -> str:
     """The uid this token belongs to, or a refusal."""
-    return verify_claims(token)['uid']
+    return verify_claims(token, revoked)['uid']
 
 
-def verify_claims(token: str) -> dict:
+def verify_claims(token: str, revoked: bool = False) -> dict:
     """This token's claims, with `uid` set, or a refusal.
 
     Against the Auth emulator (`FIREBASE_AUTH_EMULATOR_HOST` set) tokens are
-    unsigned, so the claims are checked here. Anywhere else `firebase_admin`
-    verifies the signature, and if it is not installed the request is refused.
+    unsigned, so the claims are checked here, and only for a `demo-` project.
+    Anywhere else `firebase_admin` verifies the signature, and if it is not
+    installed the request is refused. With `revoked`, a token of a disabled
+    sign-in or one whose tokens were revoked is refused too, at the cost of
+    one Auth lookup.
     """
     if not token:
         raise Refused(401, 'this galaxy needs a signed-in caller')
     name = project()
     if os.environ.get('FIREBASE_AUTH_EMULATOR_HOST'):
+        if not name.startswith('demo-'):
+            raise Refused(500, 'unsigned tokens are read only for a demo- project')
         claims = _jwt_claims(token)
         if claims.get('aud') != name:
             raise Refused(401, 'this token was minted for another project')
@@ -231,6 +243,7 @@ def verify_claims(token: str) -> dict:
         uid = claims.get('user_id') or claims.get('sub')
         if not uid:
             raise Refused(401, 'this token names no user')
+        _CALLER.set(str(uid)[:8])
         return dict(claims, uid=uid)
     try:
         import firebase_admin
@@ -244,9 +257,12 @@ def verify_claims(token: str) -> dict:
         except ValueError:
             _APP = firebase_admin.initialize_app(options={'projectId': name})
     try:
-        return auth.verify_id_token(token, app=_APP)
+        claims = auth.verify_id_token(token, app=_APP, check_revoked=revoked)
     except Exception as exc:                                    # noqa: BLE001
-        raise Refused(401, f'this token was refused: {type(exc).__name__}')
+        raise Refused(401, 'this token was refused',
+                      detail=type(exc).__name__)
+    _CALLER.set(str(claims.get('uid') or '')[:8])
+    return claims
 
 
 def provider_of(claims: dict) -> str:
@@ -296,6 +312,20 @@ def bearer(headers: dict) -> str:
                 return value[7:].strip()
             raise Refused(401, 'only a bearer token is accepted here')
     return ''
+
+
+# The longest galaxy id the relay looks up. `galaxy_tool.py` names galaxies
+# in a few words.
+GALAXY_ID_MAX = 64
+
+
+def galaxy_id_ok(galaxy: str) -> bool:
+    """Whether `galaxy` could be an id `galaxy_tool.py start` accepts, and
+    so a Firestore document name."""
+    return (0 < len(galaxy) <= GALAXY_ID_MAX
+            and not galaxy.startswith(('.', '_'))
+            and not any(c in galaxy for c in '/\\')
+            and galaxy.isprintable())
 
 
 def store_for(galaxy: str):
@@ -425,6 +455,9 @@ def galaxy_doc(store) -> dict:
     snap = store.doc.get()
     if not snap.exists:
         _HELD.pop(store.galaxy, None)
+        # Only galaxies that exist stay cached, so made-up names do not pile up.
+        if store.galaxy != CATALOG:
+            _STORES.pop(store.galaxy, None)
         raise Refused(404, f'no galaxy {store.galaxy} in {store.project}')
     doc = snap.to_dict() or {}
     window = hold_for(doc)
@@ -621,13 +654,16 @@ def signed_url(store, name: str, method: str, content_type: str = None,
         **signing_identity(store))
 
 
+NOSNIFF = {'X-Content-Type-Options': 'nosniff'}
+
+
 def _json(obj, code=200):
-    return code, {'Content-Type': 'application/json'}, \
+    return code, dict(NOSNIFF, **{'Content-Type': 'application/json'}), \
         json.dumps(obj).encode('utf-8')
 
 
 def _text(body: bytes, code=200, ctype='application/octet-stream'):
-    return code, {'Content-Type': ctype}, body
+    return code, dict(NOSNIFF, **{'Content-Type': ctype}), body
 
 
 def _redirect(url: str):
@@ -636,7 +672,8 @@ def _redirect(url: str):
     `HttpTurnStore` drops the Authorization header when following it, since
     Cloud Storage refuses a bearer token alongside a signed URL.
     """
-    return 302, {'Location': url, 'Cache-Control': 'no-store'}, b''
+    return 302, dict(NOSNIFF, **{'Location': url,
+                                 'Cache-Control': 'no-store'}), b''
 
 
 def _turn_number(text: str) -> int:
@@ -680,6 +717,10 @@ def _may_submit(store, doc, uid, turn, civ):
                            f'not turn {turn}')
 
 
+SCANS_WAITING = ('this empire already has scans waiting for the referee; '
+                 'try again once they are answered')
+
+
 def _ask_scan(store, doc, uid, turn, civ, body):
     """File a scan the client sent. Checked as a submission is, since a scan
     is played on the same turn by the same seat."""
@@ -690,6 +731,9 @@ def _ask_scan(store, doc, uid, turn, civ, body):
         kind, targets = turn_store.parse_scan_request(body)
     except ValueError as exc:
         raise Refused(400, str(exc))
+    waiting = sum(1 for r in store.scans_waiting() if r.get('civ') == civ)
+    if waiting >= SCANS_WAITING_PER_CIV:
+        raise Refused(429, SCANS_WAITING)
     return _json({'id': store.ask_scan(civ, turn, kind, targets)})
 
 
@@ -707,7 +751,8 @@ def _upload_ticket(turn, civ):
 
     The shape `turn_server.upload_ticket` answers with: `url` relative to the
     launcher's base, `method`, `encoding`, `headers`, `commit` (None, since the
-    POST stores the body in one call) and `max_bytes`. A ticket authorises
+    POST stores the body in one call; the relay has no commit route) and
+    `max_bytes`. A ticket authorises
     nothing; the POST makes every check afresh. `b64` is the smaller form a
     launcher can send.
     """
@@ -716,7 +761,7 @@ def _upload_ticket(turn, civ):
         'url': f'/submission/{turn}/{quoted}',
         'method': 'POST',
         'encoding': 'b64',
-        'headers': {'Content-Type': 'text/plain'},
+        'headers': {'Content-Type': 'text/plain; charset=us-ascii'},
         'commit': None,
         'max_bytes': MAX_BYTES,
     })
@@ -782,7 +827,7 @@ def _serve_submission(store, doc, turn, civ, headers):
         out = {'ETag': etag, 'Cache-Control': 'no-cache'}
         if tag and etag in asked:
             return 304, out, b''
-        out['Content-Type'] = 'text/plain'
+        out['Content-Type'] = 'text/plain; charset=us-ascii'
         return 200, out, base64.b64encode(bytes(rec['data']))
     if store.before_documents(turn, doc):
         name = store.submission_object(civ, turn)
@@ -791,49 +836,19 @@ def _serve_submission(store, doc, turn, civ, headers):
     raise Refused(404, f'{civ} has not submitted for {turn}')
 
 
-def _commit_submission(store, doc, uid, turn, civ, extra=None):
-    """Bring in an upload made to a Cloud Storage ticket.
-
-    The object is read once, checked as `_take_submission` checks a body,
-    stored as a document, and deleted either way. The current ticket carries no
-    commit, so only older tickets arrive here.
-    """
-    _may_submit(store, doc, uid, turn, civ)
-    blob = store.bucket.blob(store.submission_object(civ, turn))
-    # A range read, so an oversized object is never downloaded whole.
-    from google.api_core import exceptions
-    try:
-        data = blob.download_as_bytes(start=0, end=MAX_BYTES)
-    except exceptions.NotFound:
-        if store.submission_record(civ, turn) is not None:
-            return _json({'turn': turn, 'civ': civ})
-        raise Refused(404, f'{civ} has uploaded nothing for turn {turn}')
-    try:
-        decoded = _submission_body(data, turn)
-        tag = store.write_submission(civ, turn, decoded, doc=doc, extra=extra)
-    except (Refused, turn_store.SubmissionTooLarge) as exc:
-        # The upload replaced any earlier object, so without a document the
-        # civ now has nothing stored for this turn.
-        blob.delete()
-        if store.submission_record(civ, turn) is None:
-            store.forget_submitted(civ, turn)
-        forget_doc(store)
-        if isinstance(exc, Refused):
-            raise
-        raise Refused(413, str(exc))
-    blob.delete()
-    forget_doc(store)
-    turn_analytics.turn_submitted(uid, turn)
-    return _json({'turn': turn, 'civ': civ, 'bytes': len(decoded),
-                  'tag': tag})
-
-
 def _header(headers: dict, name: str):
     """One request header, whatever its case."""
     for key, value in (headers or {}).items():
         if key.lower() == name:
             return value
     return None
+
+
+# A join from a launcher older than the galaxy's `min_build`. The launcher
+# checks this first (`launcher.version_problem`); this is for any other caller.
+OLD_BUILD = ('this galaxy needs build {minimum} or newer, and this launcher is '
+             'build {build}; the current release is at '
+             'https://cosmicresurgence.com/download_client.php.html')
 
 
 def _lodge_join(store, doc, uid, body):
@@ -876,6 +891,10 @@ def _lodge_join(store, doc, uid, body):
         raise Refused(409, f'{store.galaxy} already has a seat called {name}')
 
     build = req.get('build')
+    if turn_store.build_below_minimum(build, doc):
+        raise Refused(426, OLD_BUILD.format(
+            minimum=doc.get(turn_store.MIN_BUILD_KEY),
+            build=str(build or 'unknown')[:MAX_BUILD_CHARS]))
     clean = {'name': name,
              'uid': uid,
              'build': str(build)[:MAX_BUILD_CHARS] if build else None,
@@ -942,6 +961,13 @@ LOG_BODY_MAX = 512 * 1024
 LOG_PER_UID_PER_DAY = int(os.environ.get('CS_RELAY_LOG_PER_UID', '5'))
 LOG_PER_DAY = int(os.environ.get('CS_RELAY_LOG_PER_DAY', '100'))
 
+# The part of the day's total guests may use, so scripted guest sign-ups
+# cannot leave accounts without one.
+LOG_GUESTS_PER_DAY = int(os.environ.get('CS_RELAY_LOG_GUESTS_PER_DAY', '20'))
+LOG_GUESTS_FULL = ('guest sign-ins have sent as many logs today as can be '
+                   'kept; log in to an account to send one, or try again '
+                   'tomorrow')
+
 # A log and a day's counts carry `expire_at`, which the Firestore TTL policies
 # in `deploy.py` delete by. Each upload also deletes up to LOG_PRUNE_BATCH logs
 # older than LOG_KEEP_DAYS.
@@ -1002,7 +1028,7 @@ def log_day(when: float) -> str:
         when, datetime.timezone.utc).strftime('%Y-%m-%d')
 
 
-def _take_log(uid: str, body: bytes):
+def _take_log(uid: str, body: bytes, guest: bool = False):
     """Store a launcher's redacted log, inside the per-sign-in and daily caps.
 
     The count and the log are written in one transaction. The text is
@@ -1041,13 +1067,17 @@ def _take_log(uid: str, body: bytes):
         counts = quota.get(transaction=tx).to_dict() or {}
         mine = int((counts.get('uids') or {}).get(uid) or 0)
         total = int(counts.get('total') or 0)
+        guests = int(counts.get('guests') or 0)
         if mine >= LOG_PER_UID_PER_DAY:
             raise Refused(429, f'this sign-in has sent {mine} logs today, '
                                f'which is the most one may send in a day')
         if total >= LOG_PER_DAY:
             raise Refused(429, 'the operator has had as many logs today as '
                                'can be kept; try again tomorrow')
+        if guest and guests >= LOG_GUESTS_PER_DAY:
+            raise Refused(429, LOG_GUESTS_FULL)
         tx.set(quota, {'total': total + 1, 'uids': {uid: mine + 1},
+                       'guests': guests + (1 if guest else 0),
                        'expire_at': stamp + datetime.timedelta(
                            days=LOG_QUOTA_KEEP_DAYS)},
                merge=True)
@@ -1215,6 +1245,10 @@ def _arms_png(body: bytes) -> tuple:
     if not (0 < width <= ARMS_SIDE_MAX and 0 < height <= ARMS_SIDE_MAX):
         raise Refused(400, f'a coat of arms may be {ARMS_SIDE_MAX} pixels '
                            f'each way and this one is {width} by {height}')
+    try:
+        png = turn_store.clean_png(png, ARMS_SIDE_MAX)
+    except ValueError:
+        raise Refused(400, 'a coat of arms is a PNG image')
     return png, width, height
 
 
@@ -1344,15 +1378,17 @@ def _route(method: str, path: str, headers: dict, body: bytes):
         raise Refused(404, 'the health check is a GET here')
     if parts[0] == LOG_ROUTE:
         # About no galaxy, and signed in like every other route.
-        uid = verify(bearer(headers))
+        claims = verify_claims(bearer(headers), revoked=True)
         if method == 'POST' and len(parts) == 1:
-            return _take_log(uid, body)
+            return _take_log(claims['uid'], body,
+                             guest=provider_of(claims) == GUEST)
         raise Refused(403, 'a log is sent here and read by the operator, and '
                            'this door serves none back')
     if parts[0] == GUEST_ROUTE:
         # About every galaxy, and never refused by `guests: refuse`.
         if method == 'POST' and len(parts) == 1:
-            return _move_guest(verify_claims(bearer(headers)), body)
+            return _move_guest(verify_claims(bearer(headers), revoked=True),
+                               body)
         raise Refused(404, 'a guest\'s seats are moved with a POST here')
     if parts[0] == ME_ROUTE:
         # About every galaxy, answered only about the caller.
@@ -1360,7 +1396,12 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             return _json({'galaxies': _my_seats(verify_claims(bearer(headers)))})
         raise Refused(404, f'no route for {method} {path}')
     galaxy, parts = parts[0], parts[1:]
-    claims = verify_claims(bearer(headers))
+    if not galaxy_id_ok(galaxy):
+        raise Refused(404, f'no galaxy {galaxy[:GALAXY_ID_MAX]}')
+    # A write checks that the sign-in is still open; a read takes the token
+    # as signed, so a closed account may read for up to an hour.
+    claims = verify_claims(bearer(headers),
+                           revoked=method not in ('GET', 'HEAD'))
     uid = claims['uid']
     store = store_for(galaxy)
 
@@ -1450,11 +1491,14 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             if seat_of(doc, uid) is None:
                 raise Refused(404, f'no submission of yours for {turn}')
             seat_or_refuse(store, doc, uid, civ)
+            if turn_store.before_seat(doc, civ, turn):
+                raise Refused(404, f'no submission of yours for {turn}')
             return _serve_submission(store, doc, turn, civ, headers)
         if len(parts) == 2 and parts[0] == 'archive':
             # A seatless caller has no record, as for notes.
             civ = seat_of(doc, uid)
-            if civ is None:
+            if civ is None or turn_store.before_seat(
+                    doc, civ, _turn_number(parts[1])):
                 raise Refused(404, f'no archive for you on turn {parts[1]}')
             record = store.archive_record(_turn_number(parts[1]))
             if record is None:
@@ -1466,6 +1510,8 @@ def _route(method: str, path: str, headers: dict, body: bytes):
             if seat_of(doc, uid) is None:
                 raise Refused(404, f'no note for you on turn {turn}')
             seat_or_refuse(store, doc, uid, civ)
+            if turn_store.before_seat(doc, civ, turn):
+                raise Refused(404, f'no note for you on turn {turn}')
             lines = store.note(civ, turn)
             if not lines:
                 raise Refused(404, f'no note for {civ} on turn {turn}')
@@ -1495,8 +1541,7 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                                'caller only about its own request')
 
     if method == 'POST':
-        if parts == ['join'] or parts[:1] in (['submission'], ['scan']) \
-                or parts[:2] == ['commit', 'submission']:
+        if parts == ['join'] or parts[:1] in (['submission'], ['scan']):
             verified_or_refuse(claims)
         if parts == ['join']:
             return _lodge_join(store, doc, uid, body)
@@ -1519,9 +1564,6 @@ def _route(method: str, path: str, headers: dict, body: bytes):
                                'turn boundary, and it does not come through '
                                'here')
         extra = provider_fields(doc, uid, claims)
-        if len(parts) == 4 and parts[:2] == ['commit', 'submission']:
-            return _commit_submission(store, doc, uid,
-                                      _turn_number(parts[2]), parts[3], extra)
         if len(parts) == 3 and parts[0] == 'submission':
             return _take_submission(store, doc, uid, _turn_number(parts[1]),
                                     parts[2], body, extra)
@@ -1537,9 +1579,38 @@ def handle(method: str, path: str, headers: dict = None, body: bytes = b''):
     Framework free: `main.py` adapts a Cloud Functions request to this, and
     the relay's tests call it directly.
     """
+    _CALLER.set('')
     try:
-        return _route(method, path, headers or {}, body or b'')
+        answer = _route(method, path, headers or {}, body or b'')
     except Refused as exc:
+        if exc.code not in QUIET:
+            _log('refused', status=exc.code, method=method, path=path,
+                 caller=_CALLER.get(), reason=str(exc),
+                 **({'detail': exc.detail} if exc.detail else {}))
         return _json({'error': str(exc)}, exc.code)
     except Exception as exc:                                    # noqa: BLE001
-        return _json({'error': f'{type(exc).__name__}: {exc}'}, 500)
+        ref = secrets.token_hex(4)
+        _log('failed', status=500, method=method, path=path,
+             caller=_CALLER.get(), ref=ref,
+             reason=f'{type(exc).__name__}: {exc}')
+        return _json({'error': UNEXPECTED.format(ref=ref)}, 500)
+    if method not in ('GET', 'HEAD'):
+        _log('accepted', severity='INFO', status=answer[0], method=method,
+             path=path, caller=_CALLER.get())
+    return answer
+
+
+# The player code of the caller a request's token named, for its log line.
+_CALLER = contextvars.ContextVar('caller', default='')
+
+# Refusals not logged: a 404 is how the launcher learns a turn is not out yet.
+QUIET = (404,)
+
+
+UNEXPECTED = 'the relay hit an unexpected error (ref {ref})'
+
+
+def _log(event: str, severity: str = 'WARNING', **fields):
+    """One structured line for Cloud Logging. Carries no token or body."""
+    print(json.dumps(dict(fields, severity=severity, message=event)),
+          file=sys.stderr, flush=True)

@@ -380,8 +380,10 @@ def test_no_room(blob):
     check('the civ count is unchanged', civ_count(after), civ_count(before))
     note = store.note('Ada', TURN)
     check('the player is told, through the note path', bool(note))
-    check('and told it was about room',
-          any('room' in line for line in note))
+    check('and told there is no free planet',
+          any('no free planet' in line for line in note))
+    check('with no advice meant for whoever runs the galaxy',
+          any('--margin' in line or 'furthest' in line for line in note), False)
     check('the request is consumed rather than retried every turn',
           joins.pending(store, log=lambda *a: None), [])
     check('the answer says refused',
@@ -605,6 +607,9 @@ def test_reclaimed_player_rejoining(blob):
           holdings(after)['DemoPlayer'][0], holdings(before)['DemoPlayer'][0])
 
     check('the seat is back on the roster', 'BadGuy' in store.civs())
+    check('the welcome note names no sign-in (M15)',
+          any('uid-bad' in line for line in store.note('BadGuy', new_turn)),
+          False)
     check('and the old reclaim record no longer answers for it',
           store.reclaimed('BadGuy'), None)
 
@@ -617,6 +622,17 @@ def test_reclaimed_player_rejoining(blob):
                                       {'turn': 9, 'missed': 12})
     check('while a seat that was reclaimed and not rejoined still says so',
           bool(problem) and 'took the seat' in problem)
+
+    # Somebody else taking the name reads nothing of the earlier holder's.
+    state = store.state()
+    check('the name\'s new holder is refused the turns before its seat',
+          turn_store.before_seat(state, 'BadGuy', new_turn - 1),
+          f'BadGuy was seated at turn {new_turn}')
+    check('and reads its own from the turn it was seated',
+          turn_store.before_seat(state, 'BadGuy', new_turn), '')
+    check('the reclaim note says the way back',
+          any('keep the same name' in line
+              for line in abandonment.reclaim_note('BadGuy', 48, 9)))
 
 
 def test_closed_galaxy(blob):

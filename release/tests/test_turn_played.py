@@ -129,6 +129,84 @@ app._on_mp_played("sandbox", None)
 check("a submission without a turn changes nothing",
       (app.games_extra, app.drawn, app.listed), ({"submitted": {}}, 0, 0))
 
+print("\n5. the row follows the turn the game is playing (M8)")
+import galaxy_directory                                         # noqa: E402
+G = galaxy_directory.Galaxy
+old = G("sandbox", "Sandbox", "open", 13, 1000.0, 3, True, "x")
+other = G("other", "Other", "open", 13, 1000.0, 3, True, "y")
+app = bare(rows=[old, other], submitted={"sandbox": True, "other": True})
+app._on_mp_serving("sandbox", 14, 5000.0)
+check("the followed row moves to the new turn and its deadline",
+      (app.games_rows[0].turn, app.games_rows[0].deadline), (14, 5000.0))
+check("and reads not played yet", app.games_extra["submitted"],
+      {"sandbox": False, "other": True})
+check("another galaxy's row is left alone", app.games_rows[1], other)
+check("the list is drawn and asked for again", (app.drawn, app.listed),
+      (1, 1))
+app._on_mp_serving("sandbox", 14, 5000.0)
+check("the same turn again changes nothing", (app.drawn, app.listed), (1, 1))
+app._on_mp_serving("sandbox", 12, 5000.0)
+check("and an older one never sets the row back", app.games_rows[0].turn, 14)
+
+app = bare(page="home", rows=[old], submitted={})
+app._on_mp_serving("sandbox", 14, None)
+check("off the page the row still moves, keeping its deadline",
+      (app.games_rows[0].turn, app.games_rows[0].deadline, app.drawn,
+       app.listed), (14, 1000.0, 0, 0))
+
+app = bare(rows=[], submitted={})
+app.mp_turn, app.mp_deadline = 14, 5000.0
+app.games_busy, app.games_again = True, False
+app.data_dir = "."
+L.record_join_answers = lambda *a: None
+L.record_reclaims = lambda *a: None
+app._on_games([old], {"submitted": {"sandbox": True}}, None)
+check("a listing still on the old turn is brought to the game's",
+      (app.games_rows[0].turn, app.games_extra["submitted"]), (14, {}))
+newer = old._replace(turn=15)
+app._on_games([newer], {"submitted": {"sandbox": False}}, None)
+check("and one ahead of it is taken as listed",
+      (app.games_rows[0].turn, app.games_extra["submitted"]),
+      (15, {"sandbox": False}))
+app.mp_playing = None
+app._on_games([old], {}, None)
+check("with no game followed, the listing is taken whole",
+      app.games_rows[0].turn, 13)
+
+print("\n6. a galaxy that now needs a newer build stops the loop (M12)")
+
+
+class State:
+    def __init__(self, state=None, fails=False):
+        self.got, self.fails = state, fails
+
+    def state(self):
+        if self.fails:
+            raise OSError("offline")
+        return self.got
+
+
+L.build_id = lambda: "0.9.1"
+app = bare()
+app.stopped = 0
+app._stop_loop = lambda: setattr(app, "stopped", app.stopped + 1)
+raised = State({"turn": 14, L.MIN_BUILD_KEY: "1.0.0"})
+check("a minimum above this build stops the loop", app._mp_check_build(raised),
+      True)
+check("once", app.stopped, 1)
+tag, store, problem, minimum = app.msgs.get_nowait()
+check("and tells the window which galaxy and minimum",
+      (tag, store is raised, minimum), ("__mp_too_old__", True, "1.0.0"))
+check("in the words Join and Play already use", problem,
+      L.version_problem("0.9.1", raised.got))
+check("a galaxy this build plays is left alone",
+      app._mp_check_build(State({"turn": 14, L.MIN_BUILD_KEY: "0.9.0"})),
+      False)
+check("a state that cannot be read changes nothing",
+      app._mp_check_build(State(fails=True)), False)
+check("and nothing more was stopped or said", (app.stopped, app.msgs.empty()),
+      (1, True))
+
 print()
 print("turn played checks failed: " + ", ".join(fails) if fails
       else "turn played checks passed")

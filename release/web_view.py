@@ -216,7 +216,8 @@ class WebView:
         self.window.events.restored += self._on_restored
         # Named, so a missing runtime fails here.
         webview.start(self._controller, (make_app,), gui="edgechromium",
-                      http_server=True, debug="--debug" in sys.argv)
+                      http_server=True,
+                      debug=L.dev_switches() and "--debug" in sys.argv)
 
     def _controller(self, make_app) -> None:
         self._page_ready.wait()

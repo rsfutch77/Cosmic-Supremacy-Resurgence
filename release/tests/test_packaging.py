@@ -323,6 +323,27 @@ check("and names the holders when the archive step is refused",
       catch_at > 0 and "Get-FileHolders" in build_text[catch_at:catch_at + 600],
       True)
 
+# A service-account key is a JSON file holding both of these. The launcher
+# needs none; the Google sign-in client file it carries is not one.
+KEY_MARKS = (b'"private' + b'_key"', b'"service' + b'_account"')
+data_files = [v for v, _var in build_flags("--add-data") if v]
+data_files += [os.path.join(RELEASE, "google_client.json")]
+shipped = [p.split(";")[0] for p in data_files]
+for path in [p for p in shipped if os.path.isfile(p)]:
+    with open(path, "rb") as f:
+        body = f.read()
+    check(f"{os.path.basename(path)} is no service-account key",
+          all(m not in body for m in KEY_MARKS), True)
+staged = []
+for root, _dirs, files in os.walk(os.path.join(REPO, "dist")):
+    for name in files:
+        if name.lower().endswith((".json", ".txt", ".cfg", ".ini")):
+            path = os.path.join(root, name)
+            with open(path, "rb") as f:
+                if all(m in f.read() for m in KEY_MARKS):
+                    staged.append(os.path.relpath(path, REPO))
+check("no built or staged file is a service-account key", staged, [])
+
 print()
 if fails:
     print("FAILED: " + ", ".join(fails))
