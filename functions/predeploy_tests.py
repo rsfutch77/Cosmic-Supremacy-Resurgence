@@ -23,6 +23,7 @@ SUITES = (
     'test_penalty_tool', 'test_message_blocks', 'test_galaxy_directory',
     'test_galaxy_close', 'test_galaxy_tool', 'test_public_listing',
     'test_end_vote', 'test_data_request', 'test_log_upload', 'test_replay',
+    'test_relay_roles',
 )
 EMULATOR_VARS = ('FIRESTORE_EMULATOR_HOST', 'STORAGE_EMULATOR_HOST',
                  'FIREBASE_AUTH_EMULATOR_HOST')

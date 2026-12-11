@@ -16,6 +16,8 @@ serves every galaxy in the project.
 
     roles/datastore.user                    the galaxy documents
     roles/serviceusage.serviceUsageConsumer the store bills this project
+    roles/firebaseauth.viewer               reads a user, so a write from a
+                                            revoked sign-in is refused
     roles/storage.objectAdmin               on the galaxy bucket only
     roles/storage.legacyBucketReader        on the galaxy bucket only, for
                                             `firebase_store.default_bucket`

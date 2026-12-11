@@ -10,6 +10,10 @@ and refuses to deploy if a suite fails (Operations Checklist FB-GBPF-1).
 `--skip-tests` is for a relay already down, when a fix cannot wait for the
 suites; say so in the incident review.
 
+Every deploy, `--skip-tests` included, also reads the project's IAM policy and
+refuses if `cs-relay` lacks a project role in `RELAY_ROLES`. The emulators
+enforce no IAM, so a missing role passes every suite and fails only live.
+
     firebase deploy --only functions:relay --project cs-resurgence
 
 `cs-resurgence` also serves the live website from `site/`. A `firebase deploy`
@@ -49,8 +53,16 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+PROJECT = 'cs-resurgence'
 COMMAND = ['firebase', 'deploy', '--only', 'functions:relay',
-           '--project', 'cs-resurgence']
+           '--project', PROJECT]
+RELAY_ACCOUNT = 'serviceAccount:cs-relay@cs-resurgence.iam.gserviceaccount.com'
+# Project-level roles only; the bucket and self roles in main.py are not read.
+RELAY_ROLES = (
+    'roles/datastore.user',
+    'roles/serviceusage.serviceUsageConsumer',
+    'roles/firebaseauth.viewer',     # reads a user to refuse a revoked sign-in
+)
 
 
 def refuse_unless_scoped(command) -> None:
@@ -63,6 +75,39 @@ def refuse_unless_scoped(command) -> None:
         if word == '--only' and not command[i + 1].startswith('functions'):
             raise SystemExit(f'refused: --only {command[i + 1]} is not '
                              f'functions')
+
+
+def missing_roles(policy: dict, member: str = RELAY_ACCOUNT,
+                  needed=RELAY_ROLES) -> list:
+    """The roles in `needed` that `member` holds unconditionally nowhere."""
+    held = {b.get('role') for b in policy.get('bindings', [])
+            if member in b.get('members', []) and not b.get('condition')}
+    return [r for r in needed if r not in held]
+
+
+def read_policy(project: str = PROJECT) -> dict:
+    """The project's IAM policy, read with gcloud."""
+    import json
+    import shutil
+    exe = shutil.which('gcloud')
+    if exe is None:
+        raise SystemExit('refused: gcloud is not on PATH, so the relay\'s '
+                         'roles cannot be checked')
+    got = subprocess.run([exe, 'projects', 'get-iam-policy', project,
+                          '--format=json'], capture_output=True, text=True)
+    if got.returncode != 0:
+        raise SystemExit(f'refused: the IAM policy could not be read '
+                         f'({got.stderr.strip()[:200]})')
+    return json.loads(got.stdout)
+
+
+def refuse_unless_roles(policy: dict) -> None:
+    """A relay whose account lacks a role it needs is not deployed."""
+    missing = missing_roles(policy)
+    if missing:
+        raise SystemExit(f'refused: cs-relay lacks {", ".join(missing)}, so '
+                         f'the live relay would refuse requests the emulators '
+                         f'accept')
 
 
 def run_suites() -> int:
@@ -91,6 +136,8 @@ def main():
             raise SystemExit('refused: this firebase.json has a hosting key')
         print('  no hosting key, so this config cannot deploy the website')
         return 0
+    refuse_unless_roles(read_policy())
+    print(f'  cs-relay holds {", ".join(RELAY_ROLES)}')
     if a.skip_tests:
         print('  the emulator suites are skipped')
     elif run_suites() != 0:
