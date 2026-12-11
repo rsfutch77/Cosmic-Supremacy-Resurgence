@@ -68,11 +68,7 @@ with the reference and what you were doing.
 
 The Tutorial, the Demo and Single Player run entirely on your own PC. Single
 Player is played against the Resurgence AI, a rules-based opponent written for
-this project.
-
-Multiplayer is in beta on one sandbox galaxy. Fleets, production queues,
-governors, admirals, diplomacy and the market all go through. Messages between
-players do not yet.
+this project. Multiplayer is also back to operating as the original game did with a new server.
 
 ## Help bring it back
 
