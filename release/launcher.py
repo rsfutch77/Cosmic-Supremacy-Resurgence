@@ -570,15 +570,15 @@ def running_clients(exe_names) -> "list[str]":
 
 
 AI_EXE = "CosmicSupremacyAI.exe"
+AI_DIR = "CosmicSupremacyAI"      # under game\, beside its own libraries
 
 
 def find_ai() -> "list[str] | None":
     """How to start the opponent, or None if it is not installed.
     """
-    for root in (os.path.join(app_dir(), "game"), app_dir()):
-        cand = os.path.join(root, AI_EXE)
-        if os.path.exists(cand):
-            return [cand]
+    cand = os.path.join(app_dir(), "game", AI_DIR, AI_EXE)
+    if os.path.exists(cand):
+        return [cand]
     if not getattr(sys, "frozen", False):
         script = os.path.join(_repo_root(), "client", "dev_tools",
                               "ai_player", "ai.py")
