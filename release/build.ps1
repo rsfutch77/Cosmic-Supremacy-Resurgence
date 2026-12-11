@@ -701,8 +701,12 @@ Write-Ok "bootstrapper $((Get-Item $WebView2Setup).VersionInfo.FileVersion), sig
 
 Write-Step "Preparing $StageName"
 
-$live = Get-Process CosmicSupremacyLauncher -ErrorAction SilentlyContinue
-if ($live) {
+# Only a launcher run from dist\ or build\ holds files this build overwrites;
+# an installed copy elsewhere is left alone.
+$live = @(Get-Process CosmicSupremacyLauncher -ErrorAction SilentlyContinue |
+          Where-Object { $_.Path -and ($_.Path.StartsWith("$DistRoot\", 'OrdinalIgnoreCase') -or
+                                       $_.Path.StartsWith("$BuildDir\", 'OrdinalIgnoreCase')) })
+if ($live.Count -gt 0) {
     throw ("a launcher is still running (pid " + (($live | ForEach-Object { $_.Id }) -join ', ') +
            ") and holds the files this build must overwrite - close it and re-run")
 }
