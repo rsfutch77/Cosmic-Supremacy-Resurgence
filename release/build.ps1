@@ -994,7 +994,8 @@ if ($Signing -and -not $SkipGameExecutables) {
 if ($Signing -and -not $SkipGameExecutables) {
     Write-Step "Checking every executable is signed like the launcher"
     $want = (Get-AuthenticodeSignature -LiteralPath $BuiltExe).SignerCertificate.Subject
-    $wrong = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Include *.exe, *.dll |
+    $wrong = @(Get-ChildItem -LiteralPath $Stage -Recurse -File |
+        Where-Object { $_.Extension -in @(".exe", ".dll") } |
         Where-Object {
             $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName
             $sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -ne $want
