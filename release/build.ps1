@@ -701,8 +701,12 @@ Write-Ok "bootstrapper $((Get-Item $WebView2Setup).VersionInfo.FileVersion), sig
 
 Write-Step "Preparing $StageName"
 
-$live = Get-Process CosmicSupremacyLauncher -ErrorAction SilentlyContinue
-if ($live) {
+# Only a launcher run from dist\ or build\ holds files this build overwrites;
+# an installed copy elsewhere is left alone.
+$live = @(Get-Process CosmicSupremacyLauncher -ErrorAction SilentlyContinue |
+          Where-Object { $_.Path -and ($_.Path.StartsWith("$DistRoot\", 'OrdinalIgnoreCase') -or
+                                       $_.Path.StartsWith("$BuildDir\", 'OrdinalIgnoreCase')) })
+if ($live.Count -gt 0) {
     throw ("a launcher is still running (pid " + (($live | ForEach-Object { $_.Id }) -join ', ') +
            ") and holds the files this build must overwrite - close it and re-run")
 }
@@ -832,15 +836,13 @@ if ($wantsAI) {
     if (-not (Test-Path $AiEntry)) { throw "AI entry point not found: $AiEntry" }
     
     $aiArgs = @(
-        # A folder, not one file: a one-file exe unpacks itself to TEMP and
-        # leaves that copy behind when the launcher stops it.
-        '--noconfirm', '--onedir',
+        '--noconfirm', '--onefile',
         '--name', 'CosmicSupremacyAI',
         '--paths', $AiDir,
         '--paths', $ToolsDir,
         '--hidden-import', 'ejbo_viewer',
-        # Into game\CosmicSupremacyAI\, so the launcher is the only
-        # executable at the folder root. find_ai() looks here.
+        # Into game\, so the launcher is the only executable at the folder
+        # root. find_ai() looks here.
         '--distpath', $GameDir,
         '--workpath', (Join-Path $BuildDir 'work-ai'),
         '--specpath', $BuildDir
@@ -851,11 +853,9 @@ if ($wantsAI) {
     & $VenvPy -m PyInstaller @aiArgs
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed for the AI' }
 
-    $AiOut   = Join-Path $GameDir 'CosmicSupremacyAI'
-    $BuiltAI = Join-Path $AiOut 'CosmicSupremacyAI.exe'
+    $BuiltAI = Join-Path $GameDir 'CosmicSupremacyAI.exe'
     if (-not (Test-Path $BuiltAI)) { throw "PyInstaller reported success but $BuiltAI is missing" }
-    $aiSize = (Get-ChildItem $AiOut -Recurse -File | Measure-Object Length -Sum).Sum
-    Write-Ok "game\CosmicSupremacyAI\  ($([math]::Round($aiSize / 1MB, 1)) MB)"
+    Write-Ok "game\CosmicSupremacyAI.exe  ($([math]::Round((Get-Item $BuiltAI).Length / 1MB, 1)) MB)"
     Invoke-ReleaseSigning -Config $Signing -Path $BuiltAI
 
     foreach ($m in @($modes | Where-Object { $_.ai })) {
@@ -985,6 +985,26 @@ if ($Signing -and -not $SkipGameExecutables) {
                   Where-Object { Test-Path -LiteralPath $_ })
     if ($gameSign.Count -eq 0) { throw 'no game executable in the release folder to sign' }
     Invoke-ReleaseSigning -Config $Signing -Path $gameSign
+}
+
+# ── 7e. Every executable carries the launcher's signature ─────────────────────
+# The updater installs a build only when every .exe and .dll in it is signed
+# like the launcher (release/updater.py verify), so a signed build that fails
+# this could never be updated to.
+if ($Signing -and -not $SkipGameExecutables) {
+    Write-Step "Checking every executable is signed like the launcher"
+    $want = (Get-AuthenticodeSignature -LiteralPath $BuiltExe).SignerCertificate.Subject
+    $wrong = @(Get-ChildItem -LiteralPath $Stage -Recurse -File |
+        Where-Object { $_.Extension -in @(".exe", ".dll") } |
+        Where-Object {
+            $sig = Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -ne $want
+        })
+    if ($wrong.Count -gt 0) {
+        $names = ($wrong | Select-Object -First 5 | ForEach-Object { $_.FullName.Substring($Stage.Length + 1) }) -join ', '
+        throw "$($wrong.Count) executable(s) not signed like the launcher, so no launcher could update to this build: $names"
+    }
+    Write-Ok "every .exe and .dll is signed by $want"
 }
 
 # ── 8. Zip ────────────────────────────────────────────────────────────────────

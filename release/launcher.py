@@ -570,15 +570,15 @@ def running_clients(exe_names) -> "list[str]":
 
 
 AI_EXE = "CosmicSupremacyAI.exe"
-AI_DIR = "CosmicSupremacyAI"      # under game\, beside its own libraries
 
 
 def find_ai() -> "list[str] | None":
     """How to start the opponent, or None if it is not installed.
     """
-    cand = os.path.join(app_dir(), "game", AI_DIR, AI_EXE)
-    if os.path.exists(cand):
-        return [cand]
+    for root in (os.path.join(app_dir(), "game"), app_dir()):
+        cand = os.path.join(root, AI_EXE)
+        if os.path.exists(cand):
+            return [cand]
     if not getattr(sys, "frozen", False):
         script = os.path.join(_repo_root(), "client", "dev_tools",
                               "ai_player", "ai.py")
@@ -595,6 +595,100 @@ def ai_args(mode) -> "list[str]":
     """
     return ["--civ", mode["ai"]["civ"], "--apply", "--follow",
             "--vision", "known", "--stall", "0", "--wait-for-client", "180"]
+
+
+AI_EXIT_GRACE = 3.0     # seconds the opponent has to notice the game is gone
+AI_CLEANUP_WAIT = 10.0  # seconds its outer process has to delete its TEMP copy
+
+
+def child_pids(pid: int) -> "list[int]":
+    """The processes `pid` started, from a Windows process snapshot.
+
+    Leaves out the console host Windows attaches to a console program.
+    """
+    if os.name != "nt":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", ctypes.c_wchar * 260)]
+
+    k32 = ctypes.windll.kernel32
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)     # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return []
+    found = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(entry)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if (entry.th32ParentProcessID == pid
+                    and entry.th32ProcessID != pid
+                    and entry.szExeFile.lower() != "conhost.exe"):
+                found.append(entry.th32ProcessID)
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return found
+
+
+def terminate_pid(pid: int) -> None:
+    """End one process by id; quiet if it is already gone."""
+    if os.name != "nt":
+        return
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    handle = k32.OpenProcess(0x0001, False, pid)     # PROCESS_TERMINATE
+    if handle:
+        try:
+            k32.TerminateProcess(handle, 1)
+        finally:
+            k32.CloseHandle(handle)
+
+
+def end_ai(proc, grace: float = AI_EXIT_GRACE,
+           cleanup: float = AI_CLEANUP_WAIT,
+           children=child_pids, terminate=terminate_pid) -> str:
+    """Stop the opponent so it leaves nothing in TEMP; says how it ended.
+
+    The frozen opponent is two processes: an outer one that unpacks Python
+    to TEMP and deletes it once its inner one exits. Ending the inner one
+    lets the outer one clean up; ending the outer one first leaves the copy.
+    """
+    try:
+        proc.wait(timeout=grace)
+        return "exited"
+    except subprocess.TimeoutExpired:
+        pass
+    inner = children(proc.pid)
+    if inner:
+        for pid in inner:
+            terminate(pid)
+        try:
+            proc.wait(timeout=cleanup)
+            return "stopped"
+        except subprocess.TimeoutExpired:
+            pass
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    return "killed"
 
 
 def launch_ai(mode, data_dir: str) -> "subprocess.Popen | None":
@@ -5798,15 +5892,8 @@ class Launcher:
         proc, self.ai_child = self.ai_child, None
         if proc is None or proc.poll() is not None:
             return
-        try:
-            proc.terminate()
-            proc.wait(timeout=5)
-        except (OSError, subprocess.SubprocessError):
-            try:
-                proc.kill()
-            except OSError:
-                pass
-        self.say("opponent stopped" + (f" ({why})" if why else ""))
+        how = end_ai(proc)
+        self.say(f"opponent {how}" + (f" ({why})" if why else ""))
 
     def _show_controls(self, show: bool):
         self.view.show_controls(show)
