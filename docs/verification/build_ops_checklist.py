@@ -287,7 +287,7 @@ REL = [
       "[x] `C:\\CSReferee\\out\\bootstrap.log` names the tag's commit, with no `+`, and the next turn closes under it. It says `stage commit 9ef557b`, and the sandbox galaxy published turn 235 under it at 01:47 on 26 November 2026."]),
     ('REL-8', 'Each release checks whether the project has revenue, since revenue above $100 means the ICO data protection fee is reviewed again (Privacy_Checklist ICO-C-9).',
      'This project; the $100 trigger is the operator\'s, not a figure from the ICO',
-     ['At each release: the game is still free, with no revenue, or the ICO fee is reviewed.']),
+     ['[x] At each release: the game is still free, with no revenue, or the ICO fee is reviewed. v1.0.0: still free, no revenue (Robert, 10 December 2026).']),
 ]
 
 PRIV = [
