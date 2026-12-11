@@ -214,6 +214,14 @@ def main():
     check('the rule and the one in a group name the new design, the rest stay',
           [struct.unpack_from('<I', moved, at)[0]
            for at in mo.governor_calls(moved, b'RLBS')], [393, 393, 150])
+    queued = gvnr(231, b'q1', rules=(
+        (b'RLSQ', 0, struct.pack('<I', 267) + b'\x00'),
+        group((b'RLSQ', 0, struct.pack('<I', 267) + b'\x00'),
+              (b'RLSQ', 0, struct.pack('<I', 330) + b'\x00'))))
+    moved_q = mo.with_calls_renumbered(queued, {267: 400}, b'RLSQ')
+    check('a Set Queue rule follows a renumbered production queue, in a group too',
+          [struct.unpack_from('<I', moved_q, at)[0]
+           for at in mo.governor_calls(moved_q, b'RLSQ')], [400, 400, 330])
     check('a Run Governor rule is left alone',
           [struct.unpack_from('<I', moved, at)[0]
            for at in mo.governor_calls(moved)], [218])

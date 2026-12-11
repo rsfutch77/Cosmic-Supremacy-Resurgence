@@ -3344,7 +3344,7 @@ def governor_calls(record, want=b'RLRG'):
 def with_calls_renumbered(record, renumbered, want=b'RLRG'):
     """A GVNR section whose `want` rules name each renumbered object by its
     new id: Run Governor rules follow a governor, Build Ship rules (`RLBS`) a
-    design."""
+    design and Set Queue rules (`RLSQ`) a production queue."""
     out = bytearray(record)
     for at in governor_calls(record, want):
         oid = struct.unpack_from('<I', out, at)[0]
@@ -6237,6 +6237,8 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                     records[oid] = with_calls_renumbered(records[oid], renumbered)
                     records[oid] = with_calls_renumbered(
                         records[oid], remap, b'RLBS')
+                    records[oid] = with_calls_renumbered(
+                        records[oid], queue_remap, b'RLSQ')
                 for planet_oid, gov in links:
                     gov = renumbered.get(gov, gov)
                     blob = set_governor_link(blob, planet_oid, gov)
