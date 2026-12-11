@@ -832,13 +832,15 @@ if ($wantsAI) {
     if (-not (Test-Path $AiEntry)) { throw "AI entry point not found: $AiEntry" }
     
     $aiArgs = @(
-        '--noconfirm', '--onefile',
+        # A folder, not one file: a one-file exe unpacks itself to TEMP and
+        # leaves that copy behind when the launcher stops it.
+        '--noconfirm', '--onedir',
         '--name', 'CosmicSupremacyAI',
         '--paths', $AiDir,
         '--paths', $ToolsDir,
         '--hidden-import', 'ejbo_viewer',
-        # Into game\, so the launcher is the only executable at the folder
-        # root. find_ai() looks here.
+        # Into game\CosmicSupremacyAI\, so the launcher is the only
+        # executable at the folder root. find_ai() looks here.
         '--distpath', $GameDir,
         '--workpath', (Join-Path $BuildDir 'work-ai'),
         '--specpath', $BuildDir
@@ -849,9 +851,11 @@ if ($wantsAI) {
     & $VenvPy -m PyInstaller @aiArgs
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed for the AI' }
 
-    $BuiltAI = Join-Path $GameDir 'CosmicSupremacyAI.exe'
+    $AiOut   = Join-Path $GameDir 'CosmicSupremacyAI'
+    $BuiltAI = Join-Path $AiOut 'CosmicSupremacyAI.exe'
     if (-not (Test-Path $BuiltAI)) { throw "PyInstaller reported success but $BuiltAI is missing" }
-    Write-Ok "game\CosmicSupremacyAI.exe  ($([math]::Round((Get-Item $BuiltAI).Length / 1MB, 1)) MB)"
+    $aiSize = (Get-ChildItem $AiOut -Recurse -File | Measure-Object Length -Sum).Sum
+    Write-Ok "game\CosmicSupremacyAI\  ($([math]::Round($aiSize / 1MB, 1)) MB)"
     Invoke-ReleaseSigning -Config $Signing -Path $BuiltAI
 
     foreach ($m in @($modes | Where-Object { $_.ai })) {

@@ -80,7 +80,10 @@ check("the signing step is called for the launcher, the AI, and the opt-in set",
       calls, ["$BuiltExe", "$BuiltAI", "$gameSign"])
 
 built_exe = re.search(r"\$BuiltExe\s*=\s*Join-Path \$Stage '([^']+)'", BUILD_TEXT)
-built_ai = re.search(r"\$BuiltAI\s*=\s*Join-Path \$GameDir '([^']+)'", BUILD_TEXT)
+ai_out = re.search(r"\$AiOut\s*=\s*Join-Path \$GameDir '([^']+)'", BUILD_TEXT)
+built_ai = re.search(r"\$BuiltAI\s*=\s*Join-Path \$AiOut '([^']+)'", BUILD_TEXT)
+check("the AI is frozen as a folder under game", ai_out and ai_out.group(1),
+      "CosmicSupremacyAI")
 check("$BuiltExe is the launcher", built_exe and built_exe.group(1),
       "CosmicSupremacyLauncher.exe")
 check("$BuiltAI is the AI opponent", built_ai and built_ai.group(1),
