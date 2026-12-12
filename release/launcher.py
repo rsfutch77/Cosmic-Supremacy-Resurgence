@@ -1234,9 +1234,7 @@ def closed_problem(state) -> "str | None":
         return None
     reason = (state or {}).get(CLOSED_REASON_KEY)
     said = f"\n\n{reason}" if isinstance(reason, str) and reason.strip() else ""
-    return (f"This galaxy has been closed.{said}\n\nIt still reads, so its "
-            "turns are all still there, but it takes no more of them and a "
-            "turn played into it would be refused.\n\nPick another galaxy "
+    return (f"This galaxy has been closed.{said}\n\nPick another galaxy "
             "from the Galaxies list to keep playing.")
 
 

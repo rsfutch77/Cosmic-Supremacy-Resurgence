@@ -165,7 +165,7 @@ check("and neither is one still forming",
 shut = L.closed_problem({turn_store.STATUS_KEY: turn_store.CLOSED})
 check("a closed galaxy is refused", bool(shut), True)
 check("in words rather than a failure", "has been closed" in shut, True)
-check("and says the archive is still there", "still reads" in shut, True)
+check("and adds nothing about the archive", "still reads" in shut, False)
 why = L.closed_problem({turn_store.STATUS_KEY: turn_store.CLOSED,
                         turn_store.CLOSED_REASON_KEY:
                             "Season one is over. Thanks for playing."})
