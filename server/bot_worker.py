@@ -126,8 +126,12 @@ def tick_hold(galaxies, keys, now: float):
 
 
 def pending_bots(store, state) -> list:
-    """The bot civs that have not submitted the current turn."""
+    """The bot civs that have not submitted the current turn and still hold
+    a planet."""
     done = set(store.submitted_civs(state['turn']))
+    if hasattr(store, 'turn_blob'):
+        import bot_seats
+        done |= bot_seats.planetless(store, state['turn'])
     return [c for c in turn_store.bots_of(state) if c not in done]
 
 

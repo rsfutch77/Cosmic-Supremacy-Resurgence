@@ -40,6 +40,23 @@ from turn_store import open_store
 POLL = 60.0             # seconds between store reads while waiting for a turn
 CLIENT_WAIT = 240.0     # seconds to wait for another tool to free the client
 
+_planetless = {}        # (galaxy, turn): civs that hold no planet that turn
+
+
+def planetless(store, turn) -> set:
+    """The civs that hold no planet on `turn`. A civ that has lost every
+    planet is dead, and the client shows it nothing to play."""
+    key = (getattr(store, "prefix", None) or id(store), turn)
+    if key not in _planetless:
+        import inject_civ as icv
+        blob = store.turn_blob(turn)
+        held = {p["owner"] for p in icv.planet_records(blob)}
+        if len(_planetless) > 32:
+            _planetless.clear()
+        _planetless[key] = {o["name"] for o in icv.owner_records(blob)
+                            if o["oid"] not in held}
+    return _planetless[key]
+
 
 def play(store, civ, turn, blob, dry_run=False, log=print):
     """Serve `civ` its turn, run one AI pass, and submit the result.
@@ -80,6 +97,8 @@ def round_once(store, civs, dry_run=False, replace=False, may_start=None,
                 continue
             if not replace and store.submission(civ, turn) is not None:
                 log(f"[{civ}] turn {turn}: already submitted, skipping")
+                continue
+            if civ in planetless(store, turn):
                 continue
             if may_start is not None and not may_start():
                 log(f"[{civ}] turn {turn}: not started, the client is "
