@@ -175,10 +175,8 @@ check("a closed galaxy the player is not in still offers nothing",
       L.row_action(rows["strangers"], view.recs), None)
 check("the fresh galaxy is offered View",
       L.row_action(rows["season2"], view.recs), L.VIEW)
-check("the line under the table says it ended and what to do",
-      page.hint(rows.values()),
-      lambda t: "season1 has ended" in t and "Review" in t
-      and "another galaxy" in t)
+check("the line under the table says nothing about it",
+      page.hint(rows.values()), "")
 check("the refresh did not ask the closed galaxy whether a turn was played",
       extra.get("submitted", {}).get("season1"), None)
 check("nor open its store at all", old in asked, False)

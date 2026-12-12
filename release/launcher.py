@@ -2495,13 +2495,6 @@ def in_galaxy(g, recs=None, own=None) -> bool:
     return bool(g.joined or pending_join(g, recs) or same_store(g.store, own))
 
 
-def ended_hint(ended) -> str:
-    """The line under the table when a galaxy this player is in has ended."""
-    names = ", ".join(g.name or g.id for g in ended)
-    return (f"{names} has ended. Press Review on its row to read why, and "
-            "pick another galaxy to keep playing.")
-
-
 def ended_text(g) -> str:
     """What the Review button on an ended galaxy shows.
 
@@ -4585,7 +4578,7 @@ class Launcher:
             text = (f"Your seat in {names} was taken back after missed turns. "
                     "Press Review on its row to read more.")
         elif ended:
-            text = ended_hint(ended)
+            text = ""
         elif rows and PLAY not in actions:
             if VIEW in actions:
                 text = ("You are not in a galaxy yet. Press View on one to "
