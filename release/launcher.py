@@ -1234,9 +1234,7 @@ def closed_problem(state) -> "str | None":
         return None
     reason = (state or {}).get(CLOSED_REASON_KEY)
     said = f"\n\n{reason}" if isinstance(reason, str) and reason.strip() else ""
-    return (f"This galaxy has been closed.{said}\n\nIt still reads, so its "
-            "turns are all still there, but it takes no more of them and a "
-            "turn played into it would be refused.\n\nPick another galaxy "
+    return (f"This galaxy has been closed.{said}\n\nPick another galaxy "
             "from the Galaxies list to keep playing.")
 
 
@@ -2495,13 +2493,6 @@ def in_galaxy(g, recs=None, own=None) -> bool:
     """Whether `g` is this player's business: seated, asked for, or named in
     multiplayer.json."""
     return bool(g.joined or pending_join(g, recs) or same_store(g.store, own))
-
-
-def ended_hint(ended) -> str:
-    """The line under the table when a galaxy this player is in has ended."""
-    names = ", ".join(g.name or g.id for g in ended)
-    return (f"{names} has ended. Press Review on its row to read why, and "
-            "pick another galaxy to keep playing.")
 
 
 def ended_text(g) -> str:
@@ -4587,7 +4578,7 @@ class Launcher:
             text = (f"Your seat in {names} was taken back after missed turns. "
                     "Press Review on its row to read more.")
         elif ended:
-            text = ended_hint(ended)
+            text = ""
         elif rows and PLAY not in actions:
             if VIEW in actions:
                 text = ("You are not in a galaxy yet. Press View on one to "
