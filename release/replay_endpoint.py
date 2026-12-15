@@ -5,8 +5,10 @@ A pass naming port 4710 starts the client in replay mode (`[0x0086F1A2]`). It
 connects to the pass's host and logs in, then steps through turns with the
 replay screen's previous, next and slider:
 
-  * `RQLG` then `LGIN`, each answered `SUCC` holding a `u32`-length string;
-    after `LGIN` the newest turn goes out as `SAVE`;
+  * `RQLG` then `LGIN`, each answered `SUCC` holding a `u32`-length string.
+    Nothing goes out unasked: a save pushed after `LGIN` while the client's
+    own `RQTN 0` is still being answered sends it into a reload every reply
+    (the relay's delay is enough);
   * `RQTN` with a `u32` turn, answered with that turn as `SAVE`, or `FAIL`,
     which the client titles `Turn Data Not Available`. Turn 0 is the newest;
   * `RQSV`, a resync, answered with the newest turn;
@@ -160,7 +162,6 @@ class ReplayEndpoint:
                     self.log('replay: a client logged in with no galaxy to '
                              'replay')
                     return
-                conn.sendall(self._turn(where, newest))
             elif tag == b'RQTN' and len(payload) >= 4:
                 turn = struct.unpack_from('<i', payload)[0] or newest
                 conn.sendall(self._turn(where, turn))
