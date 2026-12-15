@@ -1112,6 +1112,12 @@ Two things follow:
   stepped back to 183 and 182, said `Turn Data Not Available` for 181, and stepped forward to 184
   again. The slider was not used to reach 180.
 
+  **Reply timing** (15 December 2026, The Sandbox at turn 332 on the live relay, the release client):
+  the client asks `RQTN 0` itself after `LGIN`. A `SAVE` pushed after `LGIN` as well made it reload
+  and ask again on every reply once a reply took about a second (the relay's `replay` fetch), a
+  reload about every 1.3 seconds until the client crashed. With nothing pushed it loads once, and
+  stepping back to 331 under the same delay loads once. The endpoint answers only what is asked.
+
 - [x] **The replay is not seen in a release.** Done when a packaged launcher opens a replay on
   the live relay. Not yet done: the release client
   (`CosmicSupremacy_Player.exe`, TestBed with the release patches) has not opened a replay, only

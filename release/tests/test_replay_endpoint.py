@@ -109,8 +109,10 @@ def run_endpoint(store, held):
                   (tag, sec[8:]), (b'SUCC', struct.pack('<I', 0)))
             c.sendall(command(b'LGIN', b'\x0d\0\0\0#Galaxy@Pass#'))
             check('and LGIN', answer(c)[0], b'SUCC')
+            c.sendall(command(b'RQTN', struct.pack('<I', 0)))
             tag, sec = answer(c)
-            check('then the newest turn comes as SAVE', tag, b'SAVE')
+            check('nothing is pushed after LGIN, so the first SAVE answers '
+                  'the client\'s RQTN 0', tag, b'SAVE')
             check('the civ\'s own view, stamped with the newest turn',
                   sec == re_.stamp_last_turn(held['BadGuy'], 183))
             c.sendall(command(b'RQTN', struct.pack('<I', 181)))
