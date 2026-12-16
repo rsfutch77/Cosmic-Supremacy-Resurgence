@@ -6,6 +6,8 @@ galaxy_tool.py: the operator ends a galaxy and starts the next one
     python galaxy_tool.py firebase://cs-resurgence min-build sandbox 0.4.0
     python galaxy_tool.py firebase://cs-resurgence type sandbox sandbox
     python galaxy_tool.py firebase://cs-resurgence placement sandbox random
+    python galaxy_tool.py firebase://cs-resurgence notice sandbox notice.txt
+    python galaxy_tool.py firebase://cs-resurgence notice sandbox --default
     python galaxy_tool.py firebase://cs-resurgence seat-now galaxy-one --dry-run
     python galaxy_tool.py firebase://cs-resurgence start season2 --name "Season Two" \\
         --generate fresh.b64 --player Alice --player Bob --replaces sandbox \\
@@ -30,6 +32,11 @@ galaxy does, and none is Ranked yet.
 
 `min-build` raises the oldest launcher build a running galaxy accepts. It
 refuses to lower one, and reads the value back after the write.
+
+`notice` sets the text a player reads before joining that galaxy, from a text
+file or from the default (`server/beta_notice.txt`), and reads it back. The
+launcher shows the title line as the window's heading. `start` writes the
+default into a new galaxy, or the file named by `--notice`.
 
 `placement` sets how the referee places a joiner's homeworld, `farthest` or
 `random` (`joins.placement_of`), and reads the value back after the write.
@@ -190,6 +197,54 @@ def set_type(directory, gid: str, kind: str, dry_run: bool = False,
     if got != kind:
         raise Refused(f'{gid} was written {kind} and reads back {got}')
     print(f'{gid} ({g.name}) is now {kind}, from {was}', file=out)
+    return {'gid': gid, 'dry_run': False, 'was': was}
+
+
+def notice_body(path: str = None) -> str:
+    """The notice in `path`, or the default when no path is given. Refused
+    when it is empty or still carries a marker the operator has to fill."""
+    import beta_notice
+    if path:
+        try:
+            with open(path, encoding='utf-8') as fh:
+                body = fh.read()
+        except OSError as exc:
+            raise Refused(f'the notice file cannot be read ({exc})')
+    else:
+        body, why = beta_notice.text_or_reason()
+        if body is None:
+            raise Refused(f'the default notice is missing ({why})')
+    if not body.strip():
+        raise Refused('the notice is empty, and a player would be asked to '
+                      'join without being told anything')
+    pending = beta_notice.unfilled(body)
+    if pending:
+        raise Refused('the notice still has a marker to fill: '
+                      + ', '.join(pending))
+    return body
+
+
+def set_notice(directory, gid: str, path: str = None, dry_run: bool = False,
+               out=None) -> dict:
+    """Set the text this galaxy shows before joining, and read it back."""
+    out = out or sys.stdout
+    body = notice_body(path)
+    g = row(directory, gid)
+    store = directory.store(gid)
+    was = store.state().get(turn_store.NOTICE_KEY)
+    where = path or 'the default'
+    if dry_run:
+        print(f'would set the notice of {gid} ({g.name}) from {where}, '
+              f'{len(body)} characters, titled {body.splitlines()[0]!r}',
+              file=out)
+        return {'gid': gid, 'dry_run': True, 'was': was}
+    store.update_state({turn_store.NOTICE_KEY: body})
+    got = store.state().get(turn_store.NOTICE_KEY)
+    if got != body:
+        raise Refused(f'{gid} was written a notice and reads back a '
+                      f'different one')
+    print(f'{gid} ({g.name}) now shows the notice from {where}, titled '
+          f'{body.splitlines()[0]!r}', file=out)
     return {'gid': gid, 'dry_run': False, 'was': was}
 
 
@@ -368,9 +423,10 @@ def start(directory, gid: str, name: str, players, blob_path: str = None,
           warn: int = None, reclaim: int = None, seat_claim: str = None,
           replaces: str = None, reason: str = None, min_build: str = None,
           kind: str = turn_store.UNRANKED, dry_run: bool = False,
-          out=None) -> dict:
+          out=None, notice: str = None) -> dict:
     out = out or sys.stdout
     name = name or gid
+    notice_text = notice_body(notice)
     if kind not in turn_store.GALAXY_TYPES:
         raise Refused(f'{kind!r} is not a galaxy type; want one of '
                       f'{", ".join(turn_store.GALAXY_TYPES)}')
@@ -406,7 +462,7 @@ def start(directory, gid: str, name: str, players, blob_path: str = None,
 
     store = directory.register(gid, name=name, status=gd.OPEN)
     turn = store.start(blob, list(players), turn_seconds=turn_seconds)
-    fields = {turn_store.TYPE_KEY: kind}
+    fields = {turn_store.TYPE_KEY: kind, turn_store.NOTICE_KEY: notice_text}
     if is_firebase(directory):
         fields[GUESTS_KEY] = 'refuse'
     if warn is not None:
@@ -471,6 +527,14 @@ def main(argv=None, out=None) -> int:
     p.add_argument('galaxy')
     p.add_argument('placement', choices=icv.PLACEMENTS)
     p.add_argument('--dry-run', action='store_true')
+    w = sub.add_parser('notice', help='the text a player reads before '
+                                      'joining this galaxy')
+    w.add_argument('galaxy')
+    w.add_argument('file', nargs='?', help='a text file; its first line is '
+                                           'the window heading')
+    w.add_argument('--default', action='store_true',
+                   help='the default notice, server/beta_notice.txt')
+    w.add_argument('--dry-run', action='store_true')
     n = sub.add_parser('seat-now', help='seat the joins waiting on an opening '
                                         'turn into it')
     n.add_argument('galaxy')
@@ -494,6 +558,8 @@ def main(argv=None, out=None) -> int:
                                       'published')
     s.add_argument('--reason', help='with --replaces, what its players are '
                                     'shown')
+    s.add_argument('--notice', help='a text file shown before joining; the '
+                                    'default notice when not given')
     s.add_argument('--dry-run', action='store_true')
     a = ap.parse_args(argv)
     try:
@@ -521,6 +587,12 @@ def main(argv=None, out=None) -> int:
             set_placement(directory, a.galaxy, a.placement,
                           dry_run=a.dry_run, out=out)
             return 0
+        if a.cmd == 'notice':
+            if bool(a.file) == bool(a.default):
+                raise Refused('give a notice file, or --default, and not both')
+            set_notice(directory, a.galaxy, a.file, dry_run=a.dry_run,
+                       out=out)
+            return 0
         if a.cmd == 'seat-now':
             seat_now(directory, a.galaxy, dry_run=a.dry_run, out=out)
             return 0
@@ -528,7 +600,7 @@ def main(argv=None, out=None) -> int:
               generate=a.generate, turn_seconds=a.turn_seconds, warn=a.warn,
               reclaim=a.reclaim, seat_claim=a.seat_claim,
               replaces=a.replaces, reason=a.reason, min_build=a.min_build,
-              kind=a.kind, dry_run=a.dry_run, out=out)
+              kind=a.kind, dry_run=a.dry_run, out=out, notice=a.notice)
         return 0
     except Refused as exc:
         print(f'refused: {exc}', file=out)

@@ -61,7 +61,7 @@ Cloud Run then refuses every request, `/_health` too, so the uptime email fires.
 2. Check the start without writing it:
    `python galaxy_tool.py firebase://cs-resurgence start <id> --name "<Name>" --generate fresh.b64 --type sandbox --dry-run`.
    Add `--player <name>` for each player seated from the start, or `--seat-claim first-use` for a galaxy that players join from the launcher. `--replaces <old id>` closes the old galaxy once the new one is published.
-3. Run it without `--dry-run`.
+3. Run it without `--dry-run`. The galaxy gets the default notice players read before joining (`server/beta_notice.txt`); `--notice <file>` gives it its own, and `python galaxy_tool.py firebase://cs-resurgence notice <id> <file>` changes it later, with no release. A launcher shows the notice's first line as the window heading.
 4. The live referee watches `firebase://cs-resurgence/*`, so it picks the galaxy up at its next listing. Check the operator page shows it, and the launcher's Galaxies list.
 
 ## Closing a galaxy

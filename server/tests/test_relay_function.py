@@ -989,6 +989,7 @@ def run_catalog(referee, galaxy, root, token_a, token_c):
     check('a listing with no token is refused', call('GET', '/')[0], 401)
     check('and one with a token that is not a token is refused',
           call('GET', '/', 'not-a-token')[0], 401)
+    referee.update_state({turn_store.NOTICE_KEY: 'Before you join\n===\n- x\n'})
     code, _headers, body = call('GET', '/', token_a)
     check('a signed-in caller gets a listing', code, 200)
     rows = json.loads(body)['galaxies']
@@ -1000,6 +1001,13 @@ def run_catalog(referee, galaxy, root, token_a, token_c):
     check('a row carries no seat map', 'seats' in row, False)
     check('and not the record of who was seated when',
           turn_store.JOINED_KEY in row, False)
+    check('a row leaves out the join notice, which /state serves',
+          turn_store.NOTICE_KEY in row, False)
+    code, _headers, body = call('GET', f'/{galaxy}/state', token_a)
+    check('and /state serves the galaxy\'s own join notice',
+          (code, json.loads(body).get(turn_store.NOTICE_KEY)),
+          (200, 'Before you join\n===\n- x\n'))
+    referee.update_state({turn_store.NOTICE_KEY: None})
     check('a row says which galaxy it is', row.get('id'), galaxy)
     check('and carries the turn the referee published',
           row.get('turn'), referee.state()['turn'])

@@ -76,7 +76,7 @@ def check_found():
     check('file: it sits beside the module that loads it',
           os.path.dirname(beta_notice.path()), os.path.join(ROOT, 'server'))
     check('file: its first line is a title a panel can use',
-          beta_notice.title(body), 'Before you join the beta')
+          beta_notice.title(body), 'Before you join')
     # Control: a build without the file returns a reason, not an empty notice.
     saved = beta_notice.NOTICE_NAME
     try:
