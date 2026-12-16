@@ -66,7 +66,7 @@ def make_app(player, **answers):
     app.relisted = []
     app.relist_games = lambda: app.relisted.append(True)
     for name in ("on_account", "_account_locked", "_log_in", "_google",
-                 "_create_account", "_email_ready", "_guest_ready",
+                 "_create_account", "_email_ready", "_login_ready",
                  "_account_panel", "_guest_games", "_move_guest_seats",
                  "_adopt_account_name",
                  "_push_name", "_show_account", "_show_identity",
@@ -372,31 +372,56 @@ check("a galaxy played by account only tells a guest to log in",
 check("and other refusals have none",
       L.refusal_box("this galaxy is closed", "Hal", hal.data_dir), None)
 
-print("\n5d. a guest is warned that galaxies are played by account only")
-gus, gus_id = make_app("Gus", choose="guest")
-check("a guest is warned before it joins or plays", gus._guest_ready(), True)
-check("in the warning's own words",
+print("\n5d. a guest is sent to log in before it views, joins or plays")
+gus, gus_id = make_app("Gus", choose=None)
+check("a guest that closes the prompt goes no further",
+      gus._login_ready(), False)
+check("which is the log in prompt, in its own words",
       [args[1] for kind, args in gus.view.prompts if kind == "choose"],
-      [L.GUEST_ONLY_TEXT])
-gus.view = FakeView(choose="guest")
-gus._guest_ready()
-check("and not again the same day", gus.view.prompts, [])
-gus._guest_warned_at -= L.GUEST_WARN_EVERY
-gus._guest_ready()
-check("but again the next", len(gus.view.prompts), 1)
-gus.view = FakeView()
-gus._guest_warned_at = None
-check("closing the warning goes no further", gus._guest_ready(), False)
-check("and is logged", gus.said[-1], lambda s: "guest warning closed" in s)
+      [L.LOGIN_TEXT])
+check("and is logged", gus.said[-1], lambda s: "not logged in" in s)
+gus.view = FakeView(choose=None)
+gus._login_ready()
+check("it is asked every time, not once a day", len(gus.view.prompts), 1)
+check("and offers no way to go on as a guest",
+      [labels for kind, args in gus.view.prompts if kind == "choose"
+       for labels in [[b[0] for b in args[2]]]], [["Close", "Log in"]])
 net.verified.add(ann_id.uid)
 gus.view = FakeView(choose="log_in", fields=[
     ("log_in", {"email": "ann@example.com", "password": PASSWORD})])
-check("Log in goes on as the account", gus._guest_ready(), True)
+check("Log in goes on as the account", gus._login_ready(), True)
 check("which is logged in", gus_id.account,
       lambda a: bool(a) and a["email"] == "ann@example.com")
 gus.view = FakeView()
-check("an account is not warned", (gus._guest_ready(), gus.view.prompts),
+check("an account is not warned", (gus._login_ready(), gus.view.prompts),
       (True, []))
+
+print("\n5e. View and Play send a guest to log in before asking for a name")
+import types
+
+
+def asked_for_a_name(reason=""):
+    raise AssertionError("a guest was asked for a name")
+
+
+def stub(ready):
+    return types.SimpleNamespace(
+        player=None, ask_player_name=asked_for_a_name,
+        _login_ready=lambda: ready, say=lambda *_a: None)
+
+
+relay_row = types.SimpleNamespace(
+    id="sandbox", store="https://relay-x.a.run.app/sandbox", name="Sandbox")
+check("View on a relay galaxy stops at the log in prompt, before the name",
+      L.Launcher.on_join(stub(False), relay_row), None)
+folder_row = types.SimpleNamespace(id="x", store="C:\\galaxies\\x", name="x")
+try:
+    L.Launcher.on_join(stub(False), folder_row)
+    went_on = "returned"
+except AssertionError:
+    went_on = "asked for the name"
+check("a galaxy in a folder needs no login, so it asks for the name",
+      went_on, "asked for the name")
 
 print("\n6. an account whose login dies is reported once")
 dee.mp_thread = None
