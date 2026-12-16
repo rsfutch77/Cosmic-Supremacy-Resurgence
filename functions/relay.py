@@ -358,13 +358,15 @@ def catalog_rows() -> list:
     many join requests are waiting.
 
     The count names nobody; `_own_join` is still the only route that reads a
-    request.
+    request. The join notice stays out: a launcher reads it from `/state` when
+    a player presses Join.
     """
     rows = []
     for snap in catalog().stream():
         doc = snap.to_dict() or {}
         row = {k: doc[k] for k in firebase_store.STATE_FIELDS
-               if k in doc and k not in PRIVATE_FIELDS}
+               if k in doc and k not in PRIVATE_FIELDS
+               and k != turn_store.NOTICE_KEY}
         row['id'] = snap.id
         row['name'] = doc.get('name') or snap.id
         row[turn_store.JOINING_KEY] = firebase_store.count_joins(snap.reference)

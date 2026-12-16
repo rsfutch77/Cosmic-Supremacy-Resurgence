@@ -72,7 +72,8 @@ STATE_FIELDS = ('turn', 'deadline', 'turn_seconds', 'civs', 'hash',
                 turn_store.RECLAIM_KEY, turn_store.BOTS_KEY,
                 turn_store.PLACEMENT_KEY, turn_store.BLOCKS_KEY,
                 turn_store.END_NOTICE_KEY, turn_store.TYPE_KEY,
-                turn_store.MODERATION_KEY, turn_store.MUTED_KEY)
+                turn_store.MODERATION_KEY, turn_store.MUTED_KEY,
+                turn_store.NOTICE_KEY)
 
 # Who has submitted, as `{"<turn>": [civ, ...]}` on the galaxy document. Keyed
 # by turn so a commit racing a publish lands under its own turn; `publish`

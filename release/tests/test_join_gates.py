@@ -230,7 +230,18 @@ check("there is a notice", body is not None, True)
 check("and no reason not to show it", why, None)
 check("nothing in it is still unfilled", beta_notice.unfilled(body), [])
 check("no marker survives", "SET BEFORE THE BETA OPENS" in (body or ""), False)
-check("it names itself", beta_notice.title(body), "Before you join the beta")
+check("it names itself", beta_notice.title(body), "Before you join")
+own = "Before you join Sandbox\n=======\n\n- Be kind\n"
+shown = L.beta_notice_text({L.NOTICE_KEY: own}, "Sandbox")[0]
+check("a galaxy's own notice is the one shown",
+      shown.startswith(own.rstrip()), True)
+check("and it is not the default", "cheat" in shown, False)
+check("a galaxy whose notice is blank shows the default",
+      L.beta_notice_text({L.NOTICE_KEY: "  \n"}, "Sandbox")[0]
+      .startswith(beta_notice.text().rstrip()), True)
+check("a galaxy's notice with a marker left in it is refused",
+      L.beta_notice_text({L.NOTICE_KEY: own + "[SET BEFORE THE BETA OPENS: "
+                          "other_key, x]"}, "Sandbox")[0], None)
 import abandonment                                          # noqa: E402
 check("it ends with when this galaxy removes an empire",
       L.beta_notice_text({}, "Sandbox")[0].rstrip().endswith(

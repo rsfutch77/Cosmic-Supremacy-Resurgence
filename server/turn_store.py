@@ -94,6 +94,11 @@ RECLAIMED_KEY = 'reclaimed'
 JOINED_KEY = 'joined'
 MIN_BUILD_KEY = 'min_build'
 
+# The text a player reads before joining this galaxy. A launcher reads it from
+# `/state` on the join step; one that finds none shows its bundled default.
+# Written by `galaxy_tool.py notice`.
+NOTICE_KEY = 'notice'
+
 
 def build_parts(build) -> tuple:
     """The orderable part of a build name: "0.1.10+dev" gives (0, 1, 10).

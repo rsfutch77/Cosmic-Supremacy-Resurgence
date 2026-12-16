@@ -164,6 +164,43 @@ def run_folder(tmp):
     check('the same build again is accepted',
           tool(root, 'min-build', 'one', '0.4')[0], 0)
 
+    print('the notice a galaxy shows before joining')
+    import beta_notice
+    check('a new galaxy carries the default notice',
+          store.state().get(turn_store.NOTICE_KEY), beta_notice.text())
+    mine = os.path.join(tmp, 'mine.txt')
+    with open(mine, 'w', encoding='utf-8') as fh:
+        fh.write('Before you join Season One\n===\n\n- Be kind\n')
+    before = snapshot(root)
+    code, text = tool(root, 'notice', 'one', mine, '--dry-run')
+    check('a dry run says what it would do, and writes nothing',
+          (code, 'would set the notice' in text, snapshot(root)),
+          (0, True, before))
+    code, text = tool(root, 'notice', 'one', mine)
+    check('setting one succeeds and the galaxy reads it back',
+          (code, store.state().get(turn_store.NOTICE_KEY)),
+          (0, 'Before you join Season One\n===\n\n- Be kind\n'))
+    code, text = tool(root, 'notice', 'one', '--default')
+    check('the default comes back',
+          (code, store.state().get(turn_store.NOTICE_KEY)),
+          (0, beta_notice.text()))
+    empty = os.path.join(tmp, 'empty.txt')
+    open(empty, 'w').close()
+    marked = os.path.join(tmp, 'marked.txt')
+    with open(marked, 'w', encoding='utf-8') as fh:
+        fh.write('T\n=\n[SET BEFORE THE BETA OPENS: x, y]\n')
+    before = snapshot(root)
+    for label, args, says in (
+            ('an empty file', [empty], 'empty'),
+            ('a file with a marker left in it', [marked], 'marker'),
+            ('a file that is not there', [os.path.join(tmp, 'no.txt')],
+             'cannot be read'),
+            ('neither a file nor --default', [], 'not both'),
+            ('both a file and --default', [mine, '--default'], 'not both')):
+        code, text = tool(root, 'notice', 'one', *args)
+        check(f'{label}: refused and says why', (code, says in text), (2, True))
+        check(f'{label}: and nothing was written', snapshot(root), before)
+
     print('choosing how joiners are placed')
     check('a new galaxy names no placement, which is farthest',
           store.state().get(turn_store.PLACEMENT_KEY), None)

@@ -1144,6 +1144,10 @@ def can_self_update() -> bool:
 # by any build.
 MIN_BUILD_KEY = "min_build"
 
+# The galaxy state key for the notice its players read before joining
+# (`turn_store.NOTICE_KEY`; the two must agree).
+NOTICE_KEY = "notice"
+
 
 def _read_json(path: str):
     """A JSON object from `path`, or None if there is not one there."""
@@ -3001,8 +3005,9 @@ def reclaim_line(state, galaxy: str = None):
 def beta_notice_text(state, galaxy: str = None):
     """(notice, None) as this galaxy's player must read it, or (None, reason).
 
-    `state` is the galaxy being joined, for any per-galaxy value the notice
-    states, and `galaxy` its name. A missing module, a missing file and an
+    `state` is the galaxy being joined, and `galaxy` its name. The notice is
+    the one the galaxy's own state carries (`NOTICE_KEY`); a galaxy with none
+    shows this build's default. A missing module, a missing file and an
     unfilled marker each refuse with their own reason, which is meant to be
     shown. The reclaim count follows the notice as written.
     """
@@ -3010,7 +3015,11 @@ def beta_notice_text(state, galaxy: str = None):
     if notice is None:
         return None, ("this build does not carry beta_notice, so what a "
                       "player agrees to is not in it")
-    body, why = notice.text_or_reason()
+    own = (state or {}).get(NOTICE_KEY)
+    if isinstance(own, str) and own.strip():
+        body, why = own, None
+    else:
+        body, why = notice.text_or_reason()
     if body is None:
         return None, why
     body = notice.fill({"log_upload": LOG_UPLOAD_CLAUSE}, body)
@@ -4820,7 +4829,7 @@ class Launcher:
         arrives, so no box follows the Join.
         """
         notice = beta_notice_module()
-        heading = notice.title(body) if notice else "Before you join the beta"
+        heading = notice.title(body) if notice else "Before you join"
         when = f"turn {g.turn + 1}" if g.turn is not None else "its first turn"
         who = f" as {civ}" if civ else ""
         # The turn length is the game's speed, told before joining (GAG-Mot-I5).

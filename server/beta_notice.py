@@ -5,8 +5,10 @@ beta_notice.py: finds the notice every player reads before joining.
     text = beta_notice.text()               # raises if it is not there
     text, why = beta_notice.text_or_reason()  # None and a reason instead
 
-The text lives in `beta_notice.txt` beside this module and is shown at the step
-where a player names themselves and picks a galaxy, before joining.
+`beta_notice.txt` beside this module is the default notice. Each galaxy keeps
+its own in its state (`turn_store.NOTICE_KEY`), which the launcher reads when a
+player presses Join and shows before joining; the default is what a galaxy with
+none shows, and what `galaxy_tool.py start` writes into a new one.
 
 The notice carries `[SET BEFORE THE BETA OPENS: <key>, ...]` markers.
 `unfilled()` lists the keys, `markers()` the whole text of each, and `fill()`
