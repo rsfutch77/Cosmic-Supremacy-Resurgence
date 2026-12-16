@@ -1862,15 +1862,10 @@ GUEST_KEPT_TEXT = ("{galaxy} stays with this install's guest, because {why}. "
 # relay's GUEST_ROUTE, on both sign-ins' tokens.
 GUEST_ROUTE = "_guest"
 
-# A guest is warned that galaxies are played by account only before it joins
-# or plays one behind the relay, and again after GUEST_WARN_EVERY seconds.
-GUEST_ONLY_TITLE = "Playing as a guest"
-GUEST_ONLY_TEXT = ("You are playing as this install's guest.\n\nGalaxies "
-                   "are played by account only, and a guest is not let in. "
-                   "Log in, or create an account, to keep playing. "
-                   "The galaxies this install joined as a guest come with you "
-                   "when you log in.")
-GUEST_WARN_EVERY = 24 * 3600
+# Galaxies behind the relay are viewed, joined and played by account only, so a
+# guest is sent to log in before the launcher asks for a name or anything else.
+LOGIN_TITLE = "Log in to play"
+LOGIN_TEXT = "Log in, or create an account, to view, join or play."
 
 
 def guest_relays(records, uid) -> list:
@@ -4151,29 +4146,26 @@ class Launcher:
                 self.say("account: email not verified, not joining or playing")
                 return False
 
-    def _guest_ready(self) -> bool:
-        """Whether a guest goes on to join or play, after it is warned that
-        galaxies are played by account only. An account goes on unasked, and so
-        does a guest warned within GUEST_WARN_EVERY. A guest that logs in from
-        the warning goes on as the account."""
+    def _login_ready(self) -> bool:
+        """Whether this install is logged in to an account, which a galaxy
+        behind the relay needs to be viewed, joined or played. An account goes
+        on unasked. A guest is sent to log in and goes on only as the account
+        it logs in to, with its address verified."""
         ident = account_identity(self.data_dir)
         if ident is None or ident.account:
             return True
-        now = time.monotonic()
-        last = getattr(self, "_guest_warned_at", None)
-        if last is not None and now - last < GUEST_WARN_EVERY:
-            return True
         value = self.view.choose(
-            GUEST_ONLY_TITLE, GUEST_ONLY_TEXT,
-            [("Play as guest", "guest", False), ("Log in", "log_in", True)])
-        if value is None:
-            self.say("account: guest warning closed, not joining or playing")
+            LOGIN_TITLE, LOGIN_TEXT,
+            [("Close", None, False), ("Log in", "log_in", True)])
+        if value != "log_in":
+            self.say("account: not logged in, not joining or playing")
             return False
-        self._guest_warned_at = now
-        if value == "log_in":
-            self.on_account()
-            return self._email_ready()
-        return True
+        self.on_account()
+        ident = account_identity(self.data_dir)
+        if ident is None or not ident.account:
+            self.say("account: still not logged in, not joining or playing")
+            return False
+        return self._email_ready()
 
     def _guest_games(self, ident):
         """The names of the galaxies this install's guest joined, while the
@@ -4778,7 +4770,7 @@ class Launcher:
         bind_multiplayer_paths(self.game_root, self.data_dir,
                                log=self.say_threadsafe)
         if store_wants_token(cfg) and not (self._email_ready()
-                                          and self._guest_ready()):
+                                          and self._login_ready()):
             return
         token = player_token(self.data_dir) if store_wants_token(cfg) else None
         try:
@@ -4854,8 +4846,12 @@ class Launcher:
 
         Checks come first (name, build, closed galaxy, seat name), then the
         notice, then the request, so a refusal or a change of mind writes
-        nothing.
+        nothing. A galaxy behind the relay is for accounts, so a guest is sent
+        to log in before it is asked for a name.
         """
+        if (store_wants_token({"store": g.store})
+                and not self._login_ready()):
+            return
         civ = self.player or self.ask_player_name(
             "Before you can join a galaxy, this launcher needs to know who you "
             "are.")
@@ -4884,7 +4880,7 @@ class Launcher:
 
         cfg = {"store": g.store}
         if store_wants_token(cfg) and not (self._email_ready()
-                                          and self._guest_ready()):
+                                          and self._login_ready()):
             return
         token = player_token(self.data_dir) if store_wants_token(cfg) else None
         try:
@@ -5135,6 +5131,9 @@ class Launcher:
                 'example:\n\n{"store": "C:\\\\galaxies\\\\demo"}')
             return
 
+        # A guest logs in before it is asked for a name.
+        if store_wants_token(cfg) and not self._login_ready():
+            return
         # The name is first needed here, so it is not asked at first run.
         civ = self.player or self.ask_player_name(
             "Before you can join a galaxy, this launcher needs to know who you "
@@ -5168,7 +5167,7 @@ class Launcher:
         # folder or LAN turn_server gets none. An identity that cannot be
         # minted is a missing header, not a refusal to start.
         if store_wants_token(cfg) and not (self._email_ready()
-                                          and self._guest_ready()):
+                                          and self._login_ready()):
             return
         token = player_token(self.data_dir) if store_wants_token(cfg) else None
         if token is not None and token() is None:
