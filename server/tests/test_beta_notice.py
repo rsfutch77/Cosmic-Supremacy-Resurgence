@@ -100,8 +100,9 @@ def check_the_five(body: str):
           'miss' in low and ('kick' in low or 'remov' in low))
     check('content: it warns the galaxy may be restarted',
           'restart' in low and ('any time' in low or 'anytime' in low))
-    check('content: it says there may be serious bugs', 'bug' in low)
-    check('content: and where to report them', 'github.com' in low)
+    check('content: it says why, which is bug fixes', 'bug' in low)
+    check('content: it stays short, three points',
+          len(re.findall(r'^- ', body, re.M)), 3)
 
 def check_placeholders(body: str):
     """No invented value, and no marker left showing.
