@@ -59,6 +59,40 @@ def quiet(_msg=''):
     pass
 
 
+def queue_ship(blob, civ, design):
+    """`blob` with one of `civ`'s planets, one BadGuy cannot see, building
+    `design`: its wealth queue's nested section becomes a `SHIP` one."""
+    tree = sp.parse_blob(blob)
+    for pid, pl in sorted(sections(blob).items()):
+        if fog._owner(blob, pl) != civ:
+            continue
+        plpr = next(pl.find('PLPR'), None)
+        prod = next(plpr.find('PROD'), None) if plpr else None
+        if prod is None:
+            continue
+        raw = bytes(blob[prod.start:prod.end])
+        if mo.prod_kind(raw) != b'WLTH':
+            continue
+        at = mo.PROD_KIND_OFF + mo._prod_list_len(raw)
+        head = bytes(blob[prod.payload:prod.payload + at])
+        nested = b'SHIP' + struct.pack('<I', (1 << sp.VERSION_SHIFT) | 4)
+        return sp.replace_payload(blob, tree, prod,
+                                  head + nested + struct.pack('<I', design))
+    raise AssertionError(f'no wealth queue on a planet of {civ}')
+
+
+def unresolved_queues(blob):
+    """[(planet id, design id)] of the queued ships whose design is not in
+    the blob."""
+    designs = {oid for _off, oid, _name in idg.design_records(blob)}
+    out = []
+    for pid, (_owner, prod, _plpr, _name) in mo.planet_index(blob).items():
+        design = mo.prod_builds(prod) if prod else None
+        if design is not None and design not in designs:
+            out.append((pid, design))
+    return out
+
+
 def sections(blob):
     """{planet id: PLNT section}."""
     tree = sp.parse_blob(blob)
@@ -293,6 +327,20 @@ def main():
     check('    and restore puts the other seven back',
           mo.designs_of(fog.restore(blob, 'BadGuy', view), GOOD),
           mo.designs_of(blob, GOOD))
+
+    # The planet pass withholds other civs' queues while a never-colonised
+    # planet is left, and serves them live once none is; the private pass sees
+    # whichever queues survive it. It is run on a blob that holds one.
+    print('\na queue naming a design no ship uses')
+    queued = queue_ship(blob, GOOD, 664)
+    qview = fog._private(queued, 'BadGuy', quiet)
+    check('the design is kept, for the view keeps the queue that names it',
+          mo.designs_of(qview, GOOD), {657, 664})
+    check('every queued design resolves in the view',
+          unresolved_queues(qview), [])
+    check('    and restore still puts all eight back',
+          mo.designs_of(fog.restore(queued, 'BadGuy', qview), GOOD),
+          mo.designs_of(queued, GOOD))
     check('BadGuy\'s own private sections are untouched',
           [owner_section(view, BAD, t) for t in fog.WITHHELD],
           [owner_section(blob, BAD, t) for t in fog.WITHHELD])

@@ -59,7 +59,8 @@ it holds at the `Owner` constructor's defaults (`0x546430`):
   never ran either offline.
 - `EXSY`, `GOVS` and `SPQS` empty, and every `CVTR` trait 0.
 - Only the admirals their ships and fleets follow, only the designs their
-  ships are built to or those admirals' rules name, and no scan reports.
+  ships are built to, any planet's queue is building or those admirals'
+  rules name, and no scan reports.
 - The end-galaxy vote in `USSE` at 0. The rest of `USSE` is the News
   screen's settings and stays.
 - `SERV` with `Owner:652` and the active flag at 0. The baseline stays while
@@ -668,10 +669,23 @@ def _followed(blob, oid, objects):
     return [r for a, r in admirals if a in named]
 
 
-def _served_designs(blob, oid, data, crews, admirals):
+def _queued_designs(blob):
+    """The design ids named by the ship any planet's `PROD` is building, owned
+    or not: a view keeps every queue, so these designs must stay too. A queue
+    naming a design the view lacks loads with no item and the client crashes
+    when it saves."""
+    out = set()
+    for _owner, prod, _plpr, _name in mo.planet_index(blob).values():
+        design = mo.prod_builds(prod) if prod else None
+        if design is not None:
+            out.add(design)
+    return out
+
+
+def _served_designs(blob, oid, data, crews, admirals, queued=frozenset()):
     """(start, end, bytes) serving a civ's DATA with only the designs its
-    ships are built to or `admirals`' rules name, and no scan reports, or
-    None when the block does not walk."""
+    ships are built to, a queue is building (`queued`), or `admirals`' rules
+    name, and no scan reports, or None when the block does not walk."""
     block = _design_block(blob, data)
     if block is None:
         return None
@@ -681,7 +695,7 @@ def _served_designs(blob, oid, data, crews, admirals):
              if owner == oid and shpr and len(shpr) >= 4}
     rules = b''.join(r[SECTION_HEAD + mo.ADML_FIXED:] for r in admirals)
     kept = [blob[a:b] for d, a, b in designs
-            if d in ships or struct.pack('<I', d) in rules]
+            if d in ships or d in queued or struct.pack('<I', d) in rules]
     return (start, end, struct.pack('<I', len(kept)) + b''.join(kept)
             + EMPTY_LIST)
 
@@ -722,6 +736,7 @@ def _private(blob: bytes, civ: str, log=print) -> bytes:
     turn = icv.turn_of(blob)
     owners = _owners(blob, tree)
     viewer = owners[civ][0] if civ in owners else None
+    queued = _queued_designs(blob)
     edits = []
     for name, (oid, o) in owners.items():
         if name == civ:
@@ -747,7 +762,7 @@ def _private(blob: bytes, civ: str, log=print) -> bytes:
                                    + b''.join(admirals))
             if new != blob[adms.start:adms.end]:
                 edits.append((adms.start, adms.end, new))
-        designs = _served_designs(blob, oid, data, crews, admirals)
+        designs = _served_designs(blob, oid, data, crews, admirals, queued)
         if designs is None:
             log(f"  fog: {civ}: {name}'s designs do not walk; served whole")
         elif designs[2] != blob[designs[0]:designs[1]]:
