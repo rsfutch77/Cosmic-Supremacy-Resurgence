@@ -919,11 +919,30 @@ def size_front_art(html):
     return html.replace(_FRONT_ART, FRONT_ART)
 
 
+_INSTALL_LINE_RE = re.compile(
+    r"<p>\s*You need to download and install the\s+<a\s[^>]*>\s*client-software\s*</a>"
+    r"\s*,\s*in order to enter any of the galaxies listed below\s*</p>", re.I)
+_LAUNCHER_LINE = (
+    "<p>To enter a galaxy you need the launcher.</p>"
+    "<p><a href=\"/download_client.php.html\" class=\"dl-btn\">Download the launcher</a></p>")
+
+
+def say_launcher(html):
+    """Replace the archived "download and install the client-software" line.
+
+    The Download panel on archived pages still describes the 2015 installer.
+    The hand-written pages carry the launcher wording in their overrides; this
+    gives every archived page the same text and button.
+    """
+    return _INSTALL_LINE_RE.sub(lambda m: _LAUNCHER_LINE, html)
+
+
 PATCHES = [
     ("remove the Live Chat tab", remove_live_chat),
     ("point the Forum tab at the Facebook group", repoint_forum_tab),
     ("hide the dead account login", remove_account_box),
     ("replace the archived galaxy list", replace_galaxy_list),
+    ("say launcher in the Download panel", say_launcher),
     ("remove the Firewall sub-tab", remove_firewall_subtab),
     ("hide the Tools sub-tab", remove_tools_subtab),
     ("remove the ToDo List sub-tab", remove_todo_subtab),
