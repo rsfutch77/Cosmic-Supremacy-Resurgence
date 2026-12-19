@@ -281,6 +281,13 @@ def main():
     check('the contents page gains the link', '/wiki/manual/glossary.html' in once, True)
     check('the link is added once', patches.link_glossary(once), once)
     check('other pages are left alone', patches.link_glossary('<p>Overview</p>'), '<p>Overview</p>')
+    print('archived pages say launcher, not installer')
+    old = "<p>You need to download and install the <a href=download_client.php>client-software</a>, in order to enter any of the galaxies listed below</p>"
+    new = patches.say_launcher(old)
+    check('the installer line is gone', 'install' in new, False)
+    check('the launcher button is added', 'class="dl-btn"' in new, True)
+    check('the line is replaced once', patches.say_launcher(new), new)
+    check('other text is left alone', patches.say_launcher('<p>Overview</p>'), '<p>Overview</p>')
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
 
