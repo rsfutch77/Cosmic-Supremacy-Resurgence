@@ -346,6 +346,13 @@ giving away a fleet, a fleet not laid out as measured, and any change to
 another civ's fleet are refused. A refused step leaves its ships where they
 were served.
 
+`DISS` on a single ship is Dismantle Ship (`0x458040`): the offline branch
+(`0x0056F974`) destroys it, `SAVE+0` unchanged. The menu (`0x0050AE6A`)
+offers it for a ship outside a fleet, with no crew, in orbit of one of the
+civ's own planets. A ship the civ was served on its own and the submission
+leaves out is dismantled when it meets all three, and stays as served
+otherwise.
+
 What is refused
 ---------------
 Everything not listed above is not accepted, among it another civ's admirals,
@@ -415,7 +422,7 @@ COMMANDS = {
     'TRRS': ('Market trades', 'buys or sells resources'),
     'MCFL': ('Fleets', 'puts selected ships into a new or named fleet'),
     'RNFL': ('Fleets', 'renames a fleet'),
-    'DISS': ('Fleets', 'disbands a fleet'),
+    'DISS': ('Fleets', 'disbands a fleet or dismantles a ship'),
     # Runs a governor on one planet or all it governs; the other rules
     # judge what its rules change.
     'RNGV': (None, 'runs a governor now'),
@@ -1258,6 +1265,52 @@ def set_fleets(blob, civ_oid, layout, renumbered=None):
     body = bytearray(blob[glxy.payload:glxy.end])
     for start, end, new in sorted(edits, reverse=True):
         body[start - glxy.payload:end - glxy.payload] = new
+    return sp.replace_payload(blob, tree, glxy, bytes(body))
+
+
+def dismantle_orders(served, sub, civ_oid):
+    """(dismantled, refusals) for the civ's single ships a submission leaves
+    out, judged against the state served. `dismantled` is sorted ship ids."""
+    t_objects = space_objects(sub)[2]
+    placed = set()
+    for o in t_objects:
+        if o['tag'] == b'SHIP':
+            placed.add(o['oid'])
+        else:
+            placed |= {m for m, _s, _v in o.get('members') or ()}
+    unread = any(o['why'] for o in t_objects)
+    owners = {oid: p[0] for oid, p in planet_index(served).items()}
+    dismantled, refusals = [], []
+    for o in space_objects(served)[2]:
+        s = o['oid']
+        if (o['tag'] != b'SHIP' or o['owner'] != civ_oid or o['why']
+                or s in placed):
+            continue
+        crew = crew_of(o['shpr'])
+        orbit = struct.unpack_from('<I', o['dyno'], 8)[0]
+        if unread:
+            why = 'the submission holds a ship or fleet that cannot be read'
+        elif crew is None:
+            why = 'its crew cannot be read'
+        elif crew:
+            why = 'it still has a crew aboard'
+        elif owners.get(orbit) != civ_oid:
+            why = 'only a ship in orbit of one of your planets can be dismantled'
+        else:
+            dismantled.append(s)
+            continue
+        refusals.append(f'ship {s}: dismantling DROPPED, {why}; it stays as '
+                        f'served')
+    return dismantled, refusals
+
+
+def without_ships(blob, oids):
+    """`blob` with these single ships' SHIP sections taken out of GLXY."""
+    tree, glxy, objects = space_objects(blob)
+    body = bytearray(blob[glxy.payload:glxy.end])
+    for o in reversed(objects):
+        if o['tag'] == b'SHIP' and o['oid'] in oids:
+            del body[o['sec'].start - glxy.payload:o['sec'].end - glxy.payload]
     return sp.replace_payload(blob, tree, glxy, bytes(body))
 
 
@@ -5799,6 +5852,17 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                     accepted += 1
                 for was, oid in renumbered.items():
                     log(f"    fleet {oid}: submitted as {was} and renumbered")
+
+            # Dismantled ships, before the ship orders and people that would
+            # otherwise find them missing.
+            dismantled, refusals = dismantle_orders(served, sub, mine)
+            for why in refusals:
+                drop(why)
+            if dismantled:
+                blob = without_ships(blob, set(dismantled))
+                for oid in dismantled:
+                    log(f"    ship {oid}: dismantled")
+                    accepted += 1
 
             # ship orders
             for ship_oid, (_claimed, dyno) in sorted(ship_index(sub).items()):

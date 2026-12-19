@@ -3541,6 +3541,12 @@ turns were advanced with `gamectl.Client.advance_turn`. Each step is one change 
   exact reverse: the blob after leaving and rejoining is byte-identical to the one before.
 - **Disbanding** removes the `FLET` and returns every member with empty orders. `SAVE+0` is not
   lowered.
+- **Dismantle Ship** is `DISS` on a single ship, sent once per selected ship from the menu
+  handler at `0x00458040` (menu id `0x9220`). The offline branch (`0x0056F974`) unlinks the ship
+  and deletes it: nothing lands and nothing is refunded. The menu (`0x0050AE6A`) offers it only
+  for a ship outside a fleet, with no crew, in orbit of one of the civ's own planets. The merge
+  dismantles a single ship a submission leaves out when it meets all three (18 December 2026,
+  `test_fleets_merge.py`).
 
 - [x] **Fleets are carried, and one has run through the live referee.** Forming, renaming,
   fleet orders, ships leaving and joining, one fleet joining another, and disbanding are merged in
