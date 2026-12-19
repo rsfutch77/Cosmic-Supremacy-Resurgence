@@ -145,7 +145,7 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
              prior=None, orders=True, poll=2.0, poll_max=None, rounds=1,
              reopen_at=None, next_turn_at=None, loses_orders=False,
              stop_after=None, check_at=None, asleep=None,
-             ahead_at=None):
+             ahead_at=None, wait_for_play=False):
     """One whole turn against a fake clock. Returns what it did.
 
     `ahead_at` is when the game runs past the served turn (a turn the player
@@ -249,6 +249,7 @@ def run_turn(capture_every=5.0, uploads_per_turn=2, submit_every=None,
             submit_every=submit_every, send_now=Ask(clock, ask_at),
             reopen=Ask(clock, reopen_at),
             check_now=Ask(clock, check_at),
+            wait_for_play=wait_for_play,
             stop=(None if stop_after is None
                   else lambda: clock.now() - start >= stop_after),
             log=lambda *a: None, clock=clock.now, sleep=clock.sleep)
@@ -510,6 +511,33 @@ def test_reopen_after_the_turn_closed_serves_the_new_turn():
           len(r.served), 2)
 
 
+def test_a_new_turn_opens_by_itself_only_from_an_open_game():
+    """The launcher's rule: a game open as the turn ends is closed and opened
+    on the next turn; with no game open, the next turn waits for Play."""
+    print('a new turn with wait_for_play')
+    r = run_turn(seconds=600.0, next_turn_at=610.0, rounds=2,
+                 wait_for_play=True, stop_after=2000.0)
+    check('a game open at the deadline opens the next turn by itself',
+          [f.get('turn') for _t, k, f in r.states if k == 'serving'], [7, 8])
+    check('and nothing waits for Play',
+          [k for _t, k, _f in r.states if k == 'ready'], [])
+
+    r = run_turn(seconds=600.0, close_at=100.0, next_turn_at=610.0, rounds=2,
+                 wait_for_play=True, stop_after=2000.0)
+    check('a game the player closed does not open the next turn',
+          [f.get('turn') for _t, k, f in r.states if k == 'serving'], [7])
+    check('which is reported ready instead',
+          [f.get('turn') for _t, k, f in r.states if k == 'ready'], [8])
+
+    r = run_turn(seconds=600.0, close_at=100.0, next_turn_at=610.0, rounds=2,
+                 wait_for_play=True, reopen_at=Clock().now() + 800.0,
+                 stop_after=3000.0)
+    check('Play opens the ready turn',
+          [f.get('turn') for _t, k, f in r.states if k == 'serving'], [7, 8])
+    check('when it is pressed and not before',
+          round(r.serve_times[-1]), lambda t: 800 <= t <= 806)
+
+
 def test_the_read_schedule():
     """The poll gap follows the distance to the deadline on both sides of it."""
     print('the read schedule')
@@ -693,6 +721,7 @@ if __name__ == '__main__':
     test_indicator_states()
     test_play_again_opens_the_turn_on_the_submission()
     test_reopen_after_the_turn_closed_serves_the_new_turn()
+    test_a_new_turn_opens_by_itself_only_from_an_open_game()
     test_the_read_schedule()
     test_reads_across_a_whole_turn()
     test_a_turn_published_late_is_not_waited_out()

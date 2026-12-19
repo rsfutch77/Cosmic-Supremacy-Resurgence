@@ -565,6 +565,30 @@ app._mp_state("serve_failed", turn=14, civ="DemoPlayer",
               error="client did not become readable within 180s")
 check("a failed serve leaves the game marked gone", app.mp_client_gone, True)
 
+# A new turn waits for Play instead of opening the game by itself.
+check("the launcher's loop opens a new turn only on Play",
+      "wait_for_play=True" in inspect.getsource(L.Launcher.start_multiplayer),
+      True)
+app = bare(mp_store=Store(turn=15, left=930.0), mp_thread=Thread(alive=True),
+           mp_playing={"id": "galaxy-one", "name": "Galaxy One"})
+app._mp_state("waiting", turn=14, civ="DemoPlayer")
+app._mp_state("ready", turn=15, civ="DemoPlayer", seconds_left=930.0)
+check("a ready turn marks the game gone, so Play asks the loop to open it",
+      app.mp_client_gone, True)
+check("and counts as between turns", (app.mp_waiting, app.mp_ready),
+      (True, True))
+app._refresh_turn()
+check("the readout says to press Play", app.view.turn_label,
+      L.TURN_READY_NOTE.format(turn=15))
+queued = []
+while not app.msgs.empty():
+    queued.append(app.msgs.get())
+check("and the galaxy's row moves to the new turn",
+      [m[:3] for m in queued if isinstance(m, tuple)],
+      [("__mp_serving__", "galaxy-one", 15)])
+app._mp_state("serving", turn=15, civ="DemoPlayer")
+check("serving it ends the ready state", app.mp_ready, False)
+
 print()
 print("a game this launcher started holds the followed galaxy's turn")
 

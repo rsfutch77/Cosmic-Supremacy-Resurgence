@@ -164,6 +164,72 @@ def test_hold():
           serves, lambda got: len(got) == 1 and got[0] >= 10)
 
 
+def run_waiting(wait_for_play, plan, max_serves=3, max_sleeps=600):
+    """`follow` on turn 2 with every serve failing; `plan` maps a sleep count
+    to 'publish' (the next turn) or 'play' (Play). Returns
+    ([(served turn, sleeps by then)], [(kind, turn)], lines)."""
+    s = fresh_store()
+    reopen = threading.Event()
+    serves, kinds, lines = [], [], []
+    now = [1_000_000.0]
+    sleeps = [0]
+
+    def serve(blob, civ, **kw):
+        serves.append((s.current()[0], sleeps[0]))
+        raise SystemExit('client did not become readable within 180s')
+
+    def sleep(seconds):
+        sleeps[0] += 1
+        now[0] += max(seconds, 0.01)
+        step = plan.get(sleeps[0])
+        if step == 'publish':
+            turn = s.current()[0] + 1
+            s.publish(turn, b'T%d' % turn * 64)
+        elif step == 'play':
+            reopen.set()
+
+    def stop():
+        return len(serves) >= max_serves or sleeps[0] >= max_sleeps
+
+    kept = (player_turn.serve, player_turn.close)
+    player_turn.serve = serve
+    player_turn.close = lambda force=False: None
+    try:
+        player_turn.follow(s, 'Neighbor', poll=0.01, poll_max=5.0, stop=stop,
+                           reopen=reopen, wait_for_play=wait_for_play,
+                           on_state=lambda kind, **f: kinds.append(
+                               (kind, f.get('turn'))),
+                           log=lines.append, clock=lambda: now[0],
+                           sleep=sleep)
+    finally:
+        player_turn.serve, player_turn.close = kept
+    return serves, kinds, lines
+
+
+def test_wait_for_play():
+    print('a launcher left running opens a new turn only on Play')
+    serves, kinds, lines = run_waiting(
+        True, {20: 'publish', 60: 'publish', 100: 'play'})
+    check('the turn the loop started on is served at once, and retried once',
+          [t for t, _ in serves[:2]], [2, 2])
+    check('a published turn is not served until Play',
+          serves[2:], lambda got: len(got) == 1 and got[0][1] >= 100)
+    check('Play serves the newest turn, not the one first reported ready',
+          serves[2][0] if len(serves) > 2 else None, 4)
+    check('each new turn is reported ready once',
+          [t for k, t in kinds if k == 'ready'], [3, 4])
+    check('and the log says Play opens it',
+          any('turn 3: ready, the game opens when you press Play' in x
+              for x in lines), True)
+
+    print('the same loop without wait_for_play, as the command line runs it')
+    serves, kinds, _ = run_waiting(False, {20: 'publish'})
+    check('serves the published turn by itself',
+          [t for t, _ in serves], [2, 2, 3])
+    check('and reports nothing ready', [k for k, _ in kinds if k == 'ready'],
+          [])
+
+
 class Proc:
     def __init__(self, code):
         self.pid, self.code = 4242, code
@@ -289,6 +355,7 @@ if __name__ == '__main__':
     test_timeouts()
     test_retry()
     test_hold()
+    test_wait_for_play()
     test_launch()
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     if FAIL:

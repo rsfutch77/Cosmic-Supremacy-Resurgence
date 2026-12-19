@@ -456,6 +456,81 @@ try:
     src = inspect.getsource(player_turn.follow)
     check("the turn loop reports a refused interim upload to the launcher",
           'emit("send_failed"' in src, True)
+
+    print("\n12. a box left open for hours sends the log as it is at Send")
+    d = galaxy_dir()
+    later = "[13:23:48] [Ada] turn 17: COULD NOT SERVE, said while the box was open\n"
+
+    def growing(app, choose):
+        """The box, with the turn loop writing to the log while it is up."""
+        real = app._choice_dialog
+
+        def box(*a, **k):
+            got = real(*a, **k)
+            with open(os.path.join(d, L.LOG_NAME), "a", encoding="utf-8") as f:
+                f.write(later)
+            return got
+        app._choice_dialog = box
+        return app
+
+    app = growing(make_app(d, f"{ROOT}/sandbox"), ("send",))
+    Relay.got.clear()
+    app.offer_log(L.LOG_WHY_TURN)
+    app.drain()
+    posted = json.loads(Relay.got[0][2]) if Relay.got else {"log": ""}
+    text_sent = zlib.decompress(base64.b64decode(posted["log"])).decode() \
+        if posted["log"] else ""
+    check("Send uploads the lines written while the box was open",
+          "said while the box was open" in text_sent, True)
+    check("and the copy beside the log is what went",
+          open(os.path.join(d, L.REDACTED_LOG_NAME), encoding="utf-8").read(),
+          text_sent)
+    d = galaxy_dir()
+    app = growing(make_app(d, f"{ROOT}/sandbox"), ("read", None))
+    app.offer_log()
+    copy = open(os.path.join(d, L.REDACTED_LOG_NAME), encoding="utf-8").read()
+    check("Read it first opens the log as it is when pressed",
+          "said while the box was open" in copy, True)
+
+    print("\n13. lines from the turn loop reach the file while a box is open")
+    d = fresh_dir()
+    app = types.SimpleNamespace(msgs=queue.Queue(), view=FakeView(),
+                                _logfh=None, _pending=[])
+    for name in ("_open_log", "_persist", "say", "say_threadsafe", "_drain"):
+        setattr(app, name, getattr(L.Launcher, name).__get__(app))
+    for name in ("_on_control_done", "_on_games", "_show_player_code"):
+        setattr(app, name, lambda *a: None)
+    app._open_log(d)
+    stamps = iter(["02:07:38", "13:23:48"])
+    import datetime as _dt
+
+    class Clock(_dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            h, m, s = map(int, next(stamps).split(":"))
+            return _dt.datetime(2026, 12, 19, h, m, s)
+    _dt_real = _dt.datetime
+    _dt.datetime = Clock
+    try:
+        # Said on the loop's thread while the UI thread is held by a box.
+        t = threading.Thread(target=app.say_threadsafe,
+                             args=("[Ada] turn 238: COULD NOT SERVE",))
+        t.start()
+        t.join()
+        on_disk = open(os.path.join(d, L.LOG_NAME), encoding="utf-8").read()
+        check("the file has the line before the queue is drained",
+              "[02:07:38] [Ada] turn 238: COULD NOT SERVE" in on_disk, True)
+        check("the pane has not drawn it yet", app.view.log, [])
+        # The box closes hours later and the queue drains.
+        app._drain()
+    finally:
+        _dt.datetime = _dt_real
+    on_disk = open(os.path.join(d, L.LOG_NAME), encoding="utf-8").read()
+    check("draining draws it in the pane", app.view.log,
+          ["[Ada] turn 238: COULD NOT SERVE"])
+    check("and does not write it again with the drain's time",
+          (on_disk.count("COULD NOT SERVE"), "13:23:48" in on_disk), (1, False))
+    app._logfh.close()
 finally:
     L.player_token = real_token
     L.install_uid = real_uid

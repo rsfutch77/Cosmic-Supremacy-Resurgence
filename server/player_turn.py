@@ -358,8 +358,8 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
            capture_every: float = CAPTURE_EVERY,
            uploads_per_turn: int = UPLOADS_PER_TURN,
            submit_every: float = None, send_now=None, reopen=None,
-           check_now=None, hold=None, log=print, clock=time.time,
-           sleep=time.sleep):
+           check_now=None, hold=None, wait_for_play: bool = False,
+           log=print, clock=time.time, sleep=time.sleep):
     """Play one civ's turns as the store publishes them.
 
     One pass is: serve the current turn, wait until its deadline, take the
@@ -382,6 +382,11 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
     sets it when this machine's internet connection comes or goes).
     `hold()`, while true, keeps a turn from being served, since serving
     closes whatever runs on the client (the launcher's replay).
+
+    `wait_for_play` opens the game for a new turn by itself only when the
+    game was open as the last turn ended. Otherwise the turn waits until
+    `reopen` is set, so a launcher left running with no game open opens
+    nothing. The first turn is served at once, since the loop starts on Play.
 
     The state is captured every `capture_every` seconds and uploaded
     `uploads_per_turn` times across the turn, the last at the deadline.
@@ -453,8 +458,33 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
             emit("reachable", civ=civ)
         return got
 
+    wait_for_play = wait_for_play and reopen is not None
+
+    def await_play(turn, deadline):
+        """(turn, deadline) once Play is pressed, following any turn that
+        closes meanwhile. None once stopped."""
+        told = None
+        while not halted():
+            if told != turn:
+                told = turn
+                log(f"[{civ}] turn {turn}: ready, the game opens when you "
+                    f"press Play")
+                emit("ready", turn=turn, civ=civ,
+                     seconds_left=deadline - clock())
+            if reopen.is_set():
+                reopen.clear()
+                log(f"[{civ}] turn {turn}: opening the game, you asked")
+                return turn, deadline
+            nap(poll_gap(deadline - clock(), poll, poll_max), until=wants_turn)
+            got = current_or_wait()
+            if got is None:
+                return None
+            turn, deadline = got
+        return None
+
     played = 0
     auto_retried = None             # the turn already retried after a failed serve
+    need_play = False               # the next turn waits for Play
     while not halted():
         def current_or_wait():
             """(turn, deadline), retrying while the store cannot be read.
@@ -480,6 +510,12 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
         if got is None:
             break
         turn, deadline = got
+        if need_play:
+            got = await_play(turn, deadline)
+            if got is None:
+                break
+            turn, deadline = got
+            need_play = False
 
         blob = served_blob(store, civ, turn)
 
@@ -543,6 +579,8 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
             if retry:
                 log(f"[{civ}] turn {turn}: opening the game again, you asked")
                 emit("reopening", turn=turn, civ=civ)
+            else:
+                need_play = wait_for_play
             continue
 
         if reopen is not None:
@@ -632,6 +670,10 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
             except BaseException as exc:                    # noqa: BLE001
                 # At the deadline the client may already be closed; send the
                 # last capture taken.
+                if final:
+                    import game_cycle as gc
+                    if not gc.client_pids():
+                        closed[0] = True
                 if final and held is not None:
                     log(f"[{civ}] turn {turn}: could not take a last capture "
                         f"({exc}); sending the {len(held):,} bytes already "
@@ -681,6 +723,9 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
 
         # A final send that failed on an outage, kept for `keep_sending`.
         unsent = None
+        # Whether the player's game closed before the turn ended. Only a game
+        # still open opens the next turn by itself.
+        closed = [False]
 
         # The upload interval divides the time left in the turn by the budget.
         left0 = deadline - clock() if deadline else None
@@ -747,6 +792,7 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
                     # spawns PowerShell, so it is checked only after a failure.
                     import game_cycle as gc
                     if not gc.client_pids():
+                        closed[0] = True
                         log(f"[{civ}] turn {turn}: the game has closed, "
                             f"sending what was captured before it did")
                         try:
@@ -813,6 +859,7 @@ def follow(store: TurnStore, civ: str, poll: float = 5.0, rounds: int = 0,
 
         # The turn has closed, so the referee's note now exists.
         report_refusals(store, civ, turn, log=log, emit=emit)
+        need_play = wait_for_play and closed[0]
 
     emit("stopped", turns=played)
     return played

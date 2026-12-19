@@ -1251,6 +1251,10 @@ GALAXY_ENDED_NOTE = "this galaxy has ended"
 # What the turn readout says when the game could not be opened on a turn.
 SERVE_FAILED_NOTE = "the game did not open; press Play to try again"
 
+# What the turn readout says once a new turn is published while no game is
+# open. The game opens on Play.
+TURN_READY_NOTE = "turn {turn} is ready; press Play to open it"
+
 # What the turn readout says while a game this launcher started holds the
 # client that the followed galaxy's turn needs.
 HELD_BY_GAME_NOTE = "a game is open; this galaxy's turn starts when you close it"
@@ -3052,6 +3056,13 @@ def beta_notice_text(state, galaxy: str = None):
 LOG_NAME = "launcher.log"
 REDACTED_LOG_NAME = "launcher-redacted.log"
 
+# The UI thread and the turn loop both write the log file.
+LOG_FILE_LOCK = threading.Lock()
+
+
+class PersistedLine(str):
+    """A log line already in the file, queued only for the window's pane."""
+
 LOG_UPLOAD_CAP = 256 * 1024   # bytes in a copy meant to be sent
 
 _CAP_NOTE = 200   # bytes held back for the line saying what the cap dropped
@@ -3540,6 +3551,7 @@ class Launcher:
         # Whether the loop is between turns. Only then does a stopped galaxy
         # outrank the readout's other notes.
         self.mp_waiting = False
+        self.mp_ready = False
         # Since when the loop has been unable to read the galaxy's store, or
         # None while it can. An unreadable store freezes the deadline the same
         # way a referee that is off does.
@@ -5073,8 +5085,11 @@ class Launcher:
                 self.mp_reopening = True
                 turn = self.mp_turn
                 where = f"{here} at turn {turn}" if turn else here
-                self.say(f"multiplayer: opening {where} again, with the "
-                         f"orders you already sent")
+                if getattr(self, "mp_ready", False):
+                    self.say(f"multiplayer: opening {where}")
+                else:
+                    self.say(f"multiplayer: opening {where} again, with the "
+                             f"orders you already sent")
             else:
                 self.warn(f"You are already playing {here}.")
             return False
@@ -5265,6 +5280,7 @@ class Launcher:
         # `stall_after` answers with its ceiling.
         self.mp_turn_seconds = (state or {}).get("turn_seconds")
         self.mp_waiting = False
+        self.mp_ready = False
         self.mp_capture = None
         self.mp_client_seen = False
         self.mp_client_gone = False
@@ -5308,6 +5324,10 @@ class Launcher:
                     reopen=self.mp_reopen,
                     check_now=self.mp_check_now,
                     hold=self.client_in_use,
+                    # A new turn opens the game by itself only when the game
+                    # was open as the last one ended; otherwise it waits for
+                    # Play, so a launcher left running opens nothing.
+                    wait_for_play=True,
                     log=self.say_threadsafe)
             except BaseException as exc:            # noqa: BLE001
                 # A dead worker must say so. A relay refusal is said in the
@@ -5527,7 +5547,7 @@ class Launcher:
             if playing:
                 self.msgs.put(("__mp_played__", playing["id"], turn))
         elif kind in ("waiting", "overtaken", "lost", "done",
-                      "stopped", "failed", "serve_failed"):
+                      "stopped", "failed", "serve_failed", "ready"):
             # The turn is over, however it ended, or its game never came up,
             # so nothing is still on its way.
             self.mp_sending = False
@@ -5557,6 +5577,15 @@ class Launcher:
             # try again (`_take_turn_loop`).
             self.mp_client_seen = False
             self.mp_client_gone = True
+        if kind == "ready":
+            # A new turn waits for Play, which asks the loop to open it
+            # (`_take_turn_loop`). Its row reads as not yet played.
+            self.mp_client_seen = False
+            self.mp_client_gone = True
+            playing = getattr(self, "mp_playing", None)
+            if playing and turn is not None:
+                self.msgs.put(("__mp_serving__", playing["id"], turn,
+                               getattr(self, "mp_deadline", None)))
 
         self.mp_note = {
             "serving": "starting your turn",
@@ -5570,6 +5599,7 @@ class Launcher:
             "overtaken": "that turn closed without you",
             "lost": "that turn could not be sent",
             "serve_failed": SERVE_FAILED_NOTE,
+            "ready": TURN_READY_NOTE.format(turn=turn),
             "failed": f"stopped: {facts.get('error', 'unknown')}",
             "stopped": "stopped",
             "done": "finished",
@@ -5578,8 +5608,11 @@ class Launcher:
             # Once the galaxy has ended, that is the note whatever the loop
             # does on its way out.
             self.mp_note = GALAXY_ENDED_NOTE
-        # Set from the same kind as the note, so the two cannot come apart.
-        self.mp_waiting = kind == "waiting"
+        # Set from the same kind as the note, so the two cannot come apart. A
+        # ready turn is between turns too: past its deadline Play greys out
+        # and a galaxy that stops there is reported.
+        self.mp_waiting = kind in ("waiting", "ready")
+        self.mp_ready = kind == "ready"
         if kind in ("submitted", "waiting", "failed", "stopped", "done",
                     "serve_failed", "held"):
             self.say_threadsafe(f"multiplayer: {self.mp_note} ({civ})")
@@ -5605,6 +5638,7 @@ class Launcher:
         self.mp_deadline = None
         self.mp_turn_seconds = None
         self.mp_waiting = False
+        self.mp_ready = False
         self.mp_unreachable = None
         self.mp_capture = None
         self.mp_client_seen = False
@@ -5733,7 +5767,8 @@ class Launcher:
                   quiet_if_nowhere: bool = False):
         """Write the redacted copy, say what it holds, and send it on Send.
 
-        UI thread. "Read it first" opens exactly the file that is sent.
+        UI thread. "Read it first" opens the copy as the log is then, and
+        Send rewrites it once more and uploads that file.
         """
         if getattr(self, "log_sending", False):
             self.say("log: one is already on its way")
@@ -5763,11 +5798,19 @@ class Launcher:
                  ("Not now", None, False)))
             if what != "read":
                 break
+            # The box can stay open for hours, so the copy is the log as it
+            # is now.
+            try:
+                path = write_redacted_log(self.data_dir)
+            except OSError as exc:
+                self.say(f"log: could not refresh the copy to read ({exc})")
             self._open_file(path)
         if what != "send":
             self.say("log: not sent")
             return
         try:
+            # Rewritten at Send, so the lines since the box opened go too.
+            path = write_redacted_log(self.data_dir)
             with open(path, encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
         except OSError as exc:
@@ -6467,33 +6510,43 @@ class Launcher:
 
     def _open_log(self, data_dir: str):
         try:
-            self._logfh = open(os.path.join(data_dir, "launcher.log"), "a",
-                               buffering=1, encoding="utf-8")
+            fh = open(os.path.join(data_dir, "launcher.log"), "a",
+                      buffering=1, encoding="utf-8")
         except OSError:
             return                      # the pane still works; the file is a bonus
-        # Each line carries the time of day; this line gives the date and
-        # the offset from UTC they are in.
-        self._logfh.write(f"\n=== launcher started "
-                          f"{time.strftime('%Y-%m-%d %H:%M:%S%z')} ===\n")
-        for line in self._pending:
-            self._logfh.write(line + "\n")
-        self._pending.clear()
+        with LOG_FILE_LOCK:
+            self._logfh = fh
+            # Each line carries the time of day; this line gives the date and
+            # the offset from UTC they are in.
+            fh.write(f"\n=== launcher started "
+                     f"{time.strftime('%Y-%m-%d %H:%M:%S%z')} ===\n")
+            for line in self._pending:
+                fh.write(line + "\n")
+            self._pending.clear()
 
     def _persist(self, msg: str):
+        """Write one line to the log file, stamped now. Any thread."""
         import datetime
         line = f"[{datetime.datetime.now().strftime('%H:%M:%S')}] {msg}"
-        if self._logfh is None:
-            self._pending.append(line)
-            return
-        try:
-            self._logfh.write(line + "\n")
-        except (OSError, ValueError):
-            pass
+        with LOG_FILE_LOCK:
+            fh = getattr(self, "_logfh", None)
+            if fh is None:
+                self.__dict__.setdefault("_pending", []).append(line)
+                return
+            try:
+                fh.write(line + "\n")
+            except (OSError, ValueError):
+                pass
 
     def say_threadsafe(self, msg: str):
-        """Called from any other thread. The window is drawn from one thread
-        only, so the line goes through the queue that thread drains."""
-        self.msgs.put(msg)
+        """Called from any other thread.
+
+        The file gets the line now, stamped when it was said, since a box
+        open on the UI thread can hold the queue for hours. The window is
+        drawn from one thread only, so the pane gets it through the queue.
+        """
+        self._persist(msg)
+        self.msgs.put(PersistedLine(msg))
 
     def _watch_network(self, now: float = None):
         """Asks Windows every NET_CHECK_EVERY seconds whether this machine is
@@ -6688,6 +6741,8 @@ class Launcher:
                 elif isinstance(msg, tuple) and msg and msg[0] == "__log_sent__":
                     _tag, reply, err, path = msg
                     self._on_log_sent(reply, err, path)
+                elif isinstance(msg, PersistedLine):
+                    self.view.append_log(msg)
                 else:
                     self.say(msg)
         except queue.Empty:
