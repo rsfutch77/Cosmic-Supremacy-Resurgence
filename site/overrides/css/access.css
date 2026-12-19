@@ -129,3 +129,19 @@ ul#tab li.current a { color: #444; background-position: 100% -33px; }
 a:focus-visible, button:focus-visible, input:focus-visible, video:focus-visible {
   outline: 2px solid #ffd24d; outline-offset: 2px;
 }
+
+/* The Download tab is orange, drawn from the same sprites as the other tabs.
+   The text is near-black: white on this orange is under 4.5:1. */
+ul#menu li:has(> a[href="/download_client.php.html"]) { background-image: url(../pageimages/menu_item_dl.jpg); }
+ul#menu li#active:has(> a[href="/download_client.php.html"]) { background-image: url(../pageimages/menu_item_dl.jpg); }
+ul#menu li:has(> a[href="/download_client.php.html"]) a { background-image: url(../pageimages/menu_item_tail_dl.jpg); color: #111; }
+ul#menu li#active:has(> a[href="/download_client.php.html"]) a { background-image: url(../pageimages/menu_item_tail_dl.jpg); }
+
+/* The in-page Download links: the same orange as the tab, with a bevel. */
+a.dl-btn {
+  display: inline-block; padding: 3px 12px; color: #111; font-weight: bold;
+  text-decoration: none; border: 1px solid #6b3000; border-radius: 5px;
+  background: linear-gradient(#f7a24a, #e07a1a 50%, #c9650c);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+a.dl-btn:hover { background: linear-gradient(#ffb15e, #ec8626 50%, #d8700f); }
