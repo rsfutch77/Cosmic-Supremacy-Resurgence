@@ -3648,11 +3648,14 @@ def rule_value_refusal(tag, fields):
         if f[1] not in INTERCEPT_MODES or f[2] not in SHIP_CLASSES:
             return 'its mode or ship class is not one the editor offers'
     elif tag == b'MASH':
-        if f[2] not in RULE_RANK:
+        # 1 at most, 0 at least; 1 all of my planets, 0 the list;
+        # 1 Sufficiently, 0 Fully
+        _design, planets, rank, at_most, all_planets, sufficiently = f
+        if rank not in RULE_RANK:
             return 'its rank is not between 0 and 9'
-        if not (_flag(f[3]) and _flag(f[4]) and _flag(f[5])):
+        if not (_flag(at_most) and _flag(all_planets) and _flag(sufficiently)):
             return 'a switch is neither of its two choices'
-        if not f[5] and not f[1]:
+        if not all_planets and not planets:
             return 'it names no planet'
     elif tag in (b'RLYP', b'RZPT', b'SCRG'):
         why = _place_refusal(f[:6], f[6], f[7])
