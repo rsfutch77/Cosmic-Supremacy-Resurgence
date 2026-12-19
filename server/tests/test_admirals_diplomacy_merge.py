@@ -306,8 +306,8 @@ def rule_values():
     for label, rule, why in (
             ('MASH rank 10', (b'MASH', 2, i32(0) + ids() + i32(10, 0)
                               + b'\1\1'), 'rank is not between 0 and 9'),
-            ('MASH specific planets naming none', (b'MASH', 2, i32(0) + ids()
-                                                   + i32(3, 0) + b'\1\0'),
+            ('MASH Sufficiently at specific planets naming none',
+             (b'MASH', 2, i32(0) + ids() + i32(3, 0) + b'\0\1'),
              'names no planet'),
             ('ATPL with no target', (b'ATPL', 0, ids()), 'names no target'),
             ('ASFL adding to no fleet', (b'ASFL', 1, i32(0, 0) + i32(0)
@@ -362,7 +362,11 @@ def rule_values():
             ('RZPT at an absolute count of 5', ((b'RZPT', 0, place(
                 on=(265,)) + i32(1, 5)),)),
             ('ICSH single Battleships within 1000', ((b'ICSH', 2,
-                                                      i32(1000, 2, 5)),))):
+                                                      i32(1000, 2, 5)),)),
+            ('MASH Fully manning one design at all of my planets',
+             ((b'MASH', 2, i32(685) + ids() + i32(0, 0) + b'\1\0'),)),
+            ('MASH Fully manning at planet 265, at most rank 4',
+             ((b'MASH', 2, i32(0) + ids(265) + i32(4, 1) + b'\0\0'),))):
         check(f'{label} is read',
               mo.read_admiral(adml(230, b'a1', rules=rules)), (b'a1', ''))
 

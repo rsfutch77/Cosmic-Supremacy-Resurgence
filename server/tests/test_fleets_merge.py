@@ -415,8 +415,55 @@ def main():
           (len(notes['DemoPlayer']), mo.planet_index(out)[138][3][1]),
           (1, b'Kept'))
 
+    dismantling(f0c)
+
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
+
+
+def rebuilt(blob, ship_oid, crew=None, orbit=None):
+    """`blob` with one single ship's crew records or orbit planet replaced."""
+    objs = []
+    for sec in objects(blob):
+        if oid(sec) == ship_oid:
+            head, (dyno, shpr) = parts(sec)
+            if crew is not None:
+                shpr = crewed(shpr, crew)
+            if orbit is not None:
+                dyno = dyno[:8] + struct.pack('<I', orbit) + dyno[12:]
+            sec = ship(head, dyno, shpr)
+        objs.append(sec)
+    return with_objects(blob, objs)
+
+
+def left_out(blob, ship_oid):
+    return with_objects(blob, [s for s in objects(blob) if oid(s) != ship_oid])
+
+
+def dismantling(f0c):
+    print('Dismantle Ship: a single ship the submission leaves out')
+    bare = rebuilt(f0c, 193, crew=[])
+    others = [s for s in objects(bare) if oid(s) != 193]
+    out, notes = merged(bare, ('DemoPlayer', left_out(bare, 193)))
+    check('unmanned, in orbit of its own planet: it is gone, nothing else is',
+          (notes, objects(out), high(out)), ({}, others, high(bare)))
+    check('  and the blob parses', bool(sp.parse_blob(out)), True)
+
+    sub = rebuilt(left_out(bare, 193), 194, crew=[])
+    out, notes = merged(bare, ('DemoPlayer', sub))
+    check('    with crew retired from another ship the same turn, both taken',
+          (notes, [oid(s) for s in objects(out)],
+           len(mo.population(out, ME)[1][194])), ({}, [194, 197, 198], 0))
+
+    for label, served, why in (
+            ('with a crew aboard', f0c, 'still has a crew aboard'),
+            ("in orbit of another civ's planet",
+             rebuilt(bare, 193, orbit=186), 'in orbit of one of your planets')):
+        out, notes = merged(served, ('DemoPlayer', left_out(served, 193)))
+        said = notes.get('DemoPlayer', [])
+        check(f'{label}: refused, the ship as served',
+              (any(why in n for n in said), objects(out)),
+              (True, objects(served)))
 
 
 if __name__ == '__main__':
