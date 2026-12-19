@@ -390,9 +390,8 @@ def remove_account_box(html):
 # The home page override was written with this note inline. The patch rewrites
 # it to the same text, so the wording lives here and every page follows it.
 GALAXIES_NOTE = (
-    "<p><b>Coming soon.</b><br><span class='small'>No galaxies are running "
-    "yet. This is where they will be listed once multiplayer is back."
-    "</span></p>")
+    "<p><b>Galaxy One is open.</b><br><span class='small'>Download the "
+    "launcher to join.</span></p>")
 
 # The listing the referee publishes after each tick (server/public_listing.py).
 GALAXIES_SRC = ("https://firebasestorage.googleapis.com/v0/b/"
