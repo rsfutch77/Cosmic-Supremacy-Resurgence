@@ -27,6 +27,7 @@ the AI should play, see
 ## Play it
 
 **[⬇ Download the latest release](https://github.com/rsfutch77/Cosmic-Supremacy-Resurgence/releases/latest)**
+or get it on **[itch.io](https://borret.itch.io/cosmic-supremacy-resurgence)**
 
 1. **Unzip the whole folder** somewhere you can write to, Desktop or Downloads
    is perfect. Don't run it from inside the zip, and don't put it in Program
