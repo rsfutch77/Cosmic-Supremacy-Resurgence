@@ -296,6 +296,12 @@ and merge `main` in first if it is not.
     relay's log shows signed-in requests answered 200 after it. The relay is
     deployed by hand, so skipping this leaves players on the last deploy's
     rules: v0.7.0 shipped without one.
+12. For a major release (x.0.0 or a new minor, not a patch), upload the
+    signed zip to the itch.io page, `borret.itch.io/cosmic-supremacy-resurgence`:
+    Edit game, Upload files, then delete the old zip and keep Windows ticked.
+    The launcher updates itself, so patch releases skip this. The zip is over
+    the browser tool's 10 MB upload cap, so upload it by hand, or see
+    `docs/verification/private/Listings_Drafts.md` for the chunked method.
 
 The launcher and the patched clients are signed; the original
 `CosmicSupremacy.exe` is not. SmartScreen can still warn while a new
