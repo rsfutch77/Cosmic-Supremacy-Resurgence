@@ -352,8 +352,9 @@ were served.
 (`0x0056F974`) destroys it, `SAVE+0` unchanged. The menu (`0x0050AE6A`)
 offers it for a ship outside a fleet, with no crew, in orbit of one of the
 civ's own planets. A ship the civ was served on its own and the submission
-leaves out is dismantled when it meets all three, and stays as served
-otherwise.
+leaves out is dismantled when it is in such an orbit, and stays as served
+otherwise. A crew it was served with is judged with the people below, as
+landed or retired within the turn, and the ship stays when they are refused.
 
 What is refused
 ---------------
@@ -1310,8 +1311,10 @@ def set_fleets(blob, civ_oid, layout, renumbered=None):
 
 
 def dismantle_orders(served, sub, civ_oid):
-    """(dismantled, refusals) for the civ's single ships a submission leaves
-    out, judged against the state served. `dismantled` is sorted ship ids."""
+    """(dismantled, crewed, refusals) for the civ's single ships a submission
+    leaves out, judged against the state served. Both lists are sorted ship
+    ids; a `crewed` ship is dismantled only if the people step accepts where
+    its crew went."""
     t_objects = space_objects(sub)[2]
     placed = set()
     for o in t_objects:
@@ -1321,7 +1324,7 @@ def dismantle_orders(served, sub, civ_oid):
             placed |= {m for m, _s, _v in o.get('members') or ()}
     unread = any(o['why'] for o in t_objects)
     owners = {oid: p[0] for oid, p in planet_index(served).items()}
-    dismantled, refusals = [], []
+    dismantled, crewed, refusals = [], [], []
     for o in space_objects(served)[2]:
         s = o['oid']
         if (o['tag'] != b'SHIP' or o['owner'] != civ_oid or o['why']
@@ -1333,16 +1336,14 @@ def dismantle_orders(served, sub, civ_oid):
             why = 'the submission holds a ship or fleet that cannot be read'
         elif crew is None:
             why = 'its crew cannot be read'
-        elif crew:
-            why = 'it still has a crew aboard'
         elif owners.get(orbit) != civ_oid:
             why = 'only a ship in orbit of one of your planets can be dismantled'
         else:
-            dismantled.append(s)
+            (crewed if crew else dismantled).append(s)
             continue
         refusals.append(f'ship {s}: dismantling DROPPED, {why}; it stays as '
                         f'served')
-    return dismantled, refusals
+    return dismantled, crewed, refusals
 
 
 def without_ships(blob, oids):
@@ -1448,8 +1449,11 @@ def _everyone(planets, ships):
     return citizens, soldiers
 
 
-def people_acceptable(served, submitted, civ_oid):
+def people_acceptable(served, submitted, civ_oid, leaving=()):
     """(ok, reason) for everything a civ did to its own people in one turn.
+
+    `leaving` are served ships the submission dismantles; their crews count
+    as served and must have landed or retired.
 
     What a submission may do, given that it never ticks:
 
@@ -1475,7 +1479,7 @@ def people_acceptable(served, submitted, civ_oid):
     pb, sb = population(submitted, civ_oid)
     if pa is None or pb is None:
         return False, 'the citizen or military array is unreadable'
-    if set(pa) != set(pb) or set(sa) != set(sb):
+    if set(pa) != set(pb) or set(sa) - set(leaving) != set(sb):
         return False, 'the set of planets or ships changed within the turn'
 
     cit_a, sol_a = _everyone(pa, sa)
@@ -5904,7 +5908,8 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
 
             # Dismantled ships, before the ship orders and people that would
             # otherwise find them missing.
-            dismantled, refusals = dismantle_orders(served, sub, mine)
+            dismantled, crewed, refusals = dismantle_orders(
+                served, sub, mine)
             for why in refusals:
                 drop(why)
             if dismantled:
@@ -6180,7 +6185,7 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                     blob = set_queues(blob, mine, records)
 
             # Everybody this civ holds, judged together (see people_acceptable).
-            ok, why = people_acceptable(blob, sub, mine)
+            ok, why = people_acceptable(blob, sub, mine, crewed)
             planets_before, ships_before = population(blob, mine)
             planets_after, ships_after = population(sub, mine)
             drafted, price = (draft_price(blob, sub, mine) if ok
@@ -6221,6 +6226,17 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                     log(f"    ship {oid}: crew {len(ships_before[oid])} -> "
                         f"{len(ships_after[oid])}")
                     accepted += 1
+            # A ship dismantled with a crew goes only once its crew is placed.
+            if crewed and ok:
+                blob = without_ships(blob, set(crewed))
+                for oid in crewed:
+                    log(f"    ship {oid}: dismantled, crew of "
+                        f"{len(ships_before[oid])} landed or retired")
+                    accepted += 1
+            for oid in ([] if ok else crewed):
+                drop(f"ship {oid}: dismantling DROPPED, the changes to its "
+                     f"crew and your other people were refused; it stays as "
+                     f"served")
             # People on planets and ships other civs own, against the state
             # served: never copied, always named.
             for why in foreign_people_refusals(served_planets, served_crews,
