@@ -455,15 +455,46 @@ def dismantling(f0c):
           (notes, [oid(s) for s in objects(out)],
            len(mo.population(out, ME)[1][194])), ({}, [194, 197, 198], 0))
 
-    for label, served, why in (
-            ('with a crew aboard', f0c, 'still has a crew aboard'),
-            ("in orbit of another civ's planet",
-             rebuilt(bare, 193, orbit=186), 'in orbit of one of your planets')):
-        out, notes = merged(served, ('DemoPlayer', left_out(served, 193)))
-        said = notes.get('DemoPlayer', [])
-        check(f'{label}: refused, the ship as served',
-              (any(why in n for n in said), objects(out)),
-              (True, objects(served)))
+    served = rebuilt(bare, 193, orbit=186)
+    out, notes = merged(served, ('DemoPlayer', left_out(served, 193)))
+    check("in orbit of another civ's planet: refused, the ship as served",
+          (any('in orbit of one of your planets' in n
+               for n in notes.get('DemoPlayer', [])), objects(out)),
+          (True, objects(served)))
+
+    print('Dismantle Ship: the crew taken off in the same turn')
+    ships = {oid(s): s for s in objects(f0c)}
+    home = struct.unpack_from('<I', parts(ships[193])[1][0], 8)[0]
+    crew = mo.population(f0c, ME)[1][193]
+    citizens, stationed = mo.population(f0c, ME)[0][home]
+    check('the fixture ship has a crew, in orbit of its own planet',
+          (len(crew) > 0, mo.planet_index(f0c)[home][0]), (True, ME))
+    rest = [s for s in objects(f0c) if oid(s) != 193]
+
+    def landed(blob, soldiers):
+        return mo.set_people(blob, home, mo.citizen_bytes(
+            mo.planet_index(blob)[home][2]), soldiers)
+
+    sub = landed(left_out(f0c, 193), stationed + crew)
+    out, notes = merged(f0c, ('DemoPlayer', sub))
+    check('landed on the planet: the ship is gone and its crew stationed',
+          (notes, objects(out), mo.population(out, ME)[0][home][1]),
+          ({}, rest, stationed + crew))
+    check('  and the blob parses', bool(sp.parse_blob(out)), True)
+
+    out, notes = merged(f0c, ('DemoPlayer', left_out(f0c, 193)))
+    check('retired: the ship is gone and nobody lands',
+          (notes, objects(out), mo.population(out, ME)[0][home][1]),
+          ({}, rest, stationed))
+
+    sub = landed(left_out(f0c, 193), stationed + crew + crew)
+    out, notes = merged(f0c, ('DemoPlayer', sub))
+    said = notes.get('DemoPlayer', [])
+    check('landed twice over: people and dismantling refused, all as served',
+          (any('people DROPPED' in n for n in said),
+           any('ship 193: dismantling DROPPED' in n for n in said),
+           objects(out), mo.population(out, ME)),
+          (True, True, objects(f0c), mo.population(f0c, ME)))
 
 
 if __name__ == '__main__':
