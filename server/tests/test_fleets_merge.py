@@ -320,6 +320,44 @@ def main():
           (layout(out, THEM), last_fleet(out, 198)),
           (([198], {203: (b'Battle Fleet', [197])}), 203))
 
+    print('an order naming a renumbered fleet follows it')
+    move = mo.fleet_index(f3)[202]['dyno']
+    check('a Move To order names its objects at DYNO+24 and DYNO+29',
+          (mo.order_type(move), mo.order_objects_at(move)), (1, [24, 29]))
+
+    def ordered_at(blob, ship_oid, target):
+        """`blob` with one SHIP ordered to move to object `target`."""
+        dyno = bytearray(move)
+        for at in (24, 29):
+            struct.pack_into('<I', dyno, at, target)
+        objs = objects(blob)
+        i = next(i for i, o in enumerate(objs) if oid(o) == ship_oid)
+        head, (_dyno, shpr) = parts(objs[i])
+        objs[i] = ship(head, bytes(dyno), shpr)
+        return with_objects(blob, objs)
+
+    def named(blob, ship_oid):
+        dyno = mo.ship_index(blob)[ship_oid][1]
+        return [struct.unpack_from('<I', dyno, at)[0] for at in (24, 29)]
+
+    following = ordered_at(formed(f0c, 202, [197]), 198, 202)
+    out, notes = merged(f0c, ('BadGuy', following))
+    check('alone: nothing refused, and 198 names fleet 202',
+          (notes, named(out, 198), list(layout(out, THEM)[1])),
+          ({}, [202, 202], [202]))
+    out, notes = merged(f0c, ('DemoPlayer', f1), ('BadGuy', following))
+    check('merged second: nothing refused', notes, {})
+    check("  BadGuy's fleet is 203 and 198's order names 203",
+          (list(layout(out, THEM)[1]), named(out, 198)), ([203], [203, 203]))
+    check('  and nothing but the two ids changed in the order',
+          len(mo.ship_index(out)[198][1]), len(move))
+    out, notes = merged(f0c, ('BadGuy', ordered_at(f0c, 198, 202)))
+    check('an order naming a fleet that was not formed is refused', notes,
+          {'BadGuy': ['ship 198: order DROPPED, it names fleet 202, which was '
+                      'not formed']})
+    check('  and the ship keeps the order served',
+          mo.ship_index(out)[198][1], mo.ship_index(f0c)[198][1])
+
     print('what cannot be carried safely is refused, saying why')
     elsewhere = moved(f0c, 194)
     four_apart = moved(f4, 194)
