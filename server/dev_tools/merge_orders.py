@@ -338,7 +338,9 @@ submission leaves each of its ships. Every ship keeps its `SHPR` as served, its
 crew judged with the people below; a ship leaving takes the fleet's position
 and its own submitted `DYNO`, and a fleet keeps its header. A new fleet raises
 `SAVE+0` and is renumbered like a design when another player's new object took
-its id. It is refused unless its id is new, it names the submitter, its name
+its id, and an order naming it, in `SHCO` and in the `u32` after it, follows.
+An order naming a new id that is no fleet formed this turn is refused. A new
+fleet is refused unless its id is new, it names the submitter, its name
 fits the client's 32 characters, and it holds at least one ship, each the
 submitter's as served, placed once in the submission, and all at one position.
 A ship joins only the civ's own fleet, at that fleet's position. Moving or
@@ -659,6 +661,44 @@ def order_type(dyno):
     if dyno is None or len(dyno) < at + 9 or dyno[at:at + 4] != b'SHCO':
         return None
     return dyno[at + 8]
+
+
+SHCO_TARGET = 4                 # in a SHCO payload: the object the order names
+
+
+def order_objects_at(dyno):
+    """Offsets in a whole DYNO section of the object ids its order names: the
+    target in SHCO and the id that follows SHCO. Empty when it does not read."""
+    at = 8 + DYNO_ORBIT
+    if dyno is None or len(dyno) < at + 8 or dyno[at:at + 4] != b'SHCO':
+        return []
+    size = struct.unpack_from('<I', dyno, at + 4)[0] & sp.SIZE_MASK
+    found = [at + 8 + size]
+    if size >= SHCO_TARGET + 4:
+        found.insert(0, at + 8 + SHCO_TARGET)
+    return [o for o in found if o + 4 <= len(dyno)]
+
+
+def with_order_objects(dyno, renumbered):
+    """A whole DYNO section whose order names each renumbered fleet by the id
+    it took. The engine closes on an order naming an object that is no ship
+    or fleet."""
+    out = bytearray(dyno)
+    for at in order_objects_at(dyno):
+        oid = struct.unpack_from('<I', out, at)[0]
+        if oid in renumbered:
+            struct.pack_into('<I', out, at, renumbered[oid])
+    return bytes(out)
+
+
+def order_fleet_refusal(dyno, high, formed):
+    """Why an order may not be taken, or None: it names a new object id that
+    is not a fleet this submission formed. `high` is the highest id served."""
+    for at in order_objects_at(dyno):
+        oid = struct.unpack_from('<I', dyno, at)[0]
+        if oid > high and oid not in formed:
+            return f'it names fleet {oid}, which was not formed'
+    return None
 
 
 def ship_designs(blob):
@@ -1154,7 +1194,8 @@ def fleet_orders(served, sub, civ_oid, names, admirals=(), remap=None):
                     refusals.append(f'fleet {fid}: {why}')
                 why = ((order_module_refusal(taken, members, designs, modules)
                         or order_target_refusal(taken, civ_oid, target_places,
-                                                target_owners))
+                                                target_owners)
+                        or order_fleet_refusal(taken, high, accepted))
                        if taken != was['dyno'] else None)
                 if why:
                     refusals.append(f'fleet {fid}: order DROPPED, {why}')
@@ -5657,6 +5698,7 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
     """
     served = blob if served is None else served
     served_ships = ship_index(served)
+    served_high = struct.unpack_from('<I', served, idg.HIGH_WATER_ID)[0]
     served_members = {m: f['owner'] for f in fleet_index(served).values()
                       for m, _s, _v in f['members']}
     ship_design_of = ship_designs(served)
@@ -5837,15 +5879,22 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                                             mine_admirals, admiral_remap)
             for why in refusals:
                 drop(why)
+            formed, fleet_remap = set(), {}
             if layout is not None:
-                renumbered = {}
+                renumbered = fleet_remap
                 for was in sorted(f for f, v in layout['fleets'].items()
                                   if v['new']):
+                    formed.add(was)
                     oid = was
                     if oid <= idg.max_object_id(blob):
                         oid = next_object_id(blob)
                         renumbered[was] = oid
                     blob = set_high_water(blob, oid)
+                # An order naming a renumbered fleet follows it.
+                for f in layout['fleets'].values():
+                    f['dyno'] = with_order_objects(f['dyno'], renumbered)
+                for s, dyno in layout['out'].items():
+                    layout['out'][s] = with_order_objects(dyno, renumbered)
                 blob = set_fleets(blob, mine, layout, renumbered)
                 for line in layout['log']:
                     log(f"    {line}")
@@ -5892,10 +5941,12 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
                 why = (order_module_refusal(dyno, [ship_oid], ship_design_of,
                                             served_modules)
                        or order_target_refusal(dyno, mine, order_places,
-                                               order_owners))
+                                               order_owners)
+                       or order_fleet_refusal(dyno, served_high, formed))
                 if why:
                     drop(f"ship {ship_oid}: order DROPPED, {why}")
                     continue
+                dyno = with_order_objects(dyno, fleet_remap)
                 blob = replace_dyno(blob, ship_oid, dyno)
                 log(f"    ship {ship_oid}: order taken "
                     f"({len(as_served)} -> {len(dyno)} bytes)")
