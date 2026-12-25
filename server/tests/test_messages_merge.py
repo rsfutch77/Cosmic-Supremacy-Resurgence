@@ -162,6 +162,22 @@ def main():
           (b'Message from GoodGuy - Subject: 100pct (b)',
            b'a/b (i)x(/i)\r\nZo\xeb'))
     check('with no note', notes, {})
+    sub = send(send(m0, GOOD, [BAD], b'first', b'we won\x92t \x93go\x94 \x96 yet\x85'),
+               GOOD, [BAD], b'second', b'plain')
+    out, notes = merged(m0, ('GoodGuy', sub))
+    check('Windows-1252 punctuation gets stand-ins, and both of two arrive',
+          [m[1:3] for m in messages(out, BAD)][-2:],
+          [(b'Message from GoodGuy - Subject: first',
+            b'we won\'t "go" - yet...'),
+           (b'Message from GoodGuy - Subject: second', b'plain')])
+    check('with no note', notes, {})
+    out, notes = merged(m0, ('GoodGuy',
+                             send(m0, GOOD, [BAD], b'gap', b'a\x81b')))
+    check('a byte Windows-1252 leaves undefined is still refused',
+          (messages(out, BAD), notes.get('GoodGuy')),
+          (messages(m0, BAD),
+           ["message b'gap' DROPPED, it holds characters the client cannot "
+            "show"]))
 
     print('\ntext that would harm a receiving client (M18)')
     sub = send(m0, GOOD, [BAD], b'%s%s%s%n%n', b'%s%s%s%n%n %x %d')
