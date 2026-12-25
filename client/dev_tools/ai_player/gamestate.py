@@ -563,8 +563,8 @@ class Snapshot:
     def class_at(self, vftable):
         return ev.resolve_class_name(self.h, vftable, self.state.rtti_cache)
 
-    def refresh(self):
-        self.state.scan()
+    def refresh(self, full=False):
+        self.state.scan(full=full)
         self.turn = self.rd32(TURN_COUNTER)
         by = collections.defaultdict(list)
         for raw in self.state.objects:
