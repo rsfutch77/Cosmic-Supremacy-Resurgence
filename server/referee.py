@@ -132,8 +132,9 @@ def replay_scans(snap, scans, log=print) -> None:
     if not scans:
         return
     import remote
-    alloc = {o['id']: o['addr'] - 8 for o in snap.state.objects
-             if not o['static']}
+    import scan
+    alloc = scan.allocations(snap, [t for _civ, _kind, targets in scans
+                                    for t in targets])
     rem = remote.Remote(snap.state.pid, log=lambda *_: None)
     try:
         for civ, kind, targets in scans:

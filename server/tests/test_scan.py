@@ -104,6 +104,7 @@ def main():
 
     store_and_worker()
     turn_close()
+    loading_galaxy()
 
     print(f'\n{len(PASS)} passed, {len(FAIL)} failed')
     return 1 if FAIL else 0
@@ -299,6 +300,46 @@ def over_lan(root, store, turn):
         httpd.shutdown()
         httpd.server_close()
         turn_server.STORE, turn_server.VERBOSE = kept_store, kept_verbose
+
+
+class LoadingSnap:
+    """A client whose objects arrive one list per read."""
+
+    def __init__(self, *loads):
+        self.loads, self.reads = list(loads), 0
+        self.state = self
+        self.refresh()
+
+    def refresh(self, full=False):
+        ids = self.loads[min(self.reads, len(self.loads) - 1)]
+        self.objects = [{'id': i, 'addr': 0x1000 * i + 8, 'static': False}
+                        for i in ids] + [{'id': 1, 'addr': 0x400008,
+                                          'static': True}]
+        self.reads += 1
+
+
+def loading_galaxy():
+    print('a galaxy still loading')
+    now = [0.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    def clock():
+        return now[0]
+
+    snap = LoadingSnap([32], [32], [32, 734])
+    alloc = scan.allocations(snap, [734, 32], sleep=sleep, clock=clock)
+    check('a fleet that loads late is waited for', alloc.get(734), 0x1000 * 734)
+    check('    over two more reads', snap.reads, 3)
+    check('    and a template in the module is left out', 1 in alloc, False)
+    snap = LoadingSnap([32, 734])
+    scan.allocations(snap, [734], sleep=sleep, clock=clock)
+    check('a loaded galaxy is read once', snap.reads, 1)
+    snap, now[0] = LoadingSnap([32]), 0.0
+    alloc = scan.allocations(snap, [734], wait=5.0, sleep=sleep, clock=clock)
+    check('an object that never loads is given up on', 734 in alloc, False)
+    check('    after the wait', now[0], 5.0)
 
 
 def refused_http(fn, *a):

@@ -339,7 +339,12 @@ crew judged with the people below; a ship leaving takes the fleet's position
 and its own submitted `DYNO`, and a fleet keeps its header. A new fleet raises
 `SAVE+0` and is renumbered like a design when another player's new object took
 its id, and an order naming it, in `SHCO` and in the `u32` after it, follows.
-An order naming a new id that is no fleet formed this turn is refused. A new
+An order naming a new id that is no fleet formed this turn is refused. Once
+every submission is in, an order naming a ship that joined a fleet follows the
+fleet, and one naming a fleet that is gone follows the ship or fleet holding
+most of its ships, the lowest id on a tie. A civ whose order followed another
+civ's ships holds a news item saying which sector up to three parts headed
+for, largest first, and never how many ships a part holds. A new
 fleet is refused unless its id is new, it names the submitter, its name
 fits the client's 32 characters, and it holds at least one ship, each the
 submitter's as served, placed once in the submission, and all at one position.
@@ -690,6 +695,139 @@ def with_order_objects(dyno, renumbered):
         if oid in renumbered:
             struct.pack_into('<I', out, at, renumbered[oid])
     return bytes(out)
+
+
+PARTS_TOLD = 3                  # the parts of a split fleet a notice describes
+
+
+def fleet_parts(served, blob):
+    """{object id: [(holder id, ships held)]} for each ship or fleet served
+    that is no object in `blob`: the ships and fleets holding its ships now,
+    the most ships first, the lowest id on a tie. One whose ships are all
+    gone has no entry: the engine turns an order naming it into a move to
+    where it was."""
+    holder = {}
+    for o in space_objects(blob)[2]:
+        if o['tag'] == b'FLET':
+            holder.update((m, o['oid']) for m, _s, _v in o['members'])
+        else:
+            holder[o['oid']] = o['oid']
+    present = set(holder.values())
+    out = {}
+    for o in space_objects(served)[2]:
+        if o['oid'] in present or o['why']:
+            continue
+        ships = ([m for m, _s, _v in o['members']] if o['tag'] == b'FLET'
+                 else [o['oid']])
+        held = collections.Counter(holder[s] for s in ships if s in holder)
+        if held:
+            out[o['oid']] = sorted(held.items(), key=lambda h: (-h[1], h[0]))
+    return out
+
+
+def order_follows(served, blob):
+    """{object id: the id an order naming it follows}: a ship follows the
+    fleet holding it, a fleet the largest of its fleet_parts."""
+    return {oid: parts[0][0] for oid, parts in fleet_parts(served, blob).items()}
+
+
+SECTOR_SIZE = 200               # GSET sectorsize when the galaxy names none
+
+
+def heading(dyno, sector_size):
+    """Where an object's order takes it, as a notice says it: the sector its
+    route ends in, numbered x/z/y from 0 as the map labels them."""
+    at = dyno.find(b'ROUT', 8) if dyno is not None else -1
+    if order_type(dyno) in (None, 0) or at < 0 \
+            or len(dyno) < at + 8 + ROUT_END + 12:
+        return b'held its position'
+    end = struct.unpack_from('<3f', dyno, at + 8 + ROUT_END)
+    return b'headed for sector ' + '/'.join(
+        str(int(c // sector_size)) for c in end).encode()
+
+
+def follow_notice(served, blob, was, parts, names):
+    """(title, body) of the news item telling a civ what became of the ship or
+    fleet `was` its orders named, or None when its text cannot be shown. It
+    says where up to PARTS_TOLD parts went and never how many ships each
+    holds."""
+    then = {o['oid']: o for o in space_objects(served)[2]}[was]
+    now = {o['oid']: o for o in space_objects(blob)[2]}
+    size = gset_value(blob, 'sectorsize') or SECTOR_SIZE
+    whose = str(names.get(then['owner'], then['owner'])).encode('latin1',
+                                                               'replace')
+    if then['tag'] == b'SHIP':
+        target, what = whose + b"'s ship", b' has joined a fleet'
+        lines = [target + b' has joined a fleet, which '
+                 + heading(now[parts[0][0]]['dyno'], size)
+                 + b'.', b'Your ships are following that fleet.']
+    else:
+        target = whose + b"'s fleet " + then['name']
+        what = b' has re-formed' if len(parts) == 1 else b' has split up'
+        if len(parts) == 1:
+            lines = [target + b' has re-formed, and '
+                     + heading(now[parts[0][0]]['dyno'], size)
+                     + b'.', b'Your ships are following it.']
+        else:
+            ranks = (b'The largest part', b'The next largest',
+                     b'The one after that')
+            lines = [target + b' has split up.']
+            lines += [rank + b' ' + heading(now[oid]['dyno'],
+                                            size) + b'.'
+                      for rank, (oid, _n) in zip(ranks, parts[:PARTS_TOLD])]
+            if len(parts) > PARTS_TOLD:
+                lines.append(b'The remaining ships split into additional '
+                             b'fleets.')
+            lines.append(b'Your ships are following the part they judged '
+                         b'largest.')
+    title = plain_text(b'Fleet report: ' + target + what)
+    body = plain_text(b'\r\n'.join(lines), BODY_CONTROLS)
+    return None if None in (title, body) else (title, body)
+
+
+def with_orders_following(served, blob, log=None, names=None):
+    """`blob` with every order that names a ship or fleet re-formed since
+    `served` naming what order_follows gives for it, and a news item for each
+    civ whose order followed another civ's ships."""
+    parts = fleet_parts(served, blob)
+    if not parts:
+        return blob
+    follows = {oid: p[0][0] for oid, p in parts.items()}
+    owner_was = {o['oid']: o['owner'] for o in space_objects(served)[2]}
+    orders = [('SHIP', oid, owner, dyno)
+              for oid, (owner, dyno) in ship_index(blob).items()]
+    orders += [('FLET', oid, f['owner'], f['dyno'])
+               for oid, f in fleet_index(blob).items() if f['dyno'] is not None]
+    told = set()
+    for tag, oid, owner, dyno in sorted(orders):
+        taken = with_order_objects(dyno, follows)
+        if taken == dyno:
+            continue
+        was = struct.unpack_from('<I', dyno, order_objects_at(dyno)[0])[0]
+        blob = replace_dyno(blob, oid, taken, tag)
+        if owner_was.get(was) != owner:
+            told.add((owner, was))
+        if log is not None:
+            log(f"{'fleet' if tag == 'FLET' else 'ship'} {oid}: its order "
+                f"follows {was} to {follows[was]}")
+    turn = icv.turn_of(served)
+    for civ, was in sorted(told):
+        notice = follow_notice(served, blob, was, parts[was], names or {})
+        table = news.read_table(blob)
+        if None in (notice, table, _new_news_at(blob, civ)):
+            continue
+        next_id, strings = table
+        title_id, next_id = news.intern(next_id, strings, notice[0])
+        body_id, next_id = news.intern(next_id, strings, notice[1])
+        blob = news.write_table(blob, next_id, strings)
+        blob = news.append_item(blob, civ, news.build_item({
+            'type': news.RECEIVED, 'flags': 0, 'turn': turn, 'title': b'',
+            'body': b'', 'title_id': title_id, 'body_id': body_id, 'ids': [],
+            'position': NO_POSITION}))
+        out = bytearray(blob)
+        out[_new_news_at(blob, civ)] = 1
+        blob = bytes(out)
+    return blob
 
 
 def order_fleet_refusal(dyno, high, formed):
@@ -1831,10 +1969,10 @@ def _replace_child(blob, parent_finder, new_bytes):
     return sp.replace_payload(blob, tree, parent, body)
 
 
-def replace_dyno(blob, ship_oid, new_dyno):
+def replace_dyno(blob, ship_oid, new_dyno, tag='SHIP'):
     def find(b, tree):
         glxy = next(tree[0].find('GLXY'))
-        for sec in glxy.find('SHIP'):
+        for sec in glxy.find(tag):
             if struct.unpack_from('<I', b, sec.payload)[0] != ship_oid:
                 continue
             dyno = next(sec.find('DYNO'), None)
@@ -5082,6 +5220,15 @@ SUBJECT_SEP = b' - Subject: '
 NO_POSITION = b'\0' * 12
 # The text controls read these as markup, so each is stored as a plain stand-in.
 MARKUP = {ord('<'): b'(', ord('>'): b')', ord('|'): b'/', ord('%'): b'pct'}
+# Windows-1252 punctuation and letters at 0x80 to 0x9F, as pasted or
+# autocorrected text holds them, each stored as a plain stand-in.
+MARKUP.update({
+    0x80: b'EUR', 0x82: b',', 0x83: b'f', 0x84: b'"', 0x85: b'...',
+    0x86: b'+', 0x87: b'+', 0x88: b'^', 0x89: b'pct', 0x8A: b'S',
+    0x8B: b'(', 0x8C: b'OE', 0x8E: b'Z', 0x91: b"'", 0x92: b"'",
+    0x93: b'"', 0x94: b'"', 0x95: b'*', 0x96: b'-', 0x97: b'-',
+    0x98: b'~', 0x99: b'(tm)', 0x9A: b's', 0x9B: b')', 0x9C: b'oe',
+    0x9E: b'z', 0x9F: b'Y'})
 BODY_CONTROLS = b'\r\n\t'
 # A note to oneself (`SDNW` with a kind-8 item, `EDNW`), from the Note dialog
 # (resource 0xBC): a subject and a text, neither empty, kept inline in the
@@ -5097,7 +5244,8 @@ def message_rows(body):
 
 def plain_text(text, controls=b''):
     """`text` with markup stand-ins, or None when it holds a byte the client
-    cannot show: a control other than `controls`, or 0x7F to 0x9F."""
+    cannot show: a control other than `controls`, 0x7F, or a byte of 0x80 to
+    0x9F with no stand-in."""
     out = bytearray()
     for c in text:
         if c in MARKUP:
@@ -6540,6 +6688,7 @@ def merge(blob, submissions, log=print, notes=None, arms=None, scans=None,
     log, notes = real_log, real_notes
     if stepwise:
         return blob, accepted, dropped
+    blob = with_orders_following(served, blob, log, names)
     log(f"{accepted} order(s) taken, {dropped} change(s) dropped")
     return blob
 
