@@ -29,6 +29,7 @@ for d in (os.path.join(ROOT, 'server'),
 import save_parser as sp                                        # noqa: E402
 import inject_design as idg                                     # noqa: E402
 import merge_orders as mo                                       # noqa: E402
+import news                                                     # noqa: E402
 
 FIX = os.path.join(HERE, 'fixtures')
 PASS, FAIL = [], []
@@ -357,6 +358,85 @@ def main():
                       'not formed']})
     check('  and the ship keeps the order served',
           mo.ship_index(out)[198][1], mo.ship_index(f0c)[198][1])
+
+    print('an order naming a fleet re-formed this turn follows its ships')
+    chasing = ordered_at(f1, 198, 202)
+    out, notes = merged(f1, ('BadGuy', chasing), ('DemoPlayer', f4))
+    check('a ship left: nothing refused, and 198 still names fleet 202',
+          (notes, named(out, 198), layout(out)[1][202][1]),
+          ({}, [202, 202], [193]))
+    out, notes = merged(f1, ('BadGuy', chasing), ('DemoPlayer', f6))
+    check('disbanded: 198 names the lower of the two ships',
+          (notes, named(out, 198), layout(out)),
+          ({}, [193, 193], ([193, 194], {})))
+    check('  and nothing but the two ids changed in the order',
+          len(mo.ship_index(out)[198][1]), len(move))
+    again = formed(f6, 203, [193, 194])
+    for order in ((('BadGuy', chasing), ('DemoPlayer', again)),
+                  (('DemoPlayer', again), ('BadGuy', chasing))):
+        out, notes = merged(f1, *order)
+        check(f'formed again, {order[0][0]} merged first: 198 names fleet 203',
+              (notes, named(out, 198), list(layout(out)[1])),
+              ({}, [203, 203], [203]))
+    out, notes = merged(chasing, ('DemoPlayer', ordered_at(f6, 198, 202)))
+    check('an order already served follows too', (notes, named(out, 198)),
+          ({}, [193, 193]))
+    out, notes = merged(f0c, ('BadGuy', ordered_at(f0c, 198, 193)),
+                        ('DemoPlayer', f1))
+    check('an order naming a ship follows it into its fleet',
+          (notes, named(out, 198)), ({}, [202, 202]))
+    three = formed(f0c, 202, [193, 194, 197])
+    check('a fleet split unevenly is followed to the larger part',
+          mo.order_follows(three, formed(f0c, 203, [194, 197])), {202: 203})
+    check('a fleet that only lost a ship is not followed anywhere',
+          mo.order_follows(three, formed(f0c, 202, [194, 197])), {})
+    def told(blob, civ=THEM):
+        """(title, body) of the last news item a civ holds, or None."""
+        strings = news.read_table(blob)[1]
+        items = news.items_of(blob, civ)
+        return (strings[items[-1]['title_id']],
+                strings[items[-1]['body_id']]) if items else None
+
+    out, _notes = merged(f1, ('BadGuy', chasing), ('DemoPlayer', f6))
+    check('the chaser is told of a split, with no ship counts', told(out),
+          (b"Fleet report: DemoPlayer's fleet Battle Fleet has split up",
+           b"DemoPlayer's fleet Battle Fleet has split up.\r\n"
+           b'The largest part held its position.\r\n'
+           b'The next largest held its position.\r\n'
+           b'Your ships are following the part they judged largest.'))
+    check('  the item is dated this turn, names no civ and raises new news',
+          (news.items_of(out, THEM)[-1]['ids'],
+           news.items_of(out, THEM)[-1]['turn'],
+           out[mo._new_news_at(out, THEM)]),
+          ([], mo.icv.turn_of(f1), 1))
+    check('  and the fleet\'s owner is told nothing',
+          len(news.items_of(out, ME)), len(news.items_of(f1, ME)))
+    out, _notes = merged(f1, ('BadGuy', chasing), ('DemoPlayer', again))
+    check('the chaser is told of a fleet formed again', told(out)[1],
+          b"DemoPlayer's fleet Battle Fleet has re-formed, and held its "
+          b'position.\r\nYour ships are following it.')
+    out, _notes = merged(f0c, ('BadGuy', ordered_at(f0c, 198, 193)),
+                         ('DemoPlayer', f3))
+    check('the chaser is told where a ship\'s new fleet headed', told(out),
+          (b"Fleet report: DemoPlayer's ship has joined a fleet",
+           b"DemoPlayer's ship has joined a fleet, which headed for sector "
+           b'2/1/2.\r\nYour ships are following that fleet.'))
+    out, _notes = merged(f1, ('DemoPlayer', f4))
+    check('a civ following its own ships is told nothing',
+          len(news.items_of(out, ME)), len(news.items_of(f1, ME)))
+    names = {ME: 'DemoPlayer', THEM: 'BadGuy'}
+    five = formed(f0c, 202, [193, 194, 197, 198])
+    burst = mo.fleet_parts(five, f0c)[202]
+    check('a starburst is told as three parts and a remainder',
+          mo.follow_notice(five, f0c, 202, burst, names)[1].split(b'\r\n'),
+          [b"DemoPlayer's fleet Battle Fleet has split up.",
+           b'The largest part held its position.',
+           b'The next largest held its position.',
+           b'The one after that headed for sector 2/1/2.',
+           b'The remaining ships split into additional fleets.',
+           b'Your ships are following the part they judged largest.'])
+    check('nothing re-formed changes nothing',
+          mo.with_orders_following(chasing, chasing), chasing)
 
     print('what cannot be carried safely is refused, saying why')
     elsewhere = moved(f0c, 194)
