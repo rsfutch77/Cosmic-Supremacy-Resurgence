@@ -48,8 +48,29 @@ SCAN_TYPES = {0: "planetary", 1: "system", 2: "route", 3: "fleet",
               7: "leader name"}
 
 
+LOAD_WAIT = 20.0            # seconds a missing target is waited for
+LOAD_PAUSE = 1.0            # seconds between reads of a loading galaxy
+
+
 class ScanError(Exception):
     """The scan could not be run; the player keeps it."""
+
+
+def allocations(snap, wanted=(), wait=LOAD_WAIT, pause=LOAD_PAUSE,
+                sleep=time.sleep, clock=time.monotonic):
+    """{object id: allocation start} for the client's galaxy.
+
+    The client is readable before its fleets have loaded, so a galaxy missing
+    any of `wanted` is read again until they are there or `wait` has passed.
+    """
+    deadline = clock() + wait
+    while True:
+        alloc = {o["id"]: o["addr"] - 8 for o in snap.state.objects
+                 if not o["static"]}
+        if all(t in alloc for t in wanted) or clock() >= deadline:
+            return alloc
+        sleep(pause)
+        snap.refresh(full=True)
 
 
 def parse_request(payload: bytes):
@@ -104,11 +125,11 @@ def run_scans(blob: bytes, civ: str, scans, save_dir=None, work_dir=None,
     try:
         snap = gc.restart(dat, purpose="referee scan", wait_for_lock=240.0)
         try:
+            alloc = allocations(snap, [t for _kind, targets in scans
+                                       for t in targets])
             owner = snap.civ(civ)
             if owner is None:
                 raise ScanError(f"no civ {civ!r} in the galaxy")
-            alloc = {o["id"]: o["addr"] - 8 for o in snap.state.objects
-                     if not o["static"]}
             rem = remote.Remote(snap.state.pid, log=log)
             try:
                 made = []
