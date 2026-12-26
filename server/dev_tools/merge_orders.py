@@ -5220,6 +5220,15 @@ SUBJECT_SEP = b' - Subject: '
 NO_POSITION = b'\0' * 12
 # The text controls read these as markup, so each is stored as a plain stand-in.
 MARKUP = {ord('<'): b'(', ord('>'): b')', ord('|'): b'/', ord('%'): b'pct'}
+# Windows-1252 punctuation and letters at 0x80 to 0x9F, as pasted or
+# autocorrected text holds them, each stored as a plain stand-in.
+MARKUP.update({
+    0x80: b'EUR', 0x82: b',', 0x83: b'f', 0x84: b'"', 0x85: b'...',
+    0x86: b'+', 0x87: b'+', 0x88: b'^', 0x89: b'pct', 0x8A: b'S',
+    0x8B: b'(', 0x8C: b'OE', 0x8E: b'Z', 0x91: b"'", 0x92: b"'",
+    0x93: b'"', 0x94: b'"', 0x95: b'*', 0x96: b'-', 0x97: b'-',
+    0x98: b'~', 0x99: b'(tm)', 0x9A: b's', 0x9B: b')', 0x9C: b'oe',
+    0x9E: b'z', 0x9F: b'Y'})
 BODY_CONTROLS = b'\r\n\t'
 # A note to oneself (`SDNW` with a kind-8 item, `EDNW`), from the Note dialog
 # (resource 0xBC): a subject and a text, neither empty, kept inline in the
@@ -5235,7 +5244,8 @@ def message_rows(body):
 
 def plain_text(text, controls=b''):
     """`text` with markup stand-ins, or None when it holds a byte the client
-    cannot show: a control other than `controls`, or 0x7F to 0x9F."""
+    cannot show: a control other than `controls`, 0x7F, or a byte of 0x80 to
+    0x9F with no stand-in."""
     out = bytearray()
     for c in text:
         if c in MARKUP:
